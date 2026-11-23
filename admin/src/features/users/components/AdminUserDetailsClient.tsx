@@ -281,7 +281,7 @@ export const AdminUserDetailsClient = () => {
           <DialogHeader>
             <DialogTitle>Adjust Wallet Balance</DialogTitle>
             <DialogDescription>
-              Manually add or deduct funds from {user?.name}'s wallet. This action will be logged.
+              Manually add or deduct funds from {user?.name}&apos;s wallet. This action will be logged.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 pt-4">

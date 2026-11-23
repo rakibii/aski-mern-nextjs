@@ -35,7 +35,7 @@ export const AdminBroadcastClient = () => {
             <div>
               <CardTitle className="text-base font-semibold">Compose Broadcast</CardTitle>
               <CardDescription>
-                This will trigger an alert in the selected users' dashboard notifications.
+                This will trigger an alert in the selected users&apos; dashboard notifications.
               </CardDescription>
             </div>
           </div>
