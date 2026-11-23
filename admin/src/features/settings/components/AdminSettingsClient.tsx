@@ -10,6 +10,16 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAdminSettingsLogic } from '../hooks/useAdminSettingsLogic';
 
+const FEATURE_SWITCHES = [
+  { key: 'sessions', label: 'Live session booking and calendar', hint: 'Students book paid live sessions with tutors.' },
+  { key: 'customOffers', label: 'Custom offers in chat', hint: 'Tutors send custom price offers inside a chat.' },
+  { key: 'tutorQuiz', label: 'AI quiz in tutor applications', hint: 'Applicants take an AI-generated subject quiz. Off: applications skip the quiz.' },
+  { key: 'googleLogin', label: 'Google login', hint: 'Sign in and register with Google. Needs Google OAuth keys on the server.' },
+  { key: 'deadlineExtensions', label: 'Deadline extension requests', hint: 'Students and tutors ask for more time on overdue work.' },
+  { key: 'broadcast', label: 'Broadcast messages', hint: 'Admins send a notice to all users.' },
+  { key: 'financeAnalytics', label: 'Finance analytics', hint: 'Revenue and transaction charts in Finance.' },
+] as const;
+
 export const AdminSettingsClient = () => {
   const {
     form,
@@ -18,6 +28,7 @@ export const AdminSettingsClient = () => {
     handleAnnouncementChange,
     handleMaintenanceChange,
     handleRegistrationChange,
+    handleFeatureChange,
     handleSave,
     isLoading,
     error,
@@ -150,6 +161,31 @@ export const AdminSettingsClient = () => {
                 placeholder="Reason shown to users"
                 rows={2}
               />
+            </CardContent>
+          </Card>
+
+          <Card className="border border-gray-200/70 bg-white/90 shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">Features</CardTitle>
+              <p className="text-sm text-gray-500">
+                Turn optional features on or off. Switched-off features are hidden from users and
+                blocked on the server.
+              </p>
+            </CardHeader>
+            <CardContent className="divide-y divide-gray-100">
+              {FEATURE_SWITCHES.map((feature) => (
+                <div key={feature.key} className="flex items-start justify-between gap-4 py-3">
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">{feature.label}</p>
+                    <p className="text-xs text-gray-500">{feature.hint}</p>
+                  </div>
+                  <Switch
+                    checked={Boolean(form.features?.[feature.key])}
+                    onCheckedChange={(value) => handleFeatureChange(feature.key, value)}
+                    aria-label={feature.label}
+                  />
+                </div>
+              ))}
             </CardContent>
           </Card>
 

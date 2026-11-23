@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 interface OverdueBannerProps {
   assignment: any;
@@ -43,6 +44,7 @@ const OverdueBanner = ({
   onRefetch,
 }: OverdueBannerProps) => {
   const [showExtensionForm, setShowExtensionForm] = useState(false);
+  const { features } = useFeatureFlags();
   const [extensionHours, setExtensionHours] = useState(24);
   const [extensionReason, setExtensionReason] = useState('');
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
@@ -209,7 +211,7 @@ const OverdueBanner = ({
         {!hasPendingExtension && (
           <div className="mt-5 flex flex-wrap gap-3">
             {/* Extension button — both tutor & student can request */}
-            {(isStudent || isTutor) && !showExtensionForm && (
+            {features.deadlineExtensions && (isStudent || isTutor) && !showExtensionForm && (
               <button
                 onClick={() => setShowExtensionForm(true)}
                 className="flex items-center gap-2 px-4 py-2.5 bg-white text-gray-800 text-sm font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm"
@@ -242,7 +244,7 @@ const OverdueBanner = ({
         )}
 
         {/* Extension Form */}
-        {showExtensionForm && (
+        {features.deadlineExtensions && showExtensionForm && (
           <div className="mt-4 border border-gray-200 bg-white rounded-xl p-4 space-y-3">
             <h4 className="text-sm font-bold text-gray-900">Request Deadline Extension</h4>
             <div>

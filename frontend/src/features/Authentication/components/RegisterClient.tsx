@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRegisterLogic } from '../hooks/useRegisterLogic';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 export const RegisterClient = () => {
   const {
@@ -24,6 +25,7 @@ export const RegisterClient = () => {
   } = useRegisterLogic();
 
   const { values, errors, touched, handleChange, handleSubmit, handleBlur } = formik;
+  const { features } = useFeatureFlags();
 
   return (
     <div className="min-h-screen bg-gray-100 flex items-center justify-center p-3 sm:p-4">
@@ -92,6 +94,7 @@ export const RegisterClient = () => {
             Create an account
             {userRole === 'tutor' && <span className="text-accent-500 ml-2">as a Teacher</span>}
           </h2>
+          {features.googleLogin && (
           <div className="mt-6">
             <button
               onClick={handleGoogleLogin}
@@ -126,6 +129,7 @@ export const RegisterClient = () => {
               </div>
             </div>
           </div>
+          )}
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
               <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">

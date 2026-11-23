@@ -131,6 +131,17 @@ export interface PlatformSettings {
     disabled?: boolean;
     reason?: string;
   };
+  features?: Partial<PlatformFeatures>;
+}
+
+export interface PlatformFeatures {
+  sessions: boolean;
+  customOffers: boolean;
+  tutorQuiz: boolean;
+  googleLogin: boolean;
+  deadlineExtensions: boolean;
+  broadcast: boolean;
+  financeAnalytics: boolean;
 }
 
 export interface QuizQuestion {

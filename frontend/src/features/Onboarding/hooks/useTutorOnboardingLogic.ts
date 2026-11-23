@@ -13,6 +13,7 @@ import {
 import { useRouter } from 'nextjs-toploader/app';
 import { useAppDispatch } from '@/lib/hooks';
 import { logout } from '@/lib/features/auth/authSlice';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 export interface User {
   name: string;
@@ -95,6 +96,7 @@ export const useTutorOnboardingLogic = () => {
   const [initialFormValues, setInitialFormValues] = useState<Partial<FormData>>({});
 
   const [generateQuiz] = useGenerateQuizMutation();
+  const { features } = useFeatureFlags();
   const [submitApplication] = useSubmitTutorApplicationMutation();
   const [logoutUser] = useLogoutUserMutation();
   const { data: userData, isSuccess: userSuccess, isLoading: userLoading } = useGetUserQuery();
@@ -207,6 +209,13 @@ export const useTutorOnboardingLogic = () => {
           }
 
           setTempFormData(values);
+
+          // Quiz switched off: submit the application straight away.
+          if (!features.tutorQuiz) {
+            await handleFinalSubmit(null, values);
+            return;
+          }
+
           setQuizLoading(true);
 
           console.log('Generating quiz for:', values.subject, values.topics);
@@ -238,8 +247,12 @@ export const useTutorOnboardingLogic = () => {
     },
   });
 
-  const handleFinalSubmit = async (quizSummary: QuizSummary) => {
-    if (applicationSubmitted || isSubmitting || !tempFormData) {
+  const handleFinalSubmit = async (
+    quizSummary: QuizSummary | null,
+    formDataOverride?: FormData | null
+  ) => {
+    const formValues = formDataOverride || tempFormData;
+    if (applicationSubmitted || (!formDataOverride && isSubmitting) || !formValues) {
       console.log('Application already submitted or in progress, skipping...');
       return;
     }
@@ -251,22 +264,22 @@ export const useTutorOnboardingLogic = () => {
 
       const applicationData = {
         personalInfo: {
-          name: tempFormData.name,
-          email: tempFormData.email,
-          phoneNumber: tempFormData.phoneNumber,
-          university: tempFormData.university,
-          degree: tempFormData.degree,
-          gpa: tempFormData.gpa,
-          country: tempFormData.country,
+          name: formValues.name,
+          email: formValues.email,
+          phoneNumber: formValues.phoneNumber,
+          university: formValues.university,
+          degree: formValues.degree,
+          gpa: formValues.gpa,
+          country: formValues.country,
         },
         academicInfo: {
-          subject: tempFormData.subject,
-          topics: tempFormData.topics,
+          subject: formValues.subject,
+          topics: formValues.topics,
         },
         quizSummary: quizSummary,
         documents: {
-          certificate: tempFormData.certificate || undefined,
-          profilePicture: tempFormData.profilePicture || undefined,
+          certificate: formValues.certificate || undefined,
+          profilePicture: formValues.profilePicture || undefined,
         },
       };
 
@@ -402,6 +415,7 @@ export const useTutorOnboardingLogic = () => {
     isFlowReady,
     logoutAndGoHome,
     handleFinalSubmit,
+    quizEnabled: features.tutorQuiz,
     router,
   };
 };

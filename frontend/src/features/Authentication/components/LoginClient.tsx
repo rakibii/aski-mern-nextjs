@@ -4,6 +4,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useLoginLogic } from '../hooks/useLoginLogic';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 export const LoginClient = () => {
   const {
@@ -17,6 +18,7 @@ export const LoginClient = () => {
   } = useLoginLogic();
 
   const { values, errors, handleChange, handleSubmit } = formik;
+  const { features } = useFeatureFlags();
 
   const heading =
     loginRole === 'admin'
@@ -109,6 +111,8 @@ export const LoginClient = () => {
                 Submit
               </button>
 
+              {features.googleLogin && (
+              <>
               <div className="relative my-6">
                 <div className="absolute inset-0 flex items-center">
                   <div className="w-full border-t border-gray-200"></div>
@@ -141,6 +145,8 @@ export const LoginClient = () => {
                 </svg>
                 Continue with Google
               </button>
+              </>
+              )}
             </form>
             {loginRole !== 'admin' && (
               <div className="mt-6">

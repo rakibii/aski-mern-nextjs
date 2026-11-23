@@ -21,6 +21,7 @@ import {
 
 import { cn } from '@/lib/utils';
 import useAdminAuth from '@/features/auth/hooks/useAdminAuth';
+import { useAdminFeatures } from '@/lib/useAdminFeatures';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLogoutUserMutation } from '@/lib/services/auth';
@@ -52,6 +53,10 @@ const AdminDashboardLayout = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isAdmin, isLoading } = useAdminAuth();
+  const { features } = useAdminFeatures();
+  const visibleNavItems = navItems.filter(
+    (item) => item.href !== '/broadcast' || features.broadcast
+  );
   const [logoutUser] = useLogoutUserMutation();
   const [isNavigating, setIsNavigating] = useState(false);
 
@@ -131,7 +136,7 @@ const AdminDashboardLayout = ({ children }: { children: React.ReactNode }) => {
 
   const renderNavLinks = (variant: 'desktop' | 'mobile') => (
     <nav className={cn('space-y-1', variant === 'mobile' ? 'px-3 py-4' : 'px-4 py-6')}>
-      {navItems.map((item) => {
+      {visibleNavItems.map((item) => {
         const Icon = item.icon;
         const isActive =
           item.href === '/' ? activePath === '/' : activePath.startsWith(item.href);

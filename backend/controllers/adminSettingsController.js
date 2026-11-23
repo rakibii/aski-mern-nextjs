@@ -1,5 +1,10 @@
 import PlatformSettingsModel from "../models/PlatformSettings.js";
 import AdminLogModel from "../models/AdminLog.js";
+import {
+  FEATURE_KEYS,
+  resolveFeatureFlags,
+  clearFeatureFlagCache,
+} from "../utils/featureFlags.js";
 
 const parseNumber = (value, fallback) => {
   const parsed = Number(value);
@@ -38,7 +43,7 @@ class AdminSettingsController {
       const settings = await ensureSettings();
       return res.status(200).json({
         status: "success",
-        data: settings,
+        data: { ...settings, features: resolveFeatureFlags(settings) },
       });
     } catch (error) {
       return res.status(500).json({
@@ -56,6 +61,7 @@ class AdminSettingsController {
         announcement,
         maintenance,
         registration,
+        features,
       } = req.body || {};
 
       const update = {};
@@ -120,6 +126,14 @@ class AdminSettingsController {
         }
       }
 
+      if (features && typeof features === "object") {
+        for (const key of FEATURE_KEYS) {
+          if (key in features) {
+            update[`features.${key}`] = Boolean(features[key]);
+          }
+        }
+      }
+
       update.updatedBy = req.user._id;
 
       const settings = await PlatformSettingsModel.findOneAndUpdate(
@@ -136,13 +150,16 @@ class AdminSettingsController {
         metadata: {
           platformFeeRate: settings?.platformFeeRate,
           minTransactionFee: settings?.minTransactionFee,
+          features: resolveFeatureFlags(settings),
         },
       });
+
+      clearFeatureFlagCache();
 
       return res.status(200).json({
         status: "success",
         message: "Settings updated successfully",
-        data: settings,
+        data: { ...settings, features: resolveFeatureFlags(settings) },
       });
     } catch (error) {
       return res.status(500).json({

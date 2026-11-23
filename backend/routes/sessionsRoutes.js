@@ -4,6 +4,7 @@ import SessionPaymentController from "../controllers/sessionPaymentController.js
 import AccessTokenAutoRefresh from "../middlewares/setAuthHeader.js";
 import checkUserAuth from "../middlewares/auth-middleware.js";
 import { isUddoktaMockModeEnabled } from "../utils/uddoktaPay.js";
+import { requireFeature } from "../utils/featureFlags.js";
 
 const router = express.Router();
 
@@ -21,7 +22,7 @@ router.use(AccessTokenAutoRefresh);
 router.use(checkUserAuth);
 
 router.get("/upcoming", SessionController.getUpcomingSessions);
-router.post("/book", SessionController.bookSession);
+router.post("/book", requireFeature("sessions"), SessionController.bookSession);
 router.post("/:id/complete", SessionPaymentController.completeSession);
 router.post("/:id/cancel", SessionPaymentController.cancelSession);
 router.put("/:id", SessionController.modifySession);

@@ -56,7 +56,11 @@ export const TutorOnboardingClient = () => {
     isFlowReady,
     logoutAndGoHome,
     handleFinalSubmit,
+    quizEnabled,
   } = useTutorOnboardingLogic();
+
+  // Without the quiz, the application goes from personal info straight to the summary.
+  const visibleSteps = quizEnabled ? steps : steps.filter((step) => step.id !== 2);
 
   const countryList = Object.values(countries)
     .map((c: any) => c.name)
@@ -636,7 +640,7 @@ export const TutorOnboardingClient = () => {
                 <h1 className="text-xl sm:text-2xl font-bold">Tutor Application</h1>
               </div>
               <div className="space-y-3 sm:space-y-4">
-                {steps.map((step, index) => (
+                {visibleSteps.map((step, index) => (
                   <div key={step.id} className="relative">
                     <div
                       className={`flex items-center space-x-3 pt-4 ${
@@ -654,7 +658,7 @@ export const TutorOnboardingClient = () => {
                       </div>
                     </div>
 
-                    {index < steps.length - 1 && (
+                    {index < visibleSteps.length - 1 && (
                       <div className="absolute left-3 w-0.5 h-[20px] sm:h-[25px] -ml-[1px] bg-gray-300"></div>
                     )}
                   </div>
@@ -678,7 +682,7 @@ export const TutorOnboardingClient = () => {
                       >
                         {isSubmitting
                           ? 'Processing...'
-                          : currentStep === 3
+                          : currentStep === 3 || !quizEnabled
                             ? 'Submit Application'
                             : 'Continue to Quiz'}
                       </button>

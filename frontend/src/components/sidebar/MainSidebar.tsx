@@ -11,6 +11,7 @@ import SidebarHeader from './SidebarHeader';
 import SidebarMenu from './SidebarMenu';
 import SidebarUser from './SidebarUser';
 import { getSidebarItems } from './sidebarItems';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 interface Props {
   activeItem?: string;
@@ -59,7 +60,8 @@ export default function MainSidebar({ activeItem, onToggle }: Props) {
   };
 
   const roles = userData?.user?.roles || [];
-  const items = getSidebarItems(roles, userData?.user?._id, activeItem);
+  const { features } = useFeatureFlags();
+  const items = getSidebarItems(roles, userData?.user?._id, activeItem, features);
 
   return (
     <aside

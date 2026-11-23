@@ -41,6 +41,7 @@ import {
   useDeclineOfferMutation,
   useGetActiveOfferQuery,
 } from '@/lib/services/customOffers';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -100,6 +101,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
 
   const [newMessage, setNewMessage] = useState('');
   const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const { features } = useFeatureFlags();
   const [offerModalMode, setOfferModalMode] = useState<'create' | 'edit'>('create');
   
   // Real-time chat lock countdown timer
@@ -581,7 +583,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
           </div>
         </div>
         <div className="flex items-center gap-1 sm:gap-2 text-gray-400 shrink-0">
-          {isTutor && (
+          {isTutor && features.customOffers && (
           <button
             onClick={() => openOfferModal('create')}
               disabled={tutorBlocked || Boolean(activeOffer) || lockTimeRemaining > 0}
@@ -1453,7 +1455,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
                     </div>
                   </div>
 
-                  {isTutor && assignment.status === 'proposal_accepted' && (
+                  {isTutor && features.customOffers && assignment.status === 'proposal_accepted' && (
                   <div className="pt-2 border-t border-gray-50">
                     <Button
                       size="sm"

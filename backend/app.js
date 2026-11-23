@@ -30,6 +30,8 @@ import adminRoutes from "./routes/adminRoutes.js";
 import customOfferRoutes from "./routes/customOfferRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import settingsRoutes from "./routes/settingsRoutes.js";
+import { isFeatureEnabled } from "./utils/featureFlags.js";
 import socketManager from "./config/socket.js";
 import "./config/passport-jwt-strategy.js";
 import setTokensCookies from "./utils/setTokensCookies.js";
@@ -464,9 +466,15 @@ const startServer = async () => {
     app.use("/api/sessions", sessionsRoutes);
     app.use("/api/wallet", walletRoutes);
     app.use("/api/v1/admin", adminRoutes);
+    app.use("/api/settings", settingsRoutes);
 
     // Google OAuth routes with enhanced error handling and logging
-    app.get("/auth/google", (req, res, next) => {
+    app.get("/auth/google", async (req, res, next) => {
+      if (!(await isFeatureEnabled("googleLogin"))) {
+        return res.redirect(
+          `${frontendHost}/account/login?role=user&error=google_login_disabled`
+        );
+      }
       try {
         const role = normalizeLoginRole(req.query.role || "");
         const userIp = req.ip;

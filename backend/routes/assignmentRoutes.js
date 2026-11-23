@@ -5,6 +5,7 @@ import AssignmentController from '../controllers/assignmentController.js';
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import { isUddoktaMockModeEnabled } from '../utils/uddoktaPay.js';
+import { requireFeature } from '../utils/featureFlags.js';
 
 const router = express.Router();
 
@@ -69,7 +70,7 @@ router.post('/:id/feedback', AssignmentController.submitFeedback);
 
 // Overdue handling routes
 // Request deadline extension (tutor or student)
-router.post('/:id/request-extension', AssignmentController.requestExtension);
+router.post('/:id/request-extension', requireFeature('deadlineExtensions'), AssignmentController.requestExtension);
 
 // Approve or reject deadline extension (the other party)
 router.post('/:id/respond-extension', AssignmentController.respondToExtension);

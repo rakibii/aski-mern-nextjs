@@ -20,7 +20,7 @@ export interface TutorApplicationData {
     timeSpent: number;
     topicPerformance: Record<string, any>;
     answers?: any[];
-  };
+  } | null; // null when the tutor quiz is switched off
   documents?: {
     certificate?: File;
     profilePicture?: File;

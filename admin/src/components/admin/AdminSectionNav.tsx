@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { cn } from '@/lib/utils';
+import { useAdminFeatures } from '@/lib/useAdminFeatures';
 
 type SectionNavItem = {
   label: string;
@@ -16,10 +17,14 @@ type AdminSectionNavProps = {
 
 const AdminSectionNav = ({ items }: AdminSectionNavProps) => {
   const pathname = usePathname();
+  const { features } = useAdminFeatures();
+  const visibleItems = items.filter(
+    (item) => item.href !== '/finance/analytics' || features.financeAnalytics
+  );
 
   return (
     <div className="flex flex-wrap gap-2">
-      {items.map((item) => {
+      {visibleItems.map((item) => {
         const isActive = pathname === item.href;
         return (
           <Link

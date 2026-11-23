@@ -1,4 +1,15 @@
-export function getSidebarItems(roles: string[], userId?: string, active?: string) {
+export function getSidebarItems(
+  roles: string[],
+  userId?: string,
+  active?: string,
+  features?: { sessions?: boolean }
+) {
+  const items = buildSidebarItems(roles, userId, active);
+  // Calendar belongs to live sessions; hide it while that feature is switched off.
+  return features?.sessions ? items : items.filter((item) => item.href !== '/user/calendar');
+}
+
+function buildSidebarItems(roles: string[], userId?: string, active?: string) {
   const isTutor = roles.includes('tutor');
 
   if (isTutor) {

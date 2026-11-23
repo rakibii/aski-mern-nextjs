@@ -18,6 +18,15 @@ const platformSettingsSchema = new mongoose.Schema(
       disabled: { type: Boolean, default: false },
       reason: { type: String, trim: true },
     },
+    features: {
+      sessions: { type: Boolean, default: false },
+      customOffers: { type: Boolean, default: false },
+      tutorQuiz: { type: Boolean, default: false },
+      googleLogin: { type: Boolean, default: false },
+      deadlineExtensions: { type: Boolean, default: false },
+      broadcast: { type: Boolean, default: false },
+      financeAnalytics: { type: Boolean, default: false },
+    },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "user",

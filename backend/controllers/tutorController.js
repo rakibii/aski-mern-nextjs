@@ -1,5 +1,6 @@
 import TutorApplicationModel from "../models/TutorApplication.js";
 import QuizResultModel from "../models/QuizResult.js";
+import { isFeatureEnabled } from "../utils/featureFlags.js";
 import UserModel from "../models/User.js";
 import multer from "multer";
 import path from "path";
@@ -91,8 +92,9 @@ class TutorController {
         });
       }
 
-      // Validate required fields
-      if (!personalInfo || !academicInfo || !quizSummary) {
+      // Validate required fields (the quiz is only required while it is switched on)
+      const quizRequired = await isFeatureEnabled("tutorQuiz");
+      if (!personalInfo || !academicInfo || (quizRequired && !quizSummary)) {
         console.log("Missing required fields:", {
           personalInfo: !!personalInfo,
           academicInfo: !!academicInfo,

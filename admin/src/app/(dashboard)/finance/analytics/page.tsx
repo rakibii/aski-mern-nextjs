@@ -1,3 +1,4 @@
+import AdminFeatureGate from '@/components/admin/AdminFeatureGate';
 import React from 'react';
 import { AdminFinanceAnalyticsClient } from '@/features/finance/components/AdminFinanceAnalyticsClient';
 
@@ -7,5 +8,9 @@ export const metadata = {
 };
 
 export default function FinanceAnalyticsPage() {
-  return <AdminFinanceAnalyticsClient />;
+  return (
+    <AdminFeatureGate feature="financeAnalytics" title="Finance analytics">
+      <AdminFinanceAnalyticsClient />
+    </AdminFeatureGate>
+  );
 }

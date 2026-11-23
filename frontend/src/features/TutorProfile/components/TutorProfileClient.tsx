@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 export const TutorProfileClient = () => {
   const {
@@ -59,6 +60,7 @@ export const TutorProfileClient = () => {
 
   // Booking appointment states
   const [bookingOpen, setBookingOpen] = React.useState(false);
+  const { features } = useFeatureFlags();
   const [currentYear, setCurrentYear] = React.useState(new Date().getFullYear());
   const [currentMonth, setCurrentMonth] = React.useState(new Date().getMonth());
   const [selectedDate, setSelectedDate] = React.useState<string>('');
@@ -472,6 +474,7 @@ export const TutorProfileClient = () => {
 
             {viewer?._id !== tutor?._id && (
               <div className="grid gap-3">
+                {features.sessions && (
                 <button
                   onClick={handleOpenBooking}
                   className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-lg shadow-purple-100"
@@ -479,6 +482,7 @@ export const TutorProfileClient = () => {
                   <CalendarIcon className="w-5 h-5" />
                   Book Live Session
                 </button>
+                )}
 
                 <button
                   onClick={() =>

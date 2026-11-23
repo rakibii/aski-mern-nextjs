@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react';
 import { CalendarClient } from '@/features/Calendar/components/CalendarClient';
 import { CalendarSkeleton } from '@/components/calendar/skeletons/calendar-skeleton';
+import { FeatureGate } from '@/components/common/FeatureGate';
 
 export const metadata = {
   title: 'Calendar | Aski',
@@ -9,8 +10,10 @@ export const metadata = {
 
 export default function CalendarPage() {
   return (
-    <Suspense fallback={<CalendarSkeleton />}>
-      <CalendarClient />
-    </Suspense>
+    <FeatureGate feature="sessions" title="The calendar">
+      <Suspense fallback={<CalendarSkeleton />}>
+        <CalendarClient />
+      </Suspense>
+    </FeatureGate>
   );
 }

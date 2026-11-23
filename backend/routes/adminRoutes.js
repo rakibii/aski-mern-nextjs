@@ -6,6 +6,7 @@ import AdminController from "../controllers/adminController.js";
 import AdminSettingsController from "../controllers/adminSettingsController.js";
 import AdminQuizController from "../controllers/adminQuizController.js";
 import ReportController from "../controllers/reportController.js";
+import { requireFeature } from "../utils/featureFlags.js";
 
 const router = express.Router();
 
@@ -25,7 +26,7 @@ router.get("/stats", AdminController.getDashboardStats);
 router.get("/activity", AdminController.getRecentActivity);
 
 // Marketing & Communications
-router.post("/broadcast", AdminController.sendBroadcast);
+router.post("/broadcast", requireFeature("broadcast"), AdminController.sendBroadcast);
 
 // User Management
 router.get("/users", AdminController.getUsers);

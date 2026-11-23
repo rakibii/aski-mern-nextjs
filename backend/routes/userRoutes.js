@@ -5,6 +5,7 @@ import { generateQuiz } from '../controllers/quizController.js';
 import passport from 'passport';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import { authLimiter, quizLimiter } from '../middlewares/rateLimiters.js';
+import { requireFeature } from '../utils/featureFlags.js';
 
 const router = express.Router();
 // Public Routes
@@ -15,7 +16,7 @@ router.post('/login', authLimiter, UserController.userLogin);
 router.post('/refresh-token', UserController.getNewAccessToken);
 router.post('/reset-password-link', authLimiter, UserController.sendUserPasswordResetEmail);
 router.post('/reset-password/:id/:token', authLimiter, UserController.userPasswordReset);
-router.post('/generate-quiz', quizLimiter, generateQuiz);
+router.post('/generate-quiz', requireFeature('tutorQuiz'), quizLimiter, generateQuiz);
 
 
 //Protected Routes

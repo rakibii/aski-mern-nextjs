@@ -61,6 +61,16 @@ export const useAdminSettingsLogic = () => {
     }));
   };
 
+  const handleFeatureChange = (key: string, value: boolean) => {
+    setForm((prev) => ({
+      ...prev,
+      features: {
+        ...prev.features,
+        [key]: value,
+      },
+    }));
+  };
+
   const handleSave = async () => {
     setIsSubmitting(true);
     try {
@@ -96,6 +106,7 @@ export const useAdminSettingsLogic = () => {
     handleAnnouncementChange,
     handleMaintenanceChange,
     handleRegistrationChange,
+    handleFeatureChange,
     handleSave,
     isLoading,
     error,
