@@ -2,12 +2,11 @@ import { useFormik } from 'formik';
 import { loginSchema } from '@/validation/schemas';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'nextjs-toploader/app';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLoginUserMutation } from '@/lib/services/auth';
 import { useConvertFormToAssignmentMutation } from '@/lib/services/student';
 import { useAppDispatch } from '@/lib/hooks';
 import { setCredentials } from '@/lib/features/auth/authSlice';
-import { apiOrigin } from '@/lib/apiConfig';
 import axiosInstance from '@/lib/axiosInstance';
 
 export type LoginRole = 'user' | 'tutor' | 'admin';
@@ -22,7 +21,8 @@ export const normalizeRole = (value: string | null): LoginRole | null => {
   const normalized = value.trim().toLowerCase();
   if (normalized === 'user' || normalized === 'student') return 'user';
   if (normalized === 'tutor') return 'tutor';
-  if (normalized === 'admin') return 'admin';
+  // Admins sign in on the admin panel, not here: ?role=admin shows the
+  // student sign-in.
   return null;
 };
 
@@ -38,7 +38,8 @@ export const useLoginLogic = () => {
   const [convertForm] = useConvertFormToAssignmentMutation();
 
   const loginRole = useMemo<LoginRole | null>(
-    () => normalizeRole(searchParams.get('role')),
+    // No role in the address means the student sign-in, the most common one.
+    () => normalizeRole(searchParams.get('role')) ?? 'user',
     [searchParams]
   );
   const redirect = searchParams.get('redirect');
@@ -47,7 +48,21 @@ export const useLoginLogic = () => {
   const authErrorMessage = useMemo(() => {
     if (!authError) return '';
     if (authError === 'role_mismatch') {
-      return 'This account cannot use this login entrypoint.';
+      return loginRole === 'user'
+        ? 'This Google account is not a student account. Try the tutor login instead.'
+        : 'This account cannot use this login entrypoint.';
+    }
+    if (authError === 'google_not_for_admin') {
+      return 'Google sign-in is only for students and tutors. Admins sign in with email and password.';
+    }
+    if (authError === 'account_suspended') {
+      return 'This account has been suspended. Contact support if you think this is a mistake.';
+    }
+    if (authError === 'google_login_disabled') {
+      return 'Google sign-in is turned off right now. Please use your email and password.';
+    }
+    if (authError === 'no_user_data') {
+      return 'Google did not return your account details. Please try again.';
     }
     if (authError === 'oauth_failed') {
       return 'Google login failed. Please try again.';
@@ -59,13 +74,15 @@ export const useLoginLogic = () => {
       return 'Unable to start Google login.';
     }
     return '';
-  }, [authError]);
+  }, [authError, loginRole]);
   const isRoleMissing = !loginRole;
+  // Google sign-in is only offered to students and tutors.
+  const canUseGoogleLogin = loginRole === 'user' || loginRole === 'tutor';
 
   useEffect(() => {
     if (isRoleMissing) {
       setServerErrorMessage(
-        'Login role is required. Use /account/login?role=user, /account/login?role=tutor, or /account/login?role=admin.'
+        'Please choose student or teacher sign-in.'
       );
       return;
     }
@@ -76,8 +93,14 @@ export const useLoginLogic = () => {
     setServerErrorMessage('');
   }, [isRoleMissing, authErrorMessage]);
 
+  // The router from nextjs-toploader is a new object on every render, so this
+  // effect re-runs on each render. Run the Google session sync only once per
+  // visit; otherwise it loops on /user/profile and keeps restarting the redirect.
+  const oauthSyncStarted = useRef(false);
+
   useEffect(() => {
-    if (oauthStatus !== 'success') return;
+    if (oauthStatus !== 'success' || oauthSyncStarted.current) return;
+    oauthSyncStarted.current = true;
 
     const syncOAuthSession = async () => {
       try {
@@ -92,7 +115,12 @@ export const useLoginLogic = () => {
         }
 
         // Use server-computed destination if available, otherwise compute from profile.
-        const serverDest = searchParams.get('dest');
+        // Only follow same-site paths such as "/user/dashboard".
+        const rawDest = searchParams.get('dest');
+        const serverDest =
+          rawDest && rawDest.startsWith('/') && !rawDest.startsWith('//') && !rawDest.startsWith('/\\')
+            ? rawDest
+            : null;
         if (serverDest) {
           router.replace(serverDest);
           return;
@@ -150,7 +178,7 @@ export const useLoginLogic = () => {
     onSubmit: async (formValues, action) => {
       if (!loginRole) {
         setServerErrorMessage(
-          'Login role is required. Use /account/login?role=user, /account/login?role=tutor, or /account/login?role=admin.'
+          'Please choose student or teacher sign-in.'
         );
         return;
       }
@@ -223,7 +251,7 @@ export const useLoginLogic = () => {
   });
 
   const handleGoogleLogin = () => {
-    if (!loginRole) return;
+    if (!canUseGoogleLogin) return;
     window.open(`/auth/google?role=${loginRole}`, '_self');
   };
 
@@ -232,6 +260,7 @@ export const useLoginLogic = () => {
     loading,
     loginRole,
     isRoleMissing,
+    canUseGoogleLogin,
     serverErrorMessage,
     serverSuccessMessage,
     handleGoogleLogin,

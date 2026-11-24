@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useChatContext } from '@/contexts/ChatContext';
 
@@ -10,18 +10,26 @@ export const useMessagesLogic = () => {
   const searchParams = useSearchParams();
   const { chats, selectChat, selectedChat, clearSelectedChat } = useChatContext();
 
+  // A link like /user/messages?chatId=... opens that chat once. After that the
+  // person can switch chats freely (before, the link kept forcing them back).
+  const openedFromLinkRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!chats.length) return;
 
     const chatId = searchParams.get('chatId');
-    if (chatId) {
-      if (selectedChat?._id === chatId) return;
+    if (chatId && openedFromLinkRef.current !== chatId) {
       const target = chats.find((chat) => chat._id === chatId);
       if (target) {
-        selectChat(target);
+        openedFromLinkRef.current = chatId;
+        if (selectedChat?._id !== chatId) {
+          selectChat(target);
+        }
         setMobileView('chat');
+        return;
       }
-      return;
+      // Not in the list yet (e.g. a brand-new chat): show the first chat for
+      // now and open the linked one as soon as it appears.
     }
 
     if (!selectedChat) {

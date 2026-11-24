@@ -12,11 +12,68 @@ export const normalizeLoginRole = (value) => {
   return LOGIN_ROLES.includes(aliased) ? aliased : null;
 };
 
+// Google sign-in is only for students ("user") and tutors. Admins sign in
+// with email and password. Returns "user" or "tutor" (missing or unknown
+// values default to "user"), or null when an admin role is requested.
+export const resolveGoogleLoginRole = (value) => {
+  const role = normalizeLoginRole(value);
+  if (role === "admin") return null;
+  return role === "tutor" ? "tutor" : "user";
+};
+
+// Every account starts with the "user" role, which is the student role on the
+// website (the seed accounts also carry "student"). Tutors and admins get
+// their own role added on top, so a student account is a "user" or "student"
+// account that is neither a tutor nor an admin. Use this in Mongo queries:
+// { roles: studentRolesFilter() }.
+export const studentRolesFilter = () => ({
+  $in: ["user", "student"],
+  $nin: ["tutor", "admin"],
+});
+
 export const normalizeUserRoles = (roles) => {
   if (!Array.isArray(roles)) return [];
   return roles
     .map((role) => (typeof role === "string" ? role.trim().toLowerCase() : ""))
     .filter(Boolean);
+};
+
+// Teacher applications that were never submitted, or were turned down.
+// Submitted ("under_review") and approved ones are never changed here.
+const UNFINISHED_TEACHER_APPLICATION = ["pending", "incomplete", "rejected"];
+
+/**
+ * Signing in as a student with an account whose teacher application was never
+ * submitted (or was rejected) makes it a plain student account again, so the
+ * person lands on the student side instead of the teacher application.
+ * Signing in as a teacher later starts the application again.
+ * Changes the user document and returns true when something changed; the
+ * caller saves it.
+ */
+export const dropUnfinishedTeacherApplication = (user) => {
+  const roles = normalizeUserRoles(user?.roles);
+  if (!roles.includes("tutor") || roles.includes("admin")) return false;
+  if (!UNFINISHED_TEACHER_APPLICATION.includes(user.onboardingStatus)) return false;
+
+  user.roles = user.roles.filter((role) => role !== "tutor");
+  if (!normalizeUserRoles(user.roles).includes("user")) user.roles.push("user");
+  user.onboardingStatus = "completed";
+  return true;
+};
+
+/**
+ * Signing in as a teacher with a student account starts a teacher application
+ * (the account gets the teacher role and goes to the application form).
+ * Changes the user document and returns true when something changed; the
+ * caller saves it.
+ */
+export const startTeacherApplication = (user) => {
+  const roles = normalizeUserRoles(user?.roles);
+  if (roles.includes("tutor") || roles.includes("admin")) return false;
+
+  user.roles = [...(user.roles || []), "tutor"];
+  user.onboardingStatus = "pending";
+  return true;
 };
 
 export const canUserUseLoginRole = (roles, loginRole) => {

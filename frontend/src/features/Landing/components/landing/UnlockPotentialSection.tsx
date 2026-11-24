@@ -4,12 +4,12 @@ import { BookOpen, LayoutDashboard } from 'lucide-react';
 
 export const UnlockPotentialSection = () => {
   return (
-    <section className="py-24 px-4 bg-white">
+    <section className="py-16 sm:py-24 px-4 bg-white">
       <div className="max-w-7xl mx-auto">
-        <h2 className="text-4xl font-bold mb-12">Unlock Your Potential</h2>
+        <h2 className="text-3xl sm:text-4xl font-bold mb-8 sm:mb-12">Unlock Your Potential</h2>
 
-        <div className="grid md:grid-cols-2 gap-8">
-          <div className="bg-[#FFF8F3] p-10 rounded-[2.5rem] relative overflow-hidden group">
+        <div className="grid md:grid-cols-2 gap-5 sm:gap-8">
+          <div className="bg-[#FFF8F3] p-7 sm:p-10 rounded-[2rem] sm:rounded-[2.5rem] relative overflow-hidden group">
             <div className="max-w-xs relative z-10">
               <div className="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center text-orange-600 mb-6">
                 <BookOpen />
@@ -25,12 +25,12 @@ export const UnlockPotentialSection = () => {
                 Find a Tutor
               </Link>
             </div>
-            <div className="absolute right-0 bottom-0 w-64 h-48 bg-white rounded-tl-[2rem] shadow-sm p-4 translate-y-4 translate-x-4 transition-transform group-hover:translate-x-2 group-hover:translate-y-2">
+            <div className="hidden sm:block absolute right-0 bottom-0 w-64 h-48 bg-white rounded-tl-[2rem] shadow-sm p-4 translate-y-4 translate-x-4 transition-transform group-hover:translate-x-2 group-hover:translate-y-2">
               <div className="w-full h-full bg-orange-50 rounded-xl"></div>
             </div>
           </div>
 
-          <div className="bg-[#F3F6FF] p-10 rounded-[2.5rem] relative overflow-hidden group">
+          <div className="bg-[#F3F6FF] p-7 sm:p-10 rounded-[2rem] sm:rounded-[2.5rem] relative overflow-hidden group">
             <div className="max-w-xs relative z-10">
               <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center text-blue-600 mb-6">
                 <LayoutDashboard />
@@ -46,7 +46,7 @@ export const UnlockPotentialSection = () => {
                 Go to Dashboard
               </Link>
             </div>
-            <div className="absolute right-0 bottom-0 w-64 h-48 bg-white rounded-tl-[2rem] shadow-sm p-4 translate-y-4 translate-x-4 transition-transform group-hover:translate-x-2 group-hover:translate-y-2">
+            <div className="hidden sm:block absolute right-0 bottom-0 w-64 h-48 bg-white rounded-tl-[2rem] shadow-sm p-4 translate-y-4 translate-x-4 transition-transform group-hover:translate-x-2 group-hover:translate-y-2">
               <div className="space-y-3 p-4">
                 {[1, 2].map((i) => (
                   <div key={i} className="flex items-center gap-3">

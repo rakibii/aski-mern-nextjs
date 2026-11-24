@@ -3,6 +3,14 @@ import passport from "passport";
 import UserModel from "../models/User.js";
 import generateTokens from "../utils/generateTokens.js";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import { isAccountActive } from "../utils/accountStatus.js";
+import {
+  dropUnfinishedTeacherApplication,
+  normalizeUserRoles,
+  resolveGoogleLoginRole,
+  startTeacherApplication,
+} from "../utils/authRole.js";
 
 passport.use(
   new GoogleStrategy(
@@ -14,17 +22,33 @@ passport.use(
     },
     async (req, accessToken, refreshToken, profile, done) => {
       try {
-        const role = req.query.state || "";
+        // Google sign-in is for students and tutors only.
+        const role = resolveGoogleLoginRole(req.query.state || "");
+        if (!role) {
+          return done(null, { blocked: "admin" });
+        }
 
         let user = await UserModel.findOne({ email: profile._json.email });
+
+        // Admin accounts sign in with email and password only. Stop before
+        // changing the account or issuing tokens.
+        if (user && normalizeUserRoles(user.roles).includes("admin")) {
+          return done(null, { blocked: "admin" });
+        }
+
+        // Banned accounts cannot sign in with Google either.
+        if (user && !isAccountActive(user)) {
+          return done(null, { blocked: "suspended" });
+        }
+
         let isNewTutor = false;
 
         if (!user) {
-          const lastSixDigitsID = profile.id.substring(profile.id.length - 6);
-          const lastTwoDigitsName = profile._json.name.substring(
-            profile._json.name.length - 2
-          );
-          const newPass = lastTwoDigitsName + lastSixDigitsID;
+          // Google accounts sign in through Google, so they get a long random
+          // password that nobody knows (it used to be built from the name and
+          // Google ID, which could be guessed). They can set their own
+          // password with "Forgot password".
+          const newPass = crypto.randomBytes(32).toString("hex");
 
           const salt = await bcrypt.genSalt(Number(process.env.SALT));
           const hashedPassword = await bcrypt.hash(newPass, salt);
@@ -44,11 +68,15 @@ passport.use(
           if (role === "tutor") {
             isNewTutor = true;
           }
-        } else if (role === "tutor" && !user.roles.includes("tutor")) {
-          user.roles.push("tutor");
-          user.onboardingStatus = "pending";
+        } else if (role === "tutor") {
+          if (startTeacherApplication(user)) {
+            await user.save();
+            isNewTutor = true;
+          }
+        } else if (dropUnfinishedTeacherApplication(user)) {
+          // Signed in as a student: an unfinished teacher application no
+          // longer sends them to the teacher application form.
           await user.save();
-          isNewTutor = true;
         }
 
         // ✅ CRITICAL: Generate tokens here

@@ -1,0 +1,229 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import mongoose from "mongoose";
+
+import { SocketManager, userRoom } from "../config/socket.js";
+import ChatModel from "../models/Chat.js";
+import MessageModel from "../models/Message.js";
+import ProposalModel from "../models/Proposal.js";
+import NotificationModel from "../models/Notification.js";
+import { canTutorSendMessage } from "../utils/chatGate.js";
+
+// ---- tiny stand-ins for Socket.IO, so the manager can run without a server ----
+
+const makeIo = () => {
+  const emitted = [];
+  const roomOps = [];
+  return {
+    emitted,
+    roomOps,
+    to: (room) => ({ emit: (event, data) => emitted.push({ room, event, data }) }),
+    in: (room) => ({
+      socketsJoin: (target) => roomOps.push({ op: "join", room, target }),
+      socketsLeave: (target) => roomOps.push({ op: "leave", room, target }),
+    }),
+  };
+};
+
+let socketCounter = 0;
+const makeSocket = (user, broadcasts) => {
+  const handlers = {};
+  const socket = {
+    id: `s${++socketCounter}`,
+    userId: String(user._id),
+    user,
+    connected: true,
+    rooms: new Set(),
+    emitted: [],
+    join(room) {
+      this.rooms.add(room);
+    },
+    leave(room) {
+      this.rooms.delete(room);
+    },
+    on(event, fn) {
+      handlers[event] = fn;
+    },
+    emit(event, data) {
+      this.emitted.push({ event, data });
+    },
+    to: () => ({ emit: () => {} }),
+    broadcast: { emit: (event, data) => broadcasts.push({ event, data }) },
+    trigger(event, ...args) {
+      return handlers[event]?.(...args);
+    },
+  };
+  return socket;
+};
+
+const makeUser = (name, roles = ["user"]) => ({
+  _id: new mongoose.Types.ObjectId(),
+  name,
+  email: `${name.toLowerCase()}@example.com`,
+  roles,
+});
+
+// No database in these tests: users have no chats yet
+const originalFind = ChatModel.find;
+ChatModel.find = () => ({ select: () => ({ lean: async () => [] }) });
+// ...and message notifications are covered in chatNotifications.test.mjs
+NotificationModel.exists = async () => ({ _id: 1 });
+
+test("a person with several connections stays online until the last one closes", async () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const broadcasts = [];
+  const student = makeUser("Student");
+
+  const tabA = makeSocket(student, broadcasts);
+  const tabB = makeSocket(student, broadcasts);
+  await manager.handleConnection(tabA);
+  await manager.handleConnection(tabB);
+
+  assert.equal(broadcasts.filter((b) => b.event === "user_online").length, 1);
+  assert.equal(manager.connectedUsers.get(String(student._id)).sockets.size, 2);
+  assert.ok(tabA.rooms.has(userRoom(student._id)));
+  assert.ok(tabB.rooms.has(userRoom(student._id)));
+
+  manager.handleDisconnection(tabA, "client namespace disconnect");
+  assert.equal(broadcasts.filter((b) => b.event === "user_offline").length, 0);
+  assert.equal(manager.isUserOnline(student._id), true);
+
+  manager.handleDisconnection(tabB, "transport close");
+  assert.equal(broadcasts.filter((b) => b.event === "user_offline").length, 1);
+  assert.equal(manager.isUserOnline(student._id), false);
+});
+
+test("emitToUser reaches every connection through the person's room", async () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const student = makeUser("Student");
+  await manager.handleConnection(makeSocket(student, []));
+
+  const reached = manager.emitToUser(student._id, "notification", { title: "Hi" });
+  assert.equal(reached, true);
+  assert.deepEqual(manager.io.emitted.at(-1), {
+    room: userRoom(student._id),
+    event: "notification",
+    data: { title: "Hi" },
+  });
+});
+
+test("addUsersToChat and removeUsersFromChat move all of a person's connections", () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const chatId = new mongoose.Types.ObjectId();
+  const tutorId = new mongoose.Types.ObjectId();
+
+  manager.addUsersToChat(chatId, [tutorId]);
+  manager.removeUsersFromChat(chatId, [tutorId]);
+
+  assert.deepEqual(manager.io.roomOps, [
+    { op: "join", room: userRoom(tutorId), target: String(chatId) },
+    { op: "leave", room: userRoom(tutorId), target: String(chatId) },
+  ]);
+});
+
+test("quick messages are saved and delivered in the order they were sent", async () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const student = makeUser("Student");
+  const socket = makeSocket(student, []);
+  manager.setupSocketEvents(socket);
+  const chatId = String(new mongoose.Types.ObjectId());
+  socket.rooms.add(chatId);
+
+  const originalFindOne = ChatModel.findOne;
+  const originalUpdateOne = ChatModel.updateOne;
+  const originalSave = MessageModel.prototype.save;
+  ChatModel.findOne = () => ({
+    select: () => ({
+      lean: async () => ({ _id: chatId, type: "direct", participants: [{ user: student._id }] }),
+    }),
+  });
+  ChatModel.updateOne = async () => ({});
+  // Make earlier messages slower to save, which used to reorder them
+  const saved = [];
+  MessageModel.prototype.save = async function () {
+    const delay = { "burst 1": 60, "burst 2": 40, "burst 3": 20, "burst 4": 0 }[this.content] ?? 0;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    this.createdAt = new Date();
+    saved.push(this.content);
+    return this;
+  };
+
+  try {
+    const acks = [];
+    for (let i = 1; i <= 4; i += 1) {
+      socket.trigger("send_message", { chatId, content: `burst ${i}`, tempId: `t${i}` }, (res) => acks.push(res));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    const delivered = manager.io.emitted
+      .filter((e) => e.event === "new_message")
+      .map((e) => e.data.message.content);
+    assert.deepEqual(saved, ["burst 1", "burst 2", "burst 3", "burst 4"]);
+    assert.deepEqual(delivered, ["burst 1", "burst 2", "burst 3", "burst 4"]);
+    assert.deepEqual(acks.map((a) => [a.ok, a.tempId]), [
+      [true, "t1"],
+      [true, "t2"],
+      [true, "t3"],
+      [true, "t4"],
+    ]);
+    // the sender comes from the connection, not an extra database read
+    assert.equal(manager.io.emitted.find((e) => e.event === "new_message").data.message.sender.name, "Student");
+  } finally {
+    ChatModel.findOne = originalFindOne;
+    ChatModel.updateOne = originalUpdateOne;
+    MessageModel.prototype.save = originalSave;
+  }
+});
+
+test("empty and invalid messages are refused with a reason", async () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const socket = makeSocket(makeUser("Student"), []);
+  const acks = [];
+
+  await manager.handleSendMessage(socket, { chatId: "not-an-id", content: "hi" }, (r) => acks.push(r));
+  await manager.handleSendMessage(socket, { chatId: String(new mongoose.Types.ObjectId()), content: "   " }, (r) => acks.push(r));
+
+  assert.deepEqual(acks.map((a) => a.ok), [false, false]);
+  assert.equal(acks[1].code, "EMPTY_MESSAGE");
+});
+
+test("tutor rule: reply after the student writes, or with a proposal", async () => {
+  const tutor = makeUser("Tutor", ["user", "tutor"]);
+  const student = makeUser("Student");
+  const chat = {
+    _id: new mongoose.Types.ObjectId(),
+    type: "direct",
+    participants: [{ user: student._id }, { user: tutor._id }],
+  };
+
+  const originalProposalFindOne = ProposalModel.findOne;
+  const originalExists = MessageModel.exists;
+  let proposal = null;
+  let studentWrote = false;
+  ProposalModel.findOne = () => ({ select: () => ({ lean: async () => proposal }) });
+  MessageModel.exists = async () => (studentWrote ? { _id: 1 } : null);
+
+  try {
+    assert.deepEqual(await canTutorSendMessage(chat, student), { allowed: true });
+    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, false);
+
+    proposal = { status: "pending" };
+    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+
+    proposal = null;
+    studentWrote = true;
+    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+  } finally {
+    ProposalModel.findOne = originalProposalFindOne;
+    MessageModel.exists = originalExists;
+  }
+});
+
+test.after(() => {
+  ChatModel.find = originalFind;
+});

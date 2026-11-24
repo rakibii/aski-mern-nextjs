@@ -39,6 +39,15 @@
   --color-status-pending: #f59e0b;
   --color-status-cancelled: #ef4444;
 
+  /* Plain "primary" and "secondary", used by the shared UI parts: buttons,
+     switches, badges, tooltips and links. Without these, a switch that is on,
+     a main button or a badge had no colour at all. Primary is the brand
+     purple, dark enough for white text. */
+  --color-primary: #6b4eff;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+
   /* Shadcn/Radix UI design tokens — resolve at runtime via CSS vars */
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));

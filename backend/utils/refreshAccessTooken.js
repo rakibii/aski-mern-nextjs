@@ -3,6 +3,7 @@ import verifyRefreshToken from "./verifyRefreshToken.js";
 import userRefreshTokenModel from "../models/UserRefreshToken.js";
 import generateTokens from "./generateTokens.js";
 import UserModel from '../models/User.js';
+import { isAccountActive } from './accountStatus.js';
 
 const refreshAccessToken = async (req, res) => {
     try {
@@ -18,6 +19,11 @@ const refreshAccessToken = async (req, res) => {
         const user = await UserModel.findById(tokenDetails._id);
         if (!user) {
             throw new Error('User not found');
+        }
+
+        // A banned account cannot get new tokens, which ends its session.
+        if (!isAccountActive(user)) {
+            throw new Error('Unauthorized access');
         }
         
         // Find the specific token that matches, not just any token for the user

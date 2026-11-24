@@ -21,6 +21,7 @@
     "pm2:monitor": "pm2 monit",
     "setup:production": "npm run setup:logs && npm run pm2:start",
     "setup:logs": "mkdir -p logs && touch logs/app.log logs/error.log",
+    "create-admin": "node scripts/create-admin.mjs",
     "seed": "node scripts/seed.mjs",
     "seed:reset": "node scripts/seed.mjs --reset",
     "backfill:submissions": "node scripts/backfill-submissions.mjs",

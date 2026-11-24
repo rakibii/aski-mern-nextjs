@@ -4,6 +4,26 @@ import MessageModel from '../models/Message.js';
 import ProposalModel from '../models/Proposal.js';
 import AssignmentModel from '../models/Assignment.js';
 
+// Keep the live chat in step with who is in a chat: put new members' open
+// connections in the chat room (so its messages reach them without a page
+// reload), take removed members out, and tell members their chat list changed.
+const syncChatMembership = (req, chatId, { add = [], remove = [], notify = [], type = 'chat_updated' } = {}) => {
+  const socketManager = req.app.get('socketManager');
+  if (!socketManager || !chatId) return;
+  try {
+    if (add.length) socketManager.addUsersToChat(chatId, add);
+    if (remove.length) socketManager.removeUsersFromChat(chatId, remove);
+    notify.forEach((userId) =>
+      socketManager.emitToUser(String(userId), 'chat_updated', { chatId: String(chatId), type })
+    );
+  } catch (error) {
+    console.error('Chat membership sync error:', error);
+  }
+};
+
+const participantIds = (chat) =>
+  (chat?.participants || []).map((p) => String(p.user?._id || p.user));
+
 class ChatController {
   // Create a new chat
   static createChat = async (req, res) => {
@@ -129,7 +149,9 @@ class ChatController {
       }
 
       const newChat = new ChatModel({
-        name: type === 'group' ? chatName : undefined,
+        // The Chat model requires a name. Direct chats use the generated
+        // "Student & Tutor" name; dropping it made every direct chat fail to save.
+        name: chatName,
         description: type === 'group' ? description : undefined,
         type,
         participants: chatParticipants,
@@ -147,6 +169,13 @@ class ChatController {
       await newChat.populate('createdBy', 'name email avatar');
 
       console.log('Chat created successfully:', newChat._id);
+
+      const members = participantIds(newChat);
+      syncChatMembership(req, newChat._id, {
+        add: members,
+        notify: members.filter((id) => id !== userId.toString()),
+        type: 'chat_created'
+      });
 
       res.status(201).json({
         status: 'success',
@@ -337,6 +366,11 @@ class ChatController {
       await chat.save();
       await chat.populate('participants.user', 'name email avatar');
 
+      syncChatMembership(req, chat._id, {
+        add: [newUserId],
+        notify: participantIds(chat).filter((id) => id !== userId.toString())
+      });
+
       res.status(200).json({
         status: 'success',
         message: 'Participant added successfully',
@@ -391,6 +425,11 @@ class ChatController {
       await chat.save();
       await chat.populate('participants.user', 'name email avatar');
 
+      syncChatMembership(req, chat._id, {
+        remove: [participantId],
+        notify: [participantId, ...participantIds(chat)]
+      });
+
       res.status(200).json({
         status: 'success',
         message: 'Participant removed successfully',
@@ -424,10 +463,13 @@ class ChatController {
         });
       }
 
+      const membersBefore = participantIds(chat);
+
       // For direct chats, deactivate the chat
       if (chat.type === 'direct') {
         chat.isActive = false;
         await chat.save();
+        syncChatMembership(req, chat._id, { remove: membersBefore, notify: membersBefore });
       } else {
         // For group chats, remove the user
         chat.participants = chat.participants.filter(
@@ -440,6 +482,7 @@ class ChatController {
         }
 
         await chat.save();
+        syncChatMembership(req, chat._id, { remove: [userId.toString()], notify: membersBefore });
       }
 
       res.status(200).json({

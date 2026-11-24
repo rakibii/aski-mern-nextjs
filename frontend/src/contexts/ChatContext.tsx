@@ -1,6 +1,7 @@
 'use client';
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { useSocket } from '@/lib/hooks/useSocket';
+import { setOpenChatId } from '@/lib/chat/openChat';
 import { toast } from 'sonner';
 import {
   useGetUserChatsQuery,
@@ -38,6 +39,7 @@ interface ChatContextType {
   // Actions
   selectChat: (chat: Chat) => void;
   sendMessage: (content: string, replyTo?: string) => void;
+  retryMessage: (tempId: string) => void;
   sendFile: (files: File[], content?: string, replyTo?: string) => void;
   markMessageAsRead: (messageId?: string) => void;
   startTyping: () => void;
@@ -104,6 +106,12 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
 
   const connectionRef = useRef<boolean | null>(null);
   const joinedChatsRef = useRef<Set<string>>(new Set());
+  // Open chat id, readable from socket callbacks that outlive a render
+  const selectedChatIdRef = useRef<string | null>(null);
+  // Set when the live connection drops, so we can catch up when it returns
+  const wasDisconnectedRef = useRef(false);
+  // Sends run in order; the backup (REST) route waits for the one before it
+  const sendChainRef = useRef<Promise<void>>(Promise.resolve());
   const markReadInFlightRef = useRef<Record<string, boolean>>({});
   const lastReadTimeRef = useRef<Record<string, number>>({});
   const markChatReadRef = useRef<(chatId: string) => void>(() => {});
@@ -150,6 +158,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   // Socket connection with event handlers
   const {
     isConnected,
+    isSocketConnected,
     sendMessage: socketSendMessage,
     joinChat,
     startTyping: socketStartTyping,
@@ -157,15 +166,32 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     markAsRead: socketMarkAsRead,
   } = useSocket({
     onSocketError: (data: any) => {
-      toast.error(data?.message || 'Message could not be sent.');
+      toast.error(data?.message || 'Something went wrong in the chat.');
+    },
+    onDisconnect: () => {
+      wasDisconnectedRef.current = true;
+    },
+    onConnect: () => {
+      // Catch up on anything that arrived while the connection was down
+      if (wasDisconnectedRef.current) {
+        wasDisconnectedRef.current = false;
+        refetchChats();
+        if (selectedChatIdRef.current) {
+          refetchMessages();
+        }
+      }
     },
     onMessageReceived: (data: any) => {
-      console.log('Received new message:', data);
       const message = data.message || data;
       const messageChatId = normalizeId(message?.chat);
 
       if (!messageChatId) {
         return;
+      }
+
+      // Our own message coming back: drop its "sending" copy
+      if (data?.tempId) {
+        setPendingMessages((prev) => prev.filter((m) => m.tempId !== data.tempId));
       }
 
       const senderId = normalizeId(message?.sender);
@@ -511,8 +537,102 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     [selectedChat]
   );
 
+  useEffect(() => {
+    selectedChatIdRef.current = selectedChat?._id || null;
+    setOpenChatId(selectedChat?._id || null);
+  }, [selectedChat]);
+
+  // Leaving the Messages page: no chat is open any more
+  useEffect(() => () => setOpenChatId(null), []);
+
+  // Add a confirmed message to the open chat (if it is still the one open)
+  const showConfirmedMessage = useCallback(
+    (message: any) => {
+      const chatId = normalizeId(message?.chat);
+      if (!message || !chatId || chatId !== selectedChatIdRef.current) return;
+      setMessages((prev) => {
+        const id = normalizeId(message._id);
+        if (id && prev.some((m) => normalizeId(m._id) === id)) return prev;
+        return [...prev, message];
+      });
+    },
+    [normalizeId]
+  );
+
+  const deliverMessage = useCallback(
+    (chatId: string, content: string, tempId: string, replyTo?: string) => {
+      const confirm = (message: any) => {
+        setPendingMessages((prev) => prev.filter((m) => m.tempId !== tempId));
+        showConfirmedMessage(message);
+      };
+      const markFailed = (reason?: string) => {
+        setPendingMessages((prev) =>
+          prev.map((m) => (m.tempId === tempId ? { ...m, status: 'error', failReason: reason } : m))
+        );
+      };
+
+      const viaRest = async () => {
+        try {
+          const result = await sendMessageMutation({ chatId, content, replyTo, tempId }).unwrap();
+          const saved = (result as any)?.data;
+          confirm(saved);
+          if (saved) {
+            setChats((prev) =>
+              prev.map((chat) =>
+                chat._id === chatId
+                  ? {
+                      ...chat,
+                      lastMessage: {
+                        content: saved.content || '',
+                        sender: saved.sender,
+                        createdAt: saved.createdAt,
+                      },
+                    }
+                  : chat
+              )
+            );
+          }
+        } catch (error: any) {
+          console.error('Failed to send message:', error);
+          markFailed(error?.data?.message || 'Could not send. Tap to retry.');
+        }
+      };
+
+      const run = async () => {
+        if (!isSocketConnected()) {
+          // Backup route: wait for it, so the next message stays in order
+          await viaRest();
+          return;
+        }
+
+        // Live route: the server keeps messages from one connection in order,
+        // so the next message doesn't need to wait for this confirmation.
+        socketSendMessage(chatId, content, replyTo, tempId).then((result) => {
+          if (result.ok) {
+            confirm(result.message);
+            return;
+          }
+          if (result.code === 'NOT_CONNECTED') {
+            void viaRest();
+            return;
+          }
+          if (result.code === 'TIMEOUT') {
+            markFailed('No reply from the chat server. Tap to retry.');
+            return;
+          }
+          // The server refused it (for example, the chat is locked)
+          markFailed(result.error);
+          toast.error(result.error || 'Message could not be sent.');
+        });
+      };
+
+      sendChainRef.current = sendChainRef.current.then(run, run);
+    },
+    [isSocketConnected, sendMessageMutation, showConfirmedMessage, socketSendMessage]
+  );
+
   const sendMessage = useCallback(
-    async (content: string, replyTo?: string) => {
+    (content: string, replyTo?: string) => {
       if (!selectedChat || !userData?.user || !content.trim()) {
         console.warn('Cannot send message: no chat selected, empty content, or not logged in');
         return;
@@ -527,6 +647,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         sender: userData.user,
         content,
         type: 'text',
+        replyTo: replyTo as any,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         readBy: [],
@@ -534,67 +655,30 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         isDeleted: false,
       };
 
+      // Shown as "sending" until the server confirms it
       setPendingMessages((prev) => [...prev, optimisticMessage]);
-
-      try {
-        console.log('Sending message:', { chatId: selectedChat._id, content });
-
-        const shouldUseSocket = isConnected;
-        if (shouldUseSocket) {
-          socketSendMessage(selectedChat._id, content, replyTo);
-          // For sockets, we rely on onMessageReceived to eventually clear it
-          // but we'll clear it after a short delay or just let it be.
-          // Actually, let's clear it immediately after socket send to avoid lag,
-          // as the socket usually repeats it back instantly.
-          setTimeout(() => {
-            setPendingMessages((prev) => prev.filter((m) => m.tempId !== tempId));
-          }, 500);
-          return;
-        }
-
-        const result = await sendMessageMutation({
-          chatId: selectedChat._id,
-          content,
-          replyTo,
-        }).unwrap();
-
-        console.log('Message sent successfully:', result);
-        setPendingMessages((prev) => prev.filter((m) => m.tempId !== tempId));
-
-        if (result?.data) {
-          const newMessage = result.data;
-          setMessages((prev) => {
-            const incomingId = normalizeId(newMessage?._id);
-            const exists = incomingId
-              ? prev.find((m) => normalizeId(m._id) === incomingId)
-              : prev.find((m) => m._id === newMessage._id);
-            if (exists) return prev;
-            return [...prev, newMessage];
-          });
-
-          setChats((prev) =>
-            prev.map((chat) =>
-              chat._id === selectedChat._id
-                ? {
-                    ...chat,
-                    lastMessage: {
-                      content: newMessage.content || '',
-                      sender: newMessage.sender,
-                      createdAt: newMessage.createdAt,
-                    },
-                  }
-                : chat
-            )
-          );
-        }
-      } catch (error) {
-        console.error('Failed to send message:', error);
-        setPendingMessages((prev) =>
-          prev.map((m) => (m.tempId === tempId ? { ...m, status: 'error' } : m))
-        );
-      }
+      deliverMessage(selectedChat._id, content, tempId, replyTo);
     },
-    [selectedChat, userData, socketSendMessage, sendMessageMutation, isConnected, normalizeId]
+    [selectedChat, userData, deliverMessage]
+  );
+
+  // Send a failed message again
+  const retryMessage = useCallback(
+    (tempId: string) => {
+      const failed = pendingMessages.find((m) => m.tempId === tempId && m.status === 'error');
+      if (!failed) return;
+      // Text messages only; failed files are sent again from the composer
+      if (failed.type && failed.type !== 'text') return;
+
+      setPendingMessages((prev) =>
+        prev.map((m) =>
+          m.tempId === tempId ? { ...m, status: 'sending', failReason: undefined } : m
+        )
+      );
+      const replyTo = normalizeId((failed as any).replyTo) || undefined;
+      deliverMessage(normalizeId(failed.chat), failed.content || '', tempId, replyTo);
+    },
+    [pendingMessages, deliverMessage, normalizeId]
   );
 
   const sendFile = useCallback(
@@ -771,6 +855,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     // Actions
     selectChat,
     sendMessage,
+    retryMessage,
     sendFile,
     markMessageAsRead,
     startTyping,

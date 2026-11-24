@@ -56,7 +56,7 @@ export default function HireTutorsSection() {
           </div>
           <div className="h-10 w-24 bg-gray-100 rounded-xl animate-pulse" />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-6">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="border border-gray-100 rounded-2xl p-6 space-y-4 animate-pulse">
               <div className="flex gap-4">
@@ -104,7 +104,7 @@ export default function HireTutorsSection() {
       </div>
 
       {/* Featured Tutors Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-6">
         {tutors.map((tutor) => {
           const rating = tutor.publicStats?.averageRating || 5.0;
           const reviews = tutor.publicStats?.totalReviews || 0;

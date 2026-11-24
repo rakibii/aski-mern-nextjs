@@ -14,7 +14,7 @@ const FEATURE_SWITCHES = [
   { key: 'sessions', label: 'Live session booking and calendar', hint: 'Students book paid live sessions with tutors.' },
   { key: 'customOffers', label: 'Custom offers in chat', hint: 'Tutors send custom price offers inside a chat.' },
   { key: 'tutorQuiz', label: 'AI quiz in tutor applications', hint: 'Applicants take an AI-generated subject quiz. Off: applications skip the quiz.' },
-  { key: 'googleLogin', label: 'Google login', hint: 'Sign in and register with Google. Needs Google OAuth keys on the server.' },
+  { key: 'googleLogin', label: 'Google sign-in for students and tutors', hint: 'Shows "Continue with Google" on the student and tutor login and register pages. Admins always sign in with email and password.' },
   { key: 'deadlineExtensions', label: 'Deadline extension requests', hint: 'Students and tutors ask for more time on overdue work.' },
   { key: 'broadcast', label: 'Broadcast messages', hint: 'Admins send a notice to all users.' },
   { key: 'financeAnalytics', label: 'Finance analytics', hint: 'Revenue and transaction charts in Finance.' },
@@ -30,6 +30,8 @@ export const AdminSettingsClient = () => {
     handleRegistrationChange,
     handleFeatureChange,
     handleSave,
+    isDirty,
+    handleDiscard,
     isLoading,
     error,
   } = useAdminSettingsLogic();
@@ -189,13 +191,31 @@ export const AdminSettingsClient = () => {
             </CardContent>
           </Card>
 
-          <div className="flex justify-end">
-            <Button onClick={handleSave} disabled={isSubmitting}>
-              {isSubmitting ? 'Saving...' : 'Save settings'}
-            </Button>
+          <div className="sticky bottom-4 z-10 flex justify-end">
+            <div
+              className={
+                isDirty
+                  ? 'flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 shadow-sm'
+                  : 'flex items-center gap-3'
+              }
+            >
+              {isDirty && (
+                <>
+                  <span className="text-sm text-amber-800" role="status">
+                    Unsaved changes. They are not live until you save.
+                  </span>
+                  <Button variant="outline" onClick={handleDiscard} disabled={isSubmitting}>
+                    Discard
+                  </Button>
+                </>
+              )}
+              <Button onClick={handleSave} disabled={isSubmitting}>
+                {isSubmitting ? 'Saving...' : 'Save settings'}
+              </Button>
+            </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             <Card className="border border-gray-200/70 bg-white/90 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base font-semibold">Quiz management</CardTitle>
@@ -215,17 +235,6 @@ export const AdminSettingsClient = () => {
                 <p>Grant or revoke admin access and set permission tiers.</p>
                 <Link className="text-primary font-medium" href="/settings/admins">
                   Manage admins
-                </Link>
-              </CardContent>
-            </Card>
-            <Card className="border border-gray-200/70 bg-white/90 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base font-semibold">Test guide</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm text-gray-600">
-                <p>Review QA steps and validation flows inside the admin UI.</p>
-                <Link className="text-primary font-medium" href="/admin/test-guide">
-                  Open test guide
                 </Link>
               </CardContent>
             </Card>

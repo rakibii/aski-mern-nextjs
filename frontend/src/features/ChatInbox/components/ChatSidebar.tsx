@@ -87,7 +87,7 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
   };
 
   return (
-    <div className="w-full md:w-80 h-full flex flex-col bg-white border-r border-gray-100 min-w-0">
+    <div className="w-full lg:w-80 h-full flex flex-col bg-white border-r border-gray-100 min-w-0">
       {/* Header */}
       <div className="px-5 pt-5 pb-4 border-b border-gray-100">
         <div className="flex items-center justify-between">

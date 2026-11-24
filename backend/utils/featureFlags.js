@@ -6,7 +6,7 @@ export const FEATURES = {
   sessions: { label: "Live session booking and calendar", default: false },
   customOffers: { label: "Custom offers in chat", default: false },
   tutorQuiz: { label: "AI quiz in tutor applications", default: false },
-  googleLogin: { label: "Google login", default: false },
+  googleLogin: { label: "Google sign-in for students and tutors", default: false },
   deadlineExtensions: { label: "Deadline extension requests", default: false },
   broadcast: { label: "Broadcast messages (admin)", default: false },
   financeAnalytics: { label: "Finance analytics (admin)", default: false },

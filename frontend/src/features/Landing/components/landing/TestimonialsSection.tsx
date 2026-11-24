@@ -21,7 +21,7 @@ export const TestimonialsSection = () => {
   ];
 
   return (
-    <section className="py-24 px-4 bg-white overflow-hidden">
+    <section className="py-16 sm:py-24 px-4 bg-white overflow-hidden">
       <div className="max-w-7xl mx-auto">
         <SectionTitle
           title="Student Success Stories"

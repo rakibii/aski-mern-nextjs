@@ -154,8 +154,7 @@ export const AdminDashboardClient = () => {
               </div>
             )}
             <div className="text-xs text-gray-500">
-              Escrow: {formatCurrency(stats?.revenue.escrow ?? 0)} | Available:{' '}
-              {formatCurrency(stats?.revenue.available ?? 0)}
+              Held in escrow for assignments: {formatCurrency(stats?.revenue.escrow ?? 0)}
             </div>
             <TrendBadge trend={revenueTrend} />
           </CardContent>

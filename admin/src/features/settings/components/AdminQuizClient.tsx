@@ -68,12 +68,13 @@ export const AdminQuizClient = () => {
       <Card className="border border-gray-200/70 bg-white/90 shadow-sm">
         <CardHeader className="space-y-4">
           <CardTitle className="text-base font-semibold">Questions</CardTitle>
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          {/* One row from 1024px; next to the tablet sidebar the search box sits above the filters. */}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search questions"
-              className="md:w-72"
+              className="lg:w-72"
             />
             <div className="flex flex-col gap-3 sm:flex-row">
               <Select value={difficulty} onValueChange={setDifficulty}>

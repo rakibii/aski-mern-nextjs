@@ -54,7 +54,7 @@ export const FAQSection = () => {
   ];
 
   return (
-    <section className="py-24 px-4 bg-gray-50">
+    <section className="py-16 sm:py-24 px-4 bg-gray-50">
       <div className="max-w-3xl mx-auto">
         <SectionTitle title="Frequently Asked Questions" />
         <div className="bg-white p-8 rounded-[2rem] shadow-sm">

@@ -4,11 +4,11 @@ import { toast } from 'sonner';
 import { adminApi } from '@/lib/adminApi';
 import { AdminUserSummary } from '@/types/admin';
 
+// Every account starts as "user", which is the student role on the website.
 export const roleLabel = (roles: string[]) => {
   if (roles.includes('admin')) return 'Admin';
   if (roles.includes('tutor')) return 'Tutor';
-  if (roles.includes('student')) return 'Student';
-  return 'User';
+  return 'Student';
 };
 
 export const statusTone = (status?: string) => {

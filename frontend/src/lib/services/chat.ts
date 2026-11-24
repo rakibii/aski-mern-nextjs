@@ -21,7 +21,7 @@ export const chatApi = createApi({
     baseUrl: chatApiServiceBaseUrl,
     credentials: 'include',
   }),
-  tagTypes: ['Chat', 'Message', 'User'],
+  tagTypes: ['Chat', 'Message', 'User', 'ChatUnread'],
   endpoints: (builder) => ({
     // Get user's chats
     getUserChats: builder.query<ChatResponse, { page?: number; limit?: number }>({
@@ -30,6 +30,18 @@ export const chatApi = createApi({
         method: 'GET',
       }),
       providesTags: ['Chat'],
+    }),
+
+    // Unread messages across all chats (top-bar badge)
+    getUnreadCount: builder.query<
+      { status: string; data: { unreadMessages: number; unreadChats: number } },
+      void
+    >({
+      query: () => ({
+        url: 'unread-count',
+        method: 'GET',
+      }),
+      providesTags: ['ChatUnread'],
     }),
 
     // Create a new chat
@@ -174,6 +186,7 @@ export const chatApi = createApi({
 
 export const {
   useGetUserChatsQuery,
+  useGetUnreadCountQuery,
   useCreateChatMutation,
   useGetChatDetailsQuery,
   useGetChatMessagesQuery,

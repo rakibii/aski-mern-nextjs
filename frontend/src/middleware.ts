@@ -138,8 +138,28 @@ const redirectToLogin = (request: NextRequest, role: 'user' | 'admin', nextPath?
   return NextResponse.redirect(url);
 };
 
+// Secret shortcut to the admin panel's sign-in. The address lives in
+// ADMIN_ENTRY_PATH (set in .env.local, so it is not in the code) and nothing on
+// the site links to it. If either setting is missing, this does nothing.
+const adminShortcut = (path: string) => {
+  const entry = process.env.ADMIN_ENTRY_PATH?.trim();
+  const adminAppUrl = process.env.ADMIN_APP_URL?.trim();
+  if (!entry || !adminAppUrl) return null;
+
+  const normalize = (value: string) => `/${value.replace(/^\/+|\/+$/g, '')}`;
+  if (normalize(entry) === '/' || normalize(path) !== normalize(entry)) return null;
+
+  const response = NextResponse.redirect(new URL('/login', adminAppUrl));
+  response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+};
+
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+
+  const shortcut = adminShortcut(path);
+  if (shortcut) return shortcut;
 
   // Derive auth state from httpOnly token cookies (tamper-proof)
   const hasAccessToken = !!request.cookies.get('accessToken')?.value;

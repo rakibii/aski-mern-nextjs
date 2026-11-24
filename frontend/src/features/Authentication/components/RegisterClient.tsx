@@ -73,7 +73,7 @@ export const RegisterClient = () => {
               alt="logo"
               width={120}
               height={30}
-              className="min-w-[30px] min-h-[30px] w-[120px] object-contain"
+              className="h-auto w-24 object-contain sm:w-[120px]"
             />
           </div>
 

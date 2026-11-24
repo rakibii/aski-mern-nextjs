@@ -61,8 +61,8 @@ export const UserDashboardClient = () => {
 
   return (
     <div className="w-full">
-      <div className="flex flex-col lg:flex-row gap-6">
-        <div className="flex-1">
+      <div className="flex flex-col xl:flex-row gap-6">
+        <div className="min-w-0 flex-1">
           {pendingFormData && (
             <div className="bg-primary-100 border border-primary-300 rounded-lg p-4 mb-6">
               <h3 className="font-semibold text-primary-800 mb-2">
@@ -89,7 +89,7 @@ export const UserDashboardClient = () => {
         </div>
 
         {/* Right Sidebar */}
-        <div className="w-full  md:w-80 space-y-6">
+        <div className="w-full xl:w-80 space-y-6">
           {/* Calendar */}
           <div className="bg-white p-6 rounded-xl shadow-sm border">
             <div className="flex justify-between items-center mb-4">

@@ -149,20 +149,20 @@ export const AssignmentsClient = () => {
     <div className="min-h-screen bg-gray-50/50 p-0 md:p-4 md:p-8">
       <div className="max-w-400 mx-auto p-2 md:p-8  pt-2 md:pt-2">
         
-        <div className="mb-8">
-          <h1 className="text-3xl font-extrabold text-gray-900 mb-2 tracking-tight">Assignment Board</h1>
-          <p className="text-gray-500 text-lg">Discover and manage assignment opportunities.</p>
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 mb-2 tracking-tight">Assignment Board</h1>
+          <p className="text-gray-500 text-base sm:text-lg">Discover and manage assignment opportunities.</p>
         </div>
 
-        {/* Status Tabs */}
-        <div className="flex flex-wrap items-center gap-3 mb-6">
+        {/* Status Tabs: one swipeable row on phones, wrapping from 640px. */}
+        <div className="no-scrollbar -mx-2 mb-6 flex items-center gap-2 overflow-x-auto px-2 sm:mx-0 sm:flex-wrap sm:gap-3 sm:overflow-visible sm:px-0">
           {tabs.map((tab) => {
             const isActive = activeTabId === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => handleTabClick(tab.value)}
-                className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm font-semibold transition-all duration-200 outline-none
+                className={`flex shrink-0 items-center gap-2 px-4 py-2 border rounded-xl text-sm font-semibold transition-all duration-200 outline-none
                   ${
                     isActive
                       ? 'bg-black border-black text-white shadow-sm'

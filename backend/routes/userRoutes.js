@@ -21,9 +21,11 @@ router.post('/generate-quiz', requireFeature('tutorQuiz'), quizLimiter, generate
 
 //Protected Routes
 router.get('/me', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.userMe)
+router.get('/socket-token', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.socketToken)
 router.get('/profile', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.userProfile)
 router.put('/profile', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.updateUserProfile)
 router.post('/change-password', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.changePassword)
-router.post('/logout', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.userLogout)
+// Sign-out needs no valid login: it always clears this browser's login cookies.
+router.post('/logout', UserController.userLogout)
 
 export default router

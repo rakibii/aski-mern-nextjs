@@ -110,8 +110,8 @@ export const TeacherCard: React.FC<TeacherCardProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between mt-auto">
-        <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between gap-3 mt-auto">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
           <Flame className="w-5 h-5 text-orange-500 fill-orange-500" />
           {teacher.price > 0 ? (
             <>
@@ -129,7 +129,7 @@ export const TeacherCard: React.FC<TeacherCardProps> = ({
         </div>
         <a
           href={`/user/tutors/tutor-profile/${teacher.id}`}
-          className="px-5 py-2 rounded-[10px] text-sm font-semibold transition-colors bg-white border border-gray-200 text-gray-900 hover:bg-gray-50"
+          className="shrink-0 whitespace-nowrap px-4 sm:px-5 py-2 rounded-[10px] text-sm font-semibold transition-colors bg-white border border-gray-200 text-gray-900 hover:bg-gray-50"
         >
           View More
         </a>

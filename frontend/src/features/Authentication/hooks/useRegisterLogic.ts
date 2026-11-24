@@ -5,7 +5,6 @@ import { useCreateUserMutation } from '@/lib/services/auth';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'nextjs-toploader/app';
 import { useGetStudentFormQuery, useConvertFormToAssignmentMutation } from '@/lib/services/student';
-import { apiOrigin } from '@/lib/apiConfig';
 
 const initialValues = {
   name: '',
@@ -120,8 +119,10 @@ export const useRegisterLogic = () => {
   }, [searchParams]);
 
   const handleGoogleLogin = async () => {
-    // Pass the role parameter to the Google auth endpoint
-    window.open(`${apiOrigin}/auth/google?role=${userRole}`, '_self');
+    // Go through the website's /auth proxy (same as the login page) so this
+    // also works when the backend is on an internal address in production.
+    const googleRole = userRole === 'tutor' ? 'tutor' : 'user';
+    window.open(`/auth/google?role=${googleRole}`, '_self');
   };
 
   return {

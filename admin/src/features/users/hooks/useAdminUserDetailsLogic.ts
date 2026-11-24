@@ -52,8 +52,7 @@ export const useAdminUserDetailsLogic = () => {
   const roleLabel = useMemo(() => {
     if (roles.includes('admin')) return 'Admin';
     if (roles.includes('tutor')) return 'Tutor';
-    if (roles.includes('student')) return 'Student';
-    return 'User';
+    return 'Student';
   }, [roles]);
 
   const openModal = (mode: 'ban' | 'unban') => {

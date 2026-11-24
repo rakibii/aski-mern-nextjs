@@ -5,7 +5,19 @@ import {
   canUserUseLoginRole,
   normalizeLoginRole,
   normalizeUserRoles,
+  resolveGoogleLoginRole,
 } from "../utils/authRole.js";
+
+test("Google sign-in roles are student or tutor only", () => {
+  assert.equal(resolveGoogleLoginRole("user"), "user");
+  assert.equal(resolveGoogleLoginRole("student"), "user");
+  assert.equal(resolveGoogleLoginRole("tutor"), "tutor");
+  assert.equal(resolveGoogleLoginRole(""), "user");
+  assert.equal(resolveGoogleLoginRole("unknown"), "user");
+  assert.equal(resolveGoogleLoginRole(undefined), "user");
+  assert.equal(resolveGoogleLoginRole("admin"), null);
+  assert.equal(resolveGoogleLoginRole(" ADMIN "), null);
+});
 
 test("normalizeLoginRole maps supported values", () => {
   assert.equal(normalizeLoginRole("USER"), "user");

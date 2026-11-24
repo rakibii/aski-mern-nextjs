@@ -1,6 +1,11 @@
 import MessageModel from '../models/Message.js';
 import ChatModel from '../models/Chat.js';
-import ProposalModel from '../models/Proposal.js';
+import { canTutorSendMessage as checkTutorCanSend } from '../utils/chatGate.js';
+import {
+  notifyNewChatMessage,
+  markChatNotificationsRead,
+  countUnreadMessages
+} from '../utils/chatNotifications.js';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -18,7 +23,6 @@ const buildPublicFileUrl = (req, relativePath) => {
   return `${baseUrl}${relativePath}`;
 };
 
-const CHAT_TUTOR_MESSAGE_GATE = process.env.CHAT_TUTOR_MESSAGE_GATE || 'user_first';
 const READ_THROTTLE_MS = Number(process.env.CHAT_READ_THROTTLE_MS || 1500);
 const readThrottleCache = new Map();
 
@@ -33,65 +37,40 @@ const shouldThrottleRead = (chatId, userId) => {
   return false;
 };
 
-const canTutorSendMessage = async ({ chat, user }) => {
-  const userRoles = Array.isArray(user.roles) ? user.roles : [];
-  const isTutor = userRoles.includes('tutor');
+// Same rule as the live chat (utils/chatGate.js), so a message is allowed or
+// refused the same way whichever path it takes.
+const canTutorSendMessage = ({ chat, user }) => checkTutorCanSend(chat, user);
 
-  if (!isTutor || chat.type !== 'direct') {
-    return { allowed: true };
-  }
+const MAX_MESSAGE_LENGTH = Number(process.env.CHAT_MAX_MESSAGE_LENGTH || 5000);
 
-  const proposal = await ProposalModel.findOne({
-    conversation: chat._id,
-    isActive: true
-  }).lean();
-
-  if (!proposal) {
-    return { allowed: false, reason: 'Submit a proposal to start conversation' };
-  }
-
-  if (proposal.tutor.toString() !== user._id.toString()) {
-    return { allowed: true };
-  }
-
-  if (CHAT_TUTOR_MESSAGE_GATE === 'proposal_accepted' && proposal.status !== 'accepted') {
-    return { allowed: false, reason: 'Proposal must be accepted before messaging' };
-  }
-
-  if (CHAT_TUTOR_MESSAGE_GATE === 'user_first') {
-    const studentHasMessaged = await MessageModel.exists({
-      chat: chat._id,
-      sender: proposal.student,
-      isDeleted: false
-    });
-
-    if (!studentHasMessaged) {
-      return { allowed: false, reason: 'Wait for the student to start the conversation' };
-    }
-  }
-
-  return { allowed: true };
-};
+const senderSummary = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  avatar: user.avatar
+});
 
 class MessageController {
   // Send a text message (REST API backup - main sending happens via Socket.IO)
   static sendMessage = async (req, res) => {
     try {
-      const { chatId, content, replyTo } = req.body;
+      const { chatId, content, replyTo, tempId } = req.body;
       const chatIdFromParams = req.params.chatId;
       const userId = req.user._id;
       const socketManager = req.app.get('socketManager');
 
       const actualChatId = chatIdFromParams || chatId;
 
-      console.log('📨 REST API SendMessage Request:', {
-        chatIdFromBody: chatId,
-        chatIdFromParams: chatIdFromParams,
-        actualChatId: actualChatId,
-        userId: userId.toString(),
-        content: content?.substring(0, 50) + '...',
-        timestamp: new Date().toISOString()
-      });
+      const text = typeof content === 'string' ? content : '';
+      if (!text.trim()) {
+        return res.status(400).json({ status: 'failed', message: 'Message cannot be empty' });
+      }
+      if (text.length > MAX_MESSAGE_LENGTH) {
+        return res.status(400).json({
+          status: 'failed',
+          message: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters)`
+        });
+      }
 
       // Verify user is participant of the chat
       const chat = await ChatModel.findOne({
@@ -123,50 +102,57 @@ class MessageController {
       const newMessage = new MessageModel({
         chat: actualChatId,
         sender: userId,
-        content,
+        content: text,
         type: 'text',
         replyTo: replyTo || undefined
       });
 
       await newMessage.save();
-      
-      // Update chat's last message and activity
-      chat.lastMessage = newMessage._id;
-      chat.lastActivity = new Date();
-      await chat.save();
 
-      // Populate message details
-      await newMessage.populate('sender', 'name email avatar');
+      // Build the outgoing message from data we already have
+      const message = newMessage.toObject();
+      message.sender = senderSummary(req.user);
       if (replyTo) {
-        await newMessage.populate('replyTo');
+        message.replyTo = await MessageModel.findById(replyTo).lean();
       }
 
-      // Send via Socket.IO to all chat participants
+      // Deliver first, then do the bookkeeping
       if (socketManager) {
         socketManager.sendToChat(actualChatId, 'new_message', {
-          message: newMessage,
-          chatId: actualChatId
+          message,
+          chatId: String(actualChatId),
+          tempId
         });
-        console.log('✅ Message sent via Socket.IO to chat:', actualChatId);
       }
-
-      console.log('✅ Message sent successfully via REST API:', {
-        messageId: newMessage._id,
-        chatId: actualChatId,
-        sender: userId.toString()
-      });
 
       res.status(201).json({
         status: 'success',
         message: 'Message sent successfully',
-        data: newMessage
+        data: message
       });
+
+      // Notify the other people in the chat (bell + email), without waiting
+      notifyNewChatMessage({
+        socketManager,
+        chatId: actualChatId,
+        participants: chat.participants,
+        message,
+        sender: req.user
+      }).catch((error) => console.error('Chat notification error:', error));
+
+      await ChatModel.updateOne(
+        { _id: actualChatId },
+        { $set: { lastMessage: newMessage._id, lastActivity: newMessage.createdAt || new Date() } }
+      );
     } catch (error) {
       console.error('Send message error:', error);
-      res.status(500).json({
-        status: 'failed',
-        message: 'Unable to send message'
-      });
+      // The reply may already have gone out (only the bookkeeping failed)
+      if (!res.headersSent) {
+        res.status(500).json({
+          status: 'failed',
+          message: 'Unable to send message'
+        });
+      }
     }
   };
 
@@ -238,38 +224,62 @@ class MessageController {
       });
 
       await newMessage.save();
-      
-      // Update chat's last message and activity
-      chat.lastMessage = newMessage._id;
-      chat.lastActivity = new Date();
-      await chat.save();
 
-      // Populate message details
-      await newMessage.populate('sender', 'name email avatar');
+      // Build the outgoing message from data we already have
+      const message = newMessage.toObject();
+      message.sender = senderSummary(req.user);
       if (replyTo) {
-        await newMessage.populate('replyTo');
+        message.replyTo = await MessageModel.findById(replyTo).lean();
       }
 
-      // Send via Socket.IO to all chat participants
+      // Deliver first, then do the bookkeeping
       if (socketManager) {
         socketManager.sendToChat(actualChatId, 'new_message', {
-          message: newMessage,
-          chatId: actualChatId
+          message,
+          chatId: String(actualChatId),
+          tempId: req.body?.tempId
         });
-        console.log('✅ File message sent via Socket.IO to chat:', actualChatId);
       }
 
       res.status(201).json({
         status: 'success',
         message: 'File message sent successfully',
-        data: newMessage
+        data: message
       });
+
+      // Notify the other people in the chat (bell + email), without waiting
+      notifyNewChatMessage({
+        socketManager,
+        chatId: actualChatId,
+        participants: chat.participants,
+        message,
+        sender: req.user
+      }).catch((error) => console.error('Chat notification error:', error));
+
+      await ChatModel.updateOne(
+        { _id: actualChatId },
+        { $set: { lastMessage: newMessage._id, lastActivity: newMessage.createdAt || new Date() } }
+      );
     } catch (error) {
       console.error('Send file message error:', error);
-      res.status(500).json({
-        status: 'failed',
-        message: 'Unable to send file message'
-      });
+      // The reply may already have gone out (only the bookkeeping failed)
+      if (!res.headersSent) {
+        res.status(500).json({
+          status: 'failed',
+          message: 'Unable to send file message'
+        });
+      }
+    }
+  };
+
+  // Total unread messages across the user's chats (for the top-bar badge)
+  static getUnreadCount = async (req, res) => {
+    try {
+      const data = await countUnreadMessages(req.user._id);
+      res.status(200).json({ status: 'success', data });
+    } catch (error) {
+      console.error('Unread count error:', error);
+      res.status(500).json({ status: 'failed', message: 'Unable to count unread messages' });
     }
   };
 
@@ -437,6 +447,13 @@ class MessageController {
             userId: userId.toString()
           });
         }
+      }
+
+      // Their message notifications for this chat are now read too. Tell all
+      // of the reader's open tabs, so unread badges update everywhere.
+      const clearedNotifications = await markChatNotificationsRead(userId, chatId);
+      if (socketManager && (updateResult.modifiedCount > 0 || clearedNotifications > 0)) {
+        socketManager.emitToUser(String(userId), 'unread_changed', { chatId: String(chatId) });
       }
 
       res.status(200).json({

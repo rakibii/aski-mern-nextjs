@@ -88,7 +88,7 @@ export const AdminTutorVerificationClient = () => {
                 <div className="flex items-center justify-between text-sm text-gray-600">
                   <span>Quiz score</span>
                   <span className="font-semibold text-gray-900">
-                    {application.quizResult?.percentage || 0}%
+                    {application.quizResult ? `${application.quizResult.percentage || 0}%` : 'Not taken'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-sm text-gray-600">
@@ -164,7 +164,9 @@ export const AdminTutorVerificationClient = () => {
                     <div>
                       <p className="text-xs text-gray-500">Score</p>
                       <p className="text-sm font-medium text-gray-900">
-                        {selected.quizResult?.percentage || 0}%
+                        {selected.quizResult
+                          ? `${selected.quizResult.percentage || 0}%`
+                          : 'Not taken (AI quiz is switched off)'}
                       </p>
                     </div>
                     <div>

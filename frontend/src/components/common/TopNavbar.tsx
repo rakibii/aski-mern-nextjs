@@ -1,6 +1,7 @@
 'use client';
-import { useState } from 'react';
-import { Search, User, Plus, ChevronDown, LogOut, Settings } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { finishLogout } from '@/lib/auth/finishLogout';
+import { Search, User, Plus, ChevronDown, LogOut, Settings, Menu } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'nextjs-toploader/app';
 import { useGetUserQuery, useLogoutUserMutation } from '@/lib/services/auth';
@@ -13,9 +14,10 @@ import { notificationsApi } from '@/lib/services/notifications';
 import { useAppDispatch } from '@/lib/hooks';
 import { openModal } from '@/lib/features/ui/uiSlice';
 import { useSocket } from '@/lib/hooks/useSocket';
+import { useGetUnreadCountQuery } from '@/lib/services/chat';
+import { getOpenChatId } from '@/lib/chat/openChat';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import { logout } from '@/lib/features/auth/authSlice';
 import { assignmentsApi } from '@/lib/services/assignments';
 import { submissionsApi } from '@/lib/services/submissions';
 import { proposalsApi } from '@/lib/services/proposals';
@@ -27,12 +29,15 @@ interface TopNavbarProps {
   onSearch?: (query: string) => void;
   onNotificationClick?: () => void;
   onProfileClick?: () => void;
+  /** Opens the side menu on phones, where the sidebar is hidden. */
+  onMenuClick?: () => void;
 }
 
 const TopNavbar = ({
   greeting = 'Good morning',
   notificationCount = 0,
   onSearch,
+  onMenuClick,
   onNotificationClick,
 }: TopNavbarProps) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,7 +60,65 @@ const TopNavbar = ({
   const notifications = notificationsData?.data?.notifications || [];
   const unreadCount = notificationsData?.data?.unreadCount ?? notificationCount;
 
+  // Unread chat messages for the Messages button. Updated live from the chat
+  // connection; the slow polling is only a safety net.
+  const { data: unreadData, refetch: refetchUnread } = useGetUnreadCountQuery(undefined, {
+    skip: !user,
+    pollingInterval: 60000,
+  });
+  const unreadMessages = unreadData?.data?.unreadMessages ?? 0;
+  const unreadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshUnread = useCallback(() => {
+    if (!user) return;
+    if (unreadTimerRef.current) clearTimeout(unreadTimerRef.current);
+    unreadTimerRef.current = setTimeout(() => {
+      unreadTimerRef.current = null;
+      refetchUnread();
+    }, 400);
+  }, [user, refetchUnread]);
+  useEffect(
+    () => () => {
+      if (unreadTimerRef.current) clearTimeout(unreadTimerRef.current);
+    },
+    []
+  );
+
   useSocket({
+    onMessageReceived: (payload) => {
+      if (!user) return;
+      const message = payload?.message || payload;
+      const senderId = String(message?.sender?._id || message?.sender || '');
+      const chatId = String(message?.chat?._id || message?.chat || payload?.chatId || '');
+      if (!chatId || senderId === String(user._id)) return;
+
+      refreshUnread();
+
+      // Already looking at this chat: no pop-up needed
+      const isVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      if (getOpenChatId() === chatId && isVisible) return;
+
+      const text = typeof message?.content === 'string' ? message.content.trim() : '';
+      const preview = text
+        ? text.length > 90
+          ? `${text.slice(0, 87)}...`
+          : text
+        : message?.attachments?.length
+          ? 'Sent an attachment'
+          : 'Sent you a message';
+
+      toast(`New message from ${message?.sender?.name || 'someone'}`, {
+        id: `chat-${chatId}`,
+        description: preview,
+        action: {
+          label: 'Open',
+          onClick: () => router.push(`/user/messages?chatId=${chatId}`),
+        },
+      });
+    },
+    onUnreadChanged: () => {
+      refreshUnread();
+      if (user) refetchNotifications();
+    },
     onNotification: (payload) => {
       if (!user) return;
       const incoming = payload?.notification || payload;
@@ -63,15 +126,18 @@ const TopNavbar = ({
 
       const isProposalReceived = incoming.type === 'proposal_received';
 
-      toast(incoming.title || 'New notification', {
-        description: isProposalReceived ? 'A new proposal has been received.' : incoming.message,
-        action: incoming.link
-          ? {
-            label: 'View',
-            onClick: () => router.push(incoming.link),
-          }
-          : undefined,
-      });
+      // Message notifications already got a "New message" pop-up above
+      if (incoming.type !== 'new_message') {
+        toast(incoming.title || 'New notification', {
+          description: isProposalReceived ? 'A new proposal has been received.' : incoming.message,
+          action: incoming.link
+            ? {
+              label: 'View',
+              onClick: () => router.push(incoming.link),
+            }
+            : undefined,
+        });
+      }
 
       dispatch(
         notificationsApi.util.updateQueryData(
@@ -137,10 +203,11 @@ const TopNavbar = ({
   const handleLogout = async () => {
     try {
       await logoutUser({}).unwrap();
-      dispatch(logout());
-      router.push('/');
     } catch (error) {
       console.error('Logout failed:', error);
+    } finally {
+      // Always end the session here, even if the server call failed.
+      finishLogout(dispatch);
     }
   };
 
@@ -177,26 +244,73 @@ const TopNavbar = ({
   };
 
   return (
-    <header className="bg-[#f6f6f6] px-6 py-6">
-      <div className="flex items-center justify-between">
-        {/* Greeting Section */}
-        <div className="flex-1">
-          <h1 className="text-2xl font-semibold text-gray-900">
-            {greeting}, {user?.name}!
-          </h1>
-          <p className="text-gray-600 text-sm mt-1">Let&apos;s make today productive!</p>
+    <header className="border-b bg-white px-3 py-2 md:border-b-0 md:bg-[#f6f6f6] md:px-6 md:py-6">
+      <div className="flex items-center justify-between gap-2">
+        {/* Phones: menu button and app name. Larger screens: greeting. */}
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {onMenuClick && (
+            <button
+              type="button"
+              onClick={onMenuClick}
+              aria-label="Open menu"
+              className="rounded-md p-2 hover:bg-gray-100 md:hidden"
+            >
+              <Menu size={20} />
+            </button>
+          )}
+          <Image
+            src="/assets/main-logo.svg"
+            alt="Aski"
+            width={80}
+            height={20}
+            className="h-auto w-20 md:hidden"
+            priority
+          />
+          <div className="hidden min-w-0 md:block">
+            <h1 className="truncate text-lg font-semibold text-gray-900 lg:text-2xl">
+              {greeting}, {user?.name}!
+            </h1>
+            <p className="hidden text-gray-600 text-sm mt-1 lg:block">Let&apos;s make today productive!</p>
+          </div>
         </div>
 
-        {/* Right Section - Search, Notifications, Profile */}
-        <div className="flex items-center space-x-3">
+        {/* Right Section - Post, Messages, Notifications, Profile */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
           <div>
             <button
               onClick={() => dispatch(openModal({ type: 'POST_ASSIGNMENT' }))}
-              className="bg-primary-600 text-white h-[46px] px-4 py-2 rounded-lg hover:bg-primary-600 transition-colors flex items-center text-sm font-medium"
+              aria-label="Post Question"
+              title="Post Question"
+              className="bg-primary-600 text-white h-10 w-10 justify-center rounded-lg hover:bg-primary-600 transition-colors flex items-center text-sm font-medium sm:w-auto sm:px-4 md:h-[46px]"
             >
-              <Plus size={16} className="mr-1" /> Post Question
+              <Plus size={16} className="sm:mr-1 md:mr-0 lg:mr-1" />
+              {/* Label on wide phones and desktops; icon only next to the tablet sidebar. */}
+              <span className="hidden sm:inline md:hidden lg:inline">Post Question</span>
             </button>
           </div>
+
+          {/* Messages */}
+          <Link
+            href="/user/messages"
+            aria-label={unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : 'Messages'}
+            title="Messages"
+            className="relative p-2 text-gray-600 bg-white hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+          >
+            <div className="w-[30px] h-[30px] flex items-center justify-center">
+              <Image
+                src="/assets/icons/inbox.png"
+                alt=""
+                width={26}
+                height={26}
+                className="h-[26px] w-[26px] object-contain"
+              />
+            </div>
+            {unreadMessages > 0 && (
+              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-semibold rounded-full h-5 min-w-5 px-1 flex items-center justify-center">
+                {unreadMessages > 9 ? '9+' : unreadMessages}
+              </span>
+            )}
+          </Link>
 
           {/* Notifications */}
           <div className="relative">
@@ -222,7 +336,7 @@ const TopNavbar = ({
 
             {/* Notification Dropdown */}
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border border-gray-200 z-50">
+              <div className="fixed inset-x-2 top-16 z-50 bg-white rounded-lg shadow-lg border border-gray-200 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
                 <div className="p-4 border-b border-gray-200 flex items-center justify-between">
                   <h3 className="font-semibold text-gray-900">Notifications</h3>
                   {unreadCount > 0 && (
@@ -248,11 +362,11 @@ const TopNavbar = ({
                               className={`w-2 h-2 rounded-full mt-2 ${notification.isRead ? 'bg-gray-300' : 'bg-primary-400'
                                 }`}
                             ></div>
-                            <div className="flex-1">
-                              <p className="text-sm font-medium text-gray-900">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-gray-900 break-words">
                                 {notification.title}
                               </p>
-                              <p className="text-xs text-gray-600">{notification.message}</p>
+                              <p className="text-xs text-gray-600 break-words">{notification.message}</p>
                               <p className="text-[11px] text-gray-400 mt-1">
                                 {new Date(notification.createdAt).toLocaleString()}
                               </p>
@@ -272,7 +386,7 @@ const TopNavbar = ({
           </div>
 
           {/* Profile */}
-          <div className="relative pr-4">
+          <div className="relative md:pr-4">
             <button
               onClick={() => setShowProfileMenu(!showProfileMenu)}
               className="flex items-center space-x-2 p-2 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
@@ -286,15 +400,15 @@ const TopNavbar = ({
                   className="w-full h-full object-cover"
                 />
               </div>
-              <span className="hidden md:block text-sm font-medium">{user?.name}</span>
-              <ChevronDown size={16} />
+              <span className="hidden lg:block text-sm font-medium">{user?.name}</span>
+              <ChevronDown size={16} className="hidden sm:block" />
             </button>
 
             {showProfileMenu && (
-              <div className="absolute right-0 w-full bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
+              <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
                 <div className="px-4 py-2 border-b border-gray-200">
-                  <p className="text-sm font-medium text-gray-900">{user?.name}</p>
-                  <p className="text-xs text-gray-500">{user?.email}</p>
+                  <p className="truncate text-sm font-medium text-gray-900">{user?.name}</p>
+                  <p className="truncate text-xs text-gray-500">{user?.email}</p>
                 </div>
 
                 <Link

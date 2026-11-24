@@ -159,6 +159,7 @@ const run = async () => {
           { day: "Monday", slots: ["10:00-12:00"] },
         ],
         bio: "Seed tutor bio.",
+        verificationStatus: "Verified",
       },
       publicStats: {
         totalProjects: 5,

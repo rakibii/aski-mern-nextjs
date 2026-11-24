@@ -22,7 +22,13 @@ import {
 import { cn } from '@/lib/utils';
 import useAdminAuth from '@/features/auth/hooks/useAdminAuth';
 import { useAdminFeatures } from '@/lib/useAdminFeatures';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLogoutUserMutation } from '@/lib/services/auth';
 import { useAppDispatch, useAppSelector } from '@/lib/hooks';
@@ -208,8 +214,10 @@ const AdminDashboardLayout = ({ children }: { children: React.ReactNode }) => {
                         <ShieldCheck className="h-5 w-5" />
                       </span>
                       <div>
-                        <p className="text-sm font-semibold">Aski Admin</p>
-                        <p className="text-xs text-gray-500">Control Center</p>
+                        <SheetTitle className="text-sm font-semibold">Aski Admin</SheetTitle>
+                        <SheetDescription className="text-xs text-gray-500">
+                          Control Center
+                        </SheetDescription>
                       </div>
                     </div>
                     {renderNavLinks('mobile')}

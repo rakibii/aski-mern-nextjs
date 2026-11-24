@@ -20,20 +20,29 @@ export const MessagesClient = () => {
 
   return (
     <div className="flex h-full overflow-hidden bg-[#f5f6f8]">
-      {/* Left Sidebar — always visible on md+, toggle on mobile */}
+      {/* Conversation list. Below 1024px one pane shows at a time (list, chat or
+          details); from 1024px the list and the chat sit side by side. */}
       <div
         className={`${
-          mobileView === 'list' ? 'flex' : 'hidden'
-        } md:flex w-full md:w-80 min-w-0`}
+          mobileView === 'list'
+            ? 'flex'
+            : mobileView === 'chat'
+              ? 'hidden lg:flex'
+              : 'hidden xl:flex'
+        } w-full lg:w-80 min-w-0`}
       >
         <ChatSidebar onSelectChat={handleSelectChat} />
       </div>
 
-      {/* Main Chat Area — always visible on md+, toggle on mobile */}
+      {/* Chat */}
       <div
         className={`${
-          mobileView === 'chat' ? 'flex' : 'hidden'
-        } md:flex flex-1 min-w-0`}
+          mobileView === 'chat'
+            ? 'flex'
+            : mobileView === 'list'
+              ? 'hidden lg:flex'
+              : 'hidden xl:flex'
+        } flex-1 min-w-0`}
       >
         <ChatWindow
           onBackToList={handleBackToList}

@@ -12,6 +12,7 @@ export const LoginClient = () => {
     loading,
     loginRole,
     isRoleMissing,
+    canUseGoogleLogin,
     handleGoogleLogin,
     serverErrorMessage,
     serverSuccessMessage,
@@ -24,7 +25,7 @@ export const LoginClient = () => {
     loginRole === 'admin'
       ? 'Sign in to admin account'
       : loginRole === 'tutor'
-        ? 'Sign in to tutor account'
+        ? 'Sign in as a teacher'
         : 'Sign in to your account';
 
   return (
@@ -32,16 +33,38 @@ export const LoginClient = () => {
       <div className="max-w-6xl w-full mx-auto bg-white rounded-2xl sm:rounded-3xl shadow-lg overflow-hidden">
         <div className="flex flex-col lg:flex-row">
           <div className="w-full lg:w-1/2 p-5 sm:p-8 lg:p-12 flex flex-col justify-between">
-            <div className="flex items-center mt-2 sm:mt-5 mb-8 sm:mb-12 lg:mb-20">
+            <div className="flex items-center justify-between gap-3 mt-2 sm:mt-5 mb-8 sm:mb-12 lg:mb-20">
               <img
                 src="/assets/main-logo.svg"
                 alt="logo"
-                className="min-w-7.5 min-h-7.5  sm:w-[120px] object-contain"
+                className="h-auto w-24 shrink-0 object-contain sm:w-[120px]"
               />
+              {loginRole === 'user' && (
+                <Link
+                  href="/account/login?role=tutor"
+                  className="shrink-0 rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-black hover:bg-gray-50 transition-colors"
+                >
+                  Apply as a teacher
+                </Link>
+              )}
+              {loginRole === 'tutor' && (
+                <Link
+                  href="/account/login?role=user"
+                  className="shrink-0 rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-black hover:bg-gray-50 transition-colors"
+                >
+                  Sign in as a student
+                </Link>
+              )}
             </div>
             <div className="mb-8">
               <h2 className="text-lg sm:text-xl font-medium mb-3 sm:mb-4 uppercase">
-                {loginRole ? `${loginRole} account` : 'account'}
+                {loginRole === 'tutor'
+                  ? 'teacher account'
+                  : loginRole === 'user'
+                    ? 'student account'
+                    : loginRole
+                      ? `${loginRole} account`
+                      : 'account'}
               </h2>
               <h1 className="text-2xl sm:text-3xl font-bold mb-2 sm:mb-3">{heading}</h1>
               <p className="text-black text-base sm:text-lg font-regular">
@@ -111,7 +134,7 @@ export const LoginClient = () => {
                 Submit
               </button>
 
-              {features.googleLogin && (
+              {features.googleLogin && canUseGoogleLogin && (
               <>
               <div className="relative my-6">
                 <div className="absolute inset-0 flex items-center">

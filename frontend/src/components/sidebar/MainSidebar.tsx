@@ -1,11 +1,10 @@
 'use client';
 import React from 'react';
+import { finishLogout } from '@/lib/auth/finishLogout';
 
-import { useRouter } from 'nextjs-toploader/app';
 import { useLogoutUserMutation, useGetUserQuery } from '@/lib/services/auth';
 import { useAppDispatch, useAppSelector } from '@/lib/hooks';
 import { toggleSidebar, setMobileMenuOpen } from '@/lib/features/ui/uiSlice';
-import { logout } from '@/lib/features/auth/authSlice';
 
 import SidebarHeader from './SidebarHeader';
 import SidebarMenu from './SidebarMenu';
@@ -22,7 +21,6 @@ export default function MainSidebar({ activeItem, onToggle }: Props) {
   const [logoutUser] = useLogoutUserMutation();
   const { data: userData } = useGetUserQuery();
 
-  const router = useRouter();
   const dispatch = useAppDispatch();
 
   const isSidebarOpen = useAppSelector((state) => state.ui.isSidebarOpen);
@@ -54,8 +52,7 @@ export default function MainSidebar({ activeItem, onToggle }: Props) {
     } catch (error) {
       console.log(error);
     } finally {
-      dispatch(logout());
-      router.push('/');
+      finishLogout(dispatch);
     }
   };
 

@@ -4,7 +4,7 @@ import { FeatureCard, SectionTitle } from './LandingPageComponents';
 
 export const FeaturesSection = () => {
   return (
-    <section className="py-24 px-4 bg-white">
+    <section className="py-16 sm:py-24 px-4 bg-white">
       <div className="max-w-7xl mx-auto">
         <SectionTitle
           title="Why Choose Aski?"

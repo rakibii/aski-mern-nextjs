@@ -1,14 +1,13 @@
 'use client';
 
 import { ReactNode, useCallback, useEffect, useMemo } from 'react';
-import { Menu } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useRouter } from 'nextjs-toploader/app';
 import TopNavbar from '@/components/common/TopNavbar';
 
 import MainSidebar from '@/components/sidebar/MainSidebar';
 import { setUserProfile } from '@/lib/features/auth/authSlice';
-import { setMobileMenuOpen } from '@/lib/features/ui/uiSlice';
+import { setMobileMenuOpen, setSidebarOpen } from '@/lib/features/ui/uiSlice';
 import { useAppDispatch, useAppSelector } from '@/lib/hooks';
 import { useGetUserQuery } from '@/lib/services/auth';
 import { UserShellSkeleton } from '@/features/UserDashboard/components/dashboard/DashboardSkeletons';
@@ -58,6 +57,17 @@ const UserLayoutClient = ({ children }: { children: ReactNode }) => {
     }
   }, [userData, currentUserId, dispatch, router]);
 
+  // Tablets (768-1023px) start with the sidebar as a narrow icon strip, so
+  // pages get enough width; from 1024px it starts open. A manual toggle stays
+  // until the screen crosses that width.
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const apply = () => dispatch(setSidebarOpen(wide.matches));
+    apply();
+    wide.addEventListener('change', apply);
+    return () => wide.removeEventListener('change', apply);
+  }, [dispatch]);
+
   const closeMobileSidebar = useCallback(() => {
     dispatch(setMobileMenuOpen(false));
   }, [dispatch]);
@@ -104,20 +114,13 @@ const UserLayoutClient = ({ children }: { children: ReactNode }) => {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex items-center border-b bg-white p-4 md:hidden">
-          <button onClick={openMobileSidebar} className="mr-2 rounded-md p-2 hover:bg-gray-100">
-            <Menu size={20} />
-          </button>
-          <span className="text-lg font-semibold">Aski</span>
-        </div>
-
-        <div className="hidden md:block">
-          <TopNavbar
-            onSearch={handleSearch}
-            onNotificationClick={handleNotificationClick}
-            onProfileClick={handleProfileClick}
-          />
-        </div>
+        {/* One top bar for every screen size; on phones it has the menu button. */}
+        <TopNavbar
+          onSearch={handleSearch}
+          onNotificationClick={handleNotificationClick}
+          onProfileClick={handleProfileClick}
+          onMenuClick={openMobileSidebar}
+        />
 
         <main className="gray-bg flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6">{children}</main>
       </div>

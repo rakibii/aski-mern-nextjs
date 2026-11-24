@@ -73,8 +73,11 @@ export const useAdminFinanceAnalyticsLogic = () => {
       revenueTotal = Math.max(0, revenueTotal + (revenueDelta.get(key) || 0));
       return {
         month: monthLabel(key),
+        // Escrow is student money held for assignments; platform revenue is
+        // the fees the platform has earned. They are separate, so neither is
+        // taken off the other.
         escrow: escrowBalance,
-        available: Math.max(0, revenueTotal - escrowBalance),
+        revenue: revenueTotal,
       };
     });
   }, [transactions]);

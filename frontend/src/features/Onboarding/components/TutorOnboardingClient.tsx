@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   XCircle,
+  LogOut,
 } from 'lucide-react';
 import MultiSelect from './MultiSelect';
 import Quiz from './Quiz';
@@ -636,8 +637,16 @@ export const TutorOnboardingClient = () => {
         <div className="w-full max-w-7xl mx-auto bg-white rounded-lg shadow-lg overflow-hidden">
           <div className="flex flex-col lg:flex-row lg:min-h-[760px]">
             <div className="w-full lg:w-80 bg-gray-50 p-4 sm:p-6 lg:p-8 flex-shrink-0 border-b lg:border-b-0 lg:border-r border-gray-200">
-              <div className="mb-8">
+              <div className="mb-8 flex items-center justify-between gap-3">
                 <h1 className="text-xl sm:text-2xl font-bold">Tutor Application</h1>
+                <button
+                  type="button"
+                  onClick={logoutAndGoHome}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Log out
+                </button>
               </div>
               <div className="space-y-3 sm:space-y-4">
                 {visibleSteps.map((step, index) => (

@@ -558,7 +558,11 @@ class ProposalController {
         if (existingChat) {
           resolvedConversationId = existingChat._id;
         } else {
+          // The Chat model requires a name; without it accepting a proposal
+          // failed whenever the two people had no chat yet.
+          const tutorUser = await UserModel.findById(proposal.tutor).select('name').lean();
           const newChat = new ChatModel({
+            name: `${req.user?.name || 'Student'} & ${tutorUser?.name || 'Tutor'}`,
             type: 'direct',
             participants: [
               { user: userId, role: 'member' },
@@ -571,6 +575,12 @@ class ProposalController {
 
           await newChat.save();
           resolvedConversationId = newChat._id;
+
+          // Put both people's open connections in the new chat right away
+          const socketManager = req.app.get('socketManager');
+          if (socketManager) {
+            socketManager.addUsersToChat(newChat._id, [userId, proposal.tutor]);
+          }
         }
         
         proposal.conversation = resolvedConversationId;

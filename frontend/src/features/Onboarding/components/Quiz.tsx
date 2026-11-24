@@ -127,9 +127,11 @@ export default function Quiz({
   }
 
   return (
-    <div className="flex mt-10">
-      <div className="flex-1 pr-6 space-y-6 w-[550px] flex flex-col justify-between">
-        <div className="mt-10">
+    // Phones: timer and question numbers on top, the question below.
+    // Large screens: question on the left, timer and list on the right.
+    <div className="mt-6 flex flex-col gap-6 lg:mt-10 lg:flex-row lg:gap-0">
+      <div className="flex min-w-0 flex-1 flex-col justify-between space-y-6 lg:w-[550px] lg:pr-6">
+        <div className="lg:mt-10">
           <h2 className="text-xl font-semibold">{questions[currentQuestion].question}</h2>
 
           <div className="space-y-3 mt-4">
@@ -195,9 +197,9 @@ export default function Quiz({
         </div>
       </div>
 
-      <div className="w-64 border-l pl-6">
-        <div className="mb-6 flex flex-col items-center">
-          <div className="relative w-20 h-20">
+      <div className="order-first w-full border-b pb-6 lg:order-none lg:w-64 lg:border-b-0 lg:border-l lg:pb-0 lg:pl-6">
+        <div className="mb-4 flex items-center gap-3 lg:mb-6 lg:flex-col lg:gap-0">
+          <div className="relative h-16 w-16 lg:h-20 lg:w-20">
             <svg className="w-full h-full" viewBox="0 0 100 100">
               <circle
                 className="text-gray-200"
@@ -226,7 +228,7 @@ export default function Quiz({
               <span className="text-lg font-medium">{formatTime(timeLeft)}</span>
             </div>
           </div>
-          <p className="text-sm text-gray-500 mt-2">Timer Remaining</p>
+          <p className="text-sm text-gray-500 lg:mt-2">Timer Remaining</p>
         </div>
 
         <div>
@@ -247,12 +249,12 @@ export default function Quiz({
               />
             </svg>
           </h3>
-          <div className="max-h-96 overflow-y-auto space-y-2 pr-[10px]">
+          <div className="grid max-h-40 grid-cols-6 gap-2 overflow-y-auto sm:grid-cols-8 lg:block lg:max-h-96 lg:space-y-2 lg:pr-[10px]">
             {questions.map((_, index) => (
               <div
                 key={index}
                 onClick={() => handleNavigation(index)}
-                className={`p-3 rounded-full border flex items-center cursor-pointer ${
+                className={`flex cursor-pointer items-center justify-center rounded-full border p-2 text-sm lg:justify-start lg:p-3 lg:text-base ${
                   currentQuestion === index
                     ? 'bg-white border-gray-300 font-medium'
                     : answers[index] !== undefined
@@ -260,9 +262,12 @@ export default function Quiz({
                       : 'bg-gray-50 border-gray-200 text-gray-500'
                 }`}
               >
-                <span className="mr-2">Question {index + 1}</span>
+                <span className="lg:mr-2">
+                  <span className="lg:hidden">{index + 1}</span>
+                  <span className="hidden lg:inline">Question {index + 1}</span>
+                </span>
                 {answers[index] !== undefined && (
-                  <div className="ml-auto">
+                  <div className="ml-auto hidden lg:block">
                     <div className="w-4 h-4 rounded-full bg-primary-300 flex items-center justify-center">
                       <Check className="h-3 w-3 text-white" />
                     </div>

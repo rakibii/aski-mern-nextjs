@@ -1,4 +1,5 @@
 import UserModel from "../models/User.js";
+import { ACCOUNT_SUSPENDED_MESSAGE, isAccountActive } from "../utils/accountStatus.js";
 import bcrypt from 'bcryptjs'
 import sendEmailVerifyOTP from "../utils/sendEmailVerifyOtp.js";
 import EmailVerificationModel from "../models/EmailVerification.js";
@@ -8,6 +9,7 @@ import refreshAccessToken from "../utils/refreshAccessTooken.js";
 import userRefreshTokenModel from "../models/UserRefreshToken.js";
 import transporter from "../config/emailConfig.js";
 import jwt from "jsonwebtoken";
+import { signSocketToken } from "../utils/socketToken.js";
 import PlatformSettingsModel from "../models/PlatformSettings.js";
 import {
     buildAvailabilityPayload,
@@ -15,7 +17,9 @@ import {
 } from "../utils/tutorAvailability.js";
 import {
     canUserUseLoginRole,
+    dropUnfinishedTeacherApplication,
     getRoleMismatchMessage,
+    startTeacherApplication,
     normalizeLoginRole,
 } from "../utils/authRole.js";
 import { getCookieClearOptions } from "../utils/cookieOptions.js";
@@ -288,6 +292,24 @@ class UserController {
             const isMatch = await bcrypt.compare(password, user.password);
             if (!isMatch) {
                 return res.status(401).json({ status: "failed", message: "Invalid email or password" });
+            }
+
+            // Banned accounts cannot sign in. Checked after the password, so
+            // only the account's owner learns that it is suspended.
+            if (!isAccountActive(user)) {
+                return res.status(403).json({ status: "failed", message: ACCOUNT_SUSPENDED_MESSAGE });
+            }
+
+            // The sign-in choice decides whether the account is used as a
+            // student or a teacher (the same rules as Google sign-in).
+            const roleChanged =
+                requestedRole === "user"
+                    ? dropUnfinishedTeacherApplication(user)
+                    : requestedRole === "tutor"
+                        ? startTeacherApplication(user)
+                        : false;
+            if (roleChanged) {
+                await user.save();
             }
 
             if (!canUserUseLoginRole(user.roles, requestedRole)) {
@@ -673,12 +695,20 @@ class UserController {
     static userLogout = async ( req, res) => {
         try {
 
-            // Optionally, blacklist the refresh tokenin the database
-            const refreshToken = req.cookies.refreshToken;
-            await userRefreshTokenModel.findOneAndUpdate(
-                {token: refreshToken},
-                { $set: { blacklisted: true}}
-            );
+            // Blacklist the refresh token so it can't be used again. Only when
+            // there is one: an empty filter would match another user's token.
+            const refreshToken = req.cookies?.refreshToken;
+            if (typeof refreshToken === "string" && refreshToken) {
+                try {
+                    await userRefreshTokenModel.findOneAndUpdate(
+                        { token: refreshToken },
+                        { $set: { blacklisted: true } }
+                    );
+                } catch (error) {
+                    // Still clear the cookies below.
+                    console.error("Logout: could not blacklist refresh token", error);
+                }
+            }
 
             // clear access token and refresh token from cookies
             res.clearCookie('accessToken', getCookieClearOptions({ httpOnly: true }));
@@ -689,6 +719,16 @@ class UserController {
             console.error(error);
             res.status(500).json({status: "failed", message: "Unable to logout, Try again later!"});
         }
+    }
+
+    // Short-lived pass for the live chat connection (see utils/socketToken.js)
+    static socketToken = async (req, res) => {
+        const token = signSocketToken(req.user?._id);
+        if (!token) {
+            return res.status(500).json({ status: "failed", message: "Chat is not available right now" });
+        }
+        res.set("Cache-Control", "no-store");
+        res.status(200).json({ status: "success", token });
     }
 
     // Lightweight auth check — returns user info if authenticated

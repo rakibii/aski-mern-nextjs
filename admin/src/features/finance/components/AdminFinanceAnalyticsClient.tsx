@@ -94,7 +94,9 @@ export const AdminFinanceAnalyticsClient = () => {
 
           <Card className="border border-gray-200/70 bg-white/90 shadow-sm">
             <CardHeader>
-              <CardTitle className="text-base font-semibold">Escrow vs available</CardTitle>
+              <CardTitle className="text-base font-semibold">
+                Held in escrow vs platform revenue
+              </CardTitle>
             </CardHeader>
             <CardContent className="h-72">
               <ResponsiveContainer width="100%" height="100%">
@@ -105,14 +107,14 @@ export const AdminFinanceAnalyticsClient = () => {
                   <Area
                     type="monotone"
                     dataKey="escrow"
-                    stackId="1"
+                    name="Held in escrow"
                     stroke="#f97316"
                     fill="#fdba74"
                   />
                   <Area
                     type="monotone"
-                    dataKey="available"
-                    stackId="1"
+                    dataKey="revenue"
+                    name="Platform revenue"
                     stroke="#16a34a"
                     fill="#86efac"
                   />

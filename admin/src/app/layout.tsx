@@ -18,6 +18,7 @@ const spaceGrotesk = Space_Grotesk({
 
 export const metadata: Metadata = {
   title: 'Aski Admin',
+  robots: { index: false, follow: false },
   description: 'Aski Administration Panel',
 };
 

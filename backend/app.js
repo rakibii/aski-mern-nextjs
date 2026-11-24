@@ -39,7 +39,7 @@ import "./config/google-strategy.js";
 import logger from "./utils/logger.js";
 import {
   canUserUseLoginRole,
-  normalizeLoginRole,
+  resolveGoogleLoginRole,
 } from "./utils/authRole.js";
 import {
   errorHandler,
@@ -121,8 +121,11 @@ const startServer = async () => {
       );
     }
 
-    // Trust proxy for accurate IP addresses
-    app.set("trust proxy", 1);
+    // Trust proxy for accurate IP addresses. Behind one proxy (default) use 1;
+    // when the website forwards /api through its own host to a hosted backend
+    // (e.g. Vercel in front of Render), set TRUST_PROXY_HOPS=2.
+    const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS || "1", 10);
+    app.set("trust proxy", Number.isInteger(trustProxyHops) && trustProxyHops > 0 ? trustProxyHops : 1);
 
     // Security middleware with enhanced error handling - FIXED FOR CORS
     app.use(
@@ -471,24 +474,34 @@ const startServer = async () => {
     // Google OAuth routes with enhanced error handling and logging
     app.get("/auth/google", async (req, res, next) => {
       if (!(await isFeatureEnabled("googleLogin"))) {
+        const backTo = resolveGoogleLoginRole(req.query.role || "") || "user";
         return res.redirect(
-          `${frontendHost}/account/login?role=user&error=google_login_disabled`
+          `${frontendHost}/account/login?role=${backTo}&error=google_login_disabled`
         );
       }
       try {
-        const role = normalizeLoginRole(req.query.role || "");
+        // Google sign-in is for students and tutors only; admins use
+        // email and password.
+        const role = resolveGoogleLoginRole(req.query.role || "");
+        if (!role) {
+          return res.redirect(
+            `${frontendHost}/account/login?role=user&error=google_not_for_admin`
+          );
+        }
         const userIp = req.ip;
 
         logger.info(
-          `🔐 Google OAuth initiated - IP: ${userIp}, Role: ${
-            role || "default"
-          }`
+          `🔐 Google OAuth initiated - IP: ${userIp}, Role: ${role}`
         );
 
         const authOptions = {
           session: false,
           scope: ["profile", "email"],
-          state: role || "user",
+          state: role,
+          // Always show Google's account chooser, so after signing out a
+          // person can pick a different Google account instead of being
+          // signed straight back in with the last one.
+          prompt: "select_account",
         };
 
         passport.authenticate("google", authOptions)(req, res, next);
@@ -517,7 +530,22 @@ const startServer = async () => {
             );
           }
 
-          const requestedRole = normalizeLoginRole(req.query.state || "");
+          if (req.user.blocked === "suspended") {
+            logger.warn("Google OAuth refused for a banned account");
+            const backTo = resolveGoogleLoginRole(req.query.state || "") || "user";
+            return res.redirect(
+              `${frontendHost}/account/login?role=${backTo}&error=account_suspended`
+            );
+          }
+
+          if (req.user.blocked === "admin") {
+            logger.warn("Google OAuth refused for an admin account or admin role");
+            return res.redirect(
+              `${frontendHost}/account/login?role=user&error=google_not_for_admin`
+            );
+          }
+
+          const requestedRole = resolveGoogleLoginRole(req.query.state || "");
 
           const {
             user,
@@ -559,17 +587,12 @@ const startServer = async () => {
             refreshTokenExp
           );
 
-          const roleHint = user.roles?.includes("admin")
-            ? "admin"
-            : user.roles?.includes("tutor")
-            ? "tutor"
-            : "user";
+          const roleHint =
+            requestedRole || (user.roles?.includes("tutor") ? "tutor" : "user");
 
           // Compute the correct destination based on role and onboarding status.
           let destination = "/user/dashboard";
-          if (user.roles?.includes("admin")) {
-            destination = "/admin";
-          } else if (
+          if (
             user.roles?.includes("tutor") &&
             user.onboardingStatus &&
             user.onboardingStatus !== "completed" &&

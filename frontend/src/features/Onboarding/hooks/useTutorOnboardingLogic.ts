@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { finishLogout } from '@/lib/auth/finishLogout';
 import * as Yup from 'yup';
 import { useFormik } from 'formik';
 import {
@@ -12,7 +13,6 @@ import {
 } from '@/lib/services/tutor';
 import { useRouter } from 'nextjs-toploader/app';
 import { useAppDispatch } from '@/lib/hooks';
-import { logout } from '@/lib/features/auth/authSlice';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 export interface User {
@@ -110,10 +110,9 @@ export const useTutorOnboardingLogic = () => {
     } catch (error) {
       // Even if server logout fails, clear client auth state to avoid redirect flicker.
     } finally {
-      dispatch(logout());
-      router.replace('/');
+      finishLogout(dispatch);
     }
-  }, [dispatch, logoutUser, router]);
+  }, [dispatch, logoutUser]);
 
   const {
     data: applicationData,

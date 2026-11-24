@@ -1,10 +1,19 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import UserModel from '../models/User.js';
 import ChatModel from '../models/Chat.js';
 import MessageModel from '../models/Message.js';
-import ProposalModel from '../models/Proposal.js';
+import { canTutorSendMessage as checkTutorCanSend } from '../utils/chatGate.js';
+import { notifyNewChatMessage, markChatNotificationsRead } from '../utils/chatNotifications.js';
 import logger from '../utils/logger.js';
+import { verifySocketToken } from '../utils/socketToken.js';
+
+// Every connection of a user joins this room, so one emit reaches all of
+// their open tabs and devices.
+export const userRoom = (userId) => `user:${userId}`;
+
+const MAX_MESSAGE_LENGTH = Number(process.env.CHAT_MAX_MESSAGE_LENGTH || 5000);
 
 const sanitizeOrigin = (value = '') =>
   value.trim().replace(/^['\"]|['\"]$/g, '').replace(/\/+$/, '');
@@ -51,14 +60,15 @@ export const verifyAccessSocketToken = (token) => {
       algorithms: ['HS256'],
     });
   } catch {
-    return null;
+    // Not a login token: accept the short-lived chat pass instead.
+    return verifySocketToken(token);
   }
 };
 
-class SocketManager {
+export class SocketManager {
   constructor() {
     this.io = null;
-    this.connectedUsers = new Map(); // userId -> { socketId, userInfo }
+    this.connectedUsers = new Map(); // userId -> { sockets: Set<socketId>, userInfo }
     this.userSockets = new Map(); // socketId -> userId
     this.typingUsers = new Map(); // chatId -> Set of userIds
     this.chatRooms = new Map(); // chatId -> Set of socketIds
@@ -66,47 +76,8 @@ class SocketManager {
   }
 
   async canTutorSendMessage(chat, socketUser) {
-    const roles = Array.isArray(socketUser.roles) ? socketUser.roles : [];
-    const isTutor = roles.includes('tutor');
-
-    if (!isTutor || chat.type !== 'direct') {
-      return { allowed: true };
-    }
-
-    // Direct chats are now relationship-based. 
-    // We allow tutors to reply if a student has messaged them (user_first gate)
-    // or if they have an active proposal.
-    
-    const proposal = await ProposalModel.findOne({
-      conversation: chat._id,
-      isActive: true
-    }).lean();
-
-    const gate = process.env.CHAT_TUTOR_MESSAGE_GATE || 'user_first';
-
-    // If there is a proposal, respect its status if required
-    if (proposal && gate === 'proposal_accepted' && proposal.status !== 'accepted') {
-       return { allowed: false, reason: 'Proposal must be accepted before messaging' };
-    }
-
-    // If no proposal, check if student messaged first
-    if (!proposal || gate === 'user_first') {
-      // Find person who is NOT the tutor
-      const studentParticipant = chat.participants.find(p => p.user.toString() !== socketUser._id.toString());
-      if (!studentParticipant) return { allowed: true };
-
-      const studentHasMessaged = await MessageModel.exists({
-        chat: chat._id,
-        sender: studentParticipant.user,
-        isDeleted: false
-      });
-
-      if (!studentHasMessaged && !proposal) {
-        return { allowed: false, reason: 'Wait for the student to start the conversation' };
-      }
-    }
-
-    return { allowed: true };
+    // Shared with the REST send path so both follow the same rule.
+    return checkTutorCanSend(chat, socketUser);
   }
 
   initialize(server) {
@@ -187,48 +158,53 @@ class SocketManager {
   async handleConnection(socket) {
     const userId = socket.userId;
     const userName = socket.user.name;
-    
+
     logger.info(`👤 User ${userName} (${userId}) connected with socket ${socket.id}`);
 
-    // Store user connection
-    this.connectedUsers.set(userId, {
-      socketId: socket.id,
-      userInfo: {
-        _id: socket.user._id,
-        name: socket.user.name,
-        email: socket.user.email,
-        avatar: socket.user.avatar
-      }
+    // Register handlers first, so nothing the client sends right after
+    // connecting is lost while we look up their chats.
+    this.setupSocketEvents(socket);
+    socket.on('disconnect', (reason) => {
+      this.handleDisconnection(socket, reason);
     });
+
+    // A person can have several connections open at once (tabs, devices).
+    // Track all of them, and put each in the person's own room.
+    socket.join(userRoom(userId));
+    let connection = this.connectedUsers.get(userId);
+    const isFirstConnection = !connection;
+    if (!connection) {
+      connection = {
+        sockets: new Set(),
+        userInfo: {
+          _id: socket.user._id,
+          name: socket.user.name,
+          email: socket.user.email,
+          avatar: socket.user.avatar
+        }
+      };
+      this.connectedUsers.set(userId, connection);
+    }
+    connection.sockets.add(socket.id);
     this.userSockets.set(socket.id, userId);
 
     // Join user to their chat rooms
     await this.joinUserChats(socket, userId);
+    if (!socket.connected) return;
 
     // Send initial online users snapshot to the newly connected client
     socket.emit('online_users', {
       users: this.getOnlineUsers()
     });
 
-    // Broadcast user online status
-    socket.broadcast.emit('user_online', {
-      userId: userId,
-      status: 'online',
-      userData: {
-        _id: socket.user._id,
-        name: socket.user.name,
-        email: socket.user.email,
-        avatar: socket.user.avatar
-      }
-    });
-
-    // Handle socket events
-    this.setupSocketEvents(socket);
-
-    // Handle disconnection
-    socket.on('disconnect', (reason) => {
-      this.handleDisconnection(socket, reason);
-    });
+    // Announce "online" only for the person's first open connection
+    if (isFirstConnection) {
+      socket.broadcast.emit('user_online', {
+        userId: userId,
+        status: 'online',
+        userData: connection.userInfo
+      });
+    }
 
     // Send connection confirmation
     socket.emit('connected', {
@@ -243,7 +219,10 @@ class SocketManager {
       const userChats = await ChatModel.find({
         'participants.user': userId,
         isActive: true
-      }).select('_id name');
+      }).select('_id').lean();
+
+      // The connection may have closed while we were looking up chats
+      if (!socket.connected) return;
 
       for (const chat of userChats) {
         const chatId = chat._id.toString();
@@ -266,77 +245,14 @@ class SocketManager {
     const userId = socket.userId;
     const userName = socket.user.name;
 
-    // Handle new message
-    socket.on('send_message', async (data) => {
-      try {
-        const { chatId, content, type = 'text', replyTo } = data;
-
-        logger.info(`📤 User ${userName} sending message to chat ${chatId}: "${content?.substring(0, 50)}..."`);
-
-        // Verify user is participant
-        const chat = await ChatModel.findOne({
-          _id: chatId,
-          'participants.user': userId,
-          isActive: true
-        });
-
-        if (!chat) {
-          socket.emit('error', { message: 'Chat not found or access denied' });
-          return;
-        }
-
-        // Enforce chat locked check
-        if (chat.isLockedUntil && new Date() < new Date(chat.isLockedUntil)) {
-          socket.emit('error', {
-            code: 'CHAT_LOCKED',
-            message: 'This chat is locked until the session starts.'
-          });
-          return;
-        }
-
-        const gate = await this.canTutorSendMessage(chat, socket.user);
-        if (!gate.allowed) {
-          socket.emit('error', { message: gate.reason || 'Message not allowed' });
-          return;
-        }
-
-        // Create and save message
-        const newMessage = new MessageModel({
-          chat: chatId,
-          sender: userId,
-          content,
-          type,
-          replyTo: replyTo || undefined
-        });
-
-        await newMessage.save();
-        
-        // Update chat's last message and activity
-        chat.lastMessage = newMessage._id;
-        chat.lastActivity = new Date();
-        await chat.save();
-
-        // Populate message details
-        await newMessage.populate('sender', 'name email avatar');
-        if (replyTo) {
-          await newMessage.populate('replyTo');
-        }
-
-        // Broadcast message to all chat participants
-        this.io.to(chatId).emit('new_message', {
-          message: newMessage,
-          chatId: chatId
-        });
-
-        // Stop typing indicator for this user
-        this.handleStopTyping(socket, chatId);
-
-        logger.info(`✅ Message sent successfully by ${userName} to chat ${chatId}`);
-
-      } catch (error) {
-        logger.error('Send message error:', error);
-        socket.emit('error', { message: 'Failed to send message' });
-      }
+    // Handle new messages one at a time per connection, so quick messages
+    // are saved and delivered in the order they were sent. The optional
+    // `ack` callback tells the sender whether the message was saved.
+    let sendQueue = Promise.resolve();
+    socket.on('send_message', (data, ack) => {
+      sendQueue = sendQueue
+        .then(() => this.handleSendMessage(socket, data, ack))
+        .catch((error) => logger.error('Send queue error:', error));
     });
 
     // Handle typing indicators
@@ -361,7 +277,11 @@ class SocketManager {
     // Handle joining a chat
     socket.on('join_chat', async (data) => {
       try {
-        const { chatId } = data;
+        const { chatId } = data || {};
+        if (!chatId || !mongoose.isValidObjectId(chatId)) {
+          socket.emit('error', { message: 'Chat not found or access denied' });
+          return;
+        }
         
         logger.info(`User ${userName} joining chat: ${chatId}`);
 
@@ -442,13 +362,22 @@ class SocketManager {
     // Handle message read status
     socket.on('mark_messages_read', async (data) => {
       try {
-        const { chatId } = data;
-        
+        const { chatId } = data || {};
+        if (!chatId || !mongoose.isValidObjectId(chatId)) {
+          return;
+        }
+
         const throttleKey = `${chatId}:${userId}`;
         const now = Date.now();
         const lastReadAt = this.readThrottle.get(throttleKey) || 0;
         if (now - lastReadAt < 1500) {
           return;
+        }
+        // Drop old entries now and then so this map doesn't grow forever
+        if (this.readThrottle.size > 10000) {
+          this.readThrottle.forEach((time, key) => {
+            if (now - time > 60000) this.readThrottle.delete(key);
+          });
         }
         this.readThrottle.set(throttleKey, now);
 
@@ -493,6 +422,13 @@ class SocketManager {
           });
         }
 
+        // Their message notifications for this chat are now read too. Tell all
+        // of the reader's open tabs, so unread badges update everywhere.
+        const clearedNotifications = await markChatNotificationsRead(userId, chatId);
+        if (updateResult.modifiedCount > 0 || clearedNotifications > 0) {
+          this.emitToUser(userId, 'unread_changed', { chatId: String(chatId) });
+        }
+
       } catch (error) {
         logger.error('Mark messages read error:', error);
         socket.emit('error', { message: 'Failed to mark messages as read' });
@@ -515,7 +451,119 @@ class SocketManager {
     });
   }
 
+  async handleSendMessage(socket, data = {}, ack) {
+    const userId = socket.userId;
+    const userName = socket.user.name;
+    const { chatId, content, replyTo, tempId } = data || {};
+    const reply = typeof ack === 'function' ? ack : null;
+    let delivered = false;
+
+    const fail = (message, code) => {
+      if (delivered) return;
+      if (reply) reply({ ok: false, error: message, code, tempId });
+      else socket.emit('error', { message, code });
+    };
+
+    try {
+      if (!chatId || !mongoose.isValidObjectId(chatId)) {
+        return fail('Chat not found or access denied');
+      }
+      const text = typeof content === 'string' ? content : '';
+      if (!text.trim()) {
+        return fail('Message cannot be empty', 'EMPTY_MESSAGE');
+      }
+      if (text.length > MAX_MESSAGE_LENGTH) {
+        return fail(`Message is too long (max ${MAX_MESSAGE_LENGTH} characters)`, 'MESSAGE_TOO_LONG');
+      }
+      if (replyTo && !mongoose.isValidObjectId(replyTo)) {
+        return fail('Invalid message to reply to');
+      }
+
+      logger.info(`📤 User ${userName} sending message to chat ${chatId} (${text.length} chars)`);
+
+      // Verify user is participant
+      const chat = await ChatModel.findOne({
+        _id: chatId,
+        'participants.user': userId,
+        isActive: true
+      }).select('_id type participants isLockedUntil').lean();
+
+      if (!chat) {
+        return fail('Chat not found or access denied');
+      }
+
+      // Enforce chat locked check
+      if (chat.isLockedUntil && new Date() < new Date(chat.isLockedUntil)) {
+        return fail('This chat is locked until the session starts.', 'CHAT_LOCKED');
+      }
+
+      const gate = await this.canTutorSendMessage(chat, socket.user);
+      if (!gate.allowed) {
+        return fail(gate.reason || 'Message not allowed', 'NOT_ALLOWED');
+      }
+
+      // Socket messages are always text; files and offers have their own routes
+      const newMessage = new MessageModel({
+        chat: chatId,
+        sender: userId,
+        content: text,
+        type: 'text',
+        replyTo: replyTo || undefined
+      });
+      await newMessage.save();
+
+      // Build the outgoing message from data we already have, instead of
+      // reading the sender back from the database.
+      const message = newMessage.toObject();
+      message.sender = {
+        _id: socket.user._id,
+        name: socket.user.name,
+        email: socket.user.email,
+        avatar: socket.user.avatar
+      };
+      if (replyTo) {
+        message.replyTo = await MessageModel.findById(replyTo).lean();
+      }
+
+      // Deliver first, then do the bookkeeping
+      const room = String(chatId);
+      this.io.to(room).emit('new_message', { message, chatId: room, tempId });
+      delivered = true;
+      if (reply) reply({ ok: true, message, tempId });
+
+      this.handleStopTyping(socket, room);
+
+      // Update the chat list preview without holding up the next message.
+      // The condition stops an older message from replacing a newer preview.
+      const sentAt = newMessage.createdAt || new Date();
+      ChatModel.updateOne(
+        {
+          _id: chatId,
+          $or: [{ lastActivity: { $lte: sentAt } }, { lastActivity: null }, { lastActivity: { $exists: false } }]
+        },
+        { $set: { lastMessage: newMessage._id, lastActivity: sentAt } }
+      ).catch((error) => logger.error('Chat preview update error:', error));
+
+      // Notify the other people in the chat (bell + email), without waiting
+      notifyNewChatMessage({
+        socketManager: this,
+        chatId: room,
+        participants: chat.participants,
+        message,
+        sender: socket.user
+      }).catch((error) => logger.error('Chat notification error:', error));
+
+      logger.info(`✅ Message sent successfully by ${userName} to chat ${room}`);
+    } catch (error) {
+      logger.error('Send message error:', error);
+      fail('Failed to send message');
+    }
+  }
+
   handleStartTyping(socket, chatId) {
+    // Only relay typing for chats this connection has joined
+    if (!chatId || !socket.rooms.has(String(chatId))) return;
+
     const userId = socket.userId;
     const userName = socket.user.name;
     
@@ -536,6 +584,9 @@ class SocketManager {
   }
 
   handleStopTyping(socket, chatId) {
+    // Only relay typing for chats this connection has joined
+    if (!chatId || !socket.rooms.has(String(chatId))) return;
+
     const userId = socket.userId;
     const userName = socket.user.name;
     
@@ -558,63 +609,59 @@ class SocketManager {
 
   handleDisconnection(socket, reason) {
     const userId = this.userSockets.get(socket.id);
-    
-    if (userId) {
-      const userInfo = this.connectedUsers.get(userId);
-      logger.info(`👋 User ${userInfo?.userInfo?.name || userId} disconnected (${reason})`);
-      
-      // Remove from connected users
-      this.connectedUsers.delete(userId);
-      this.userSockets.delete(socket.id);
-      
-      // Remove from all chat rooms
-      this.chatRooms.forEach((socketIds, chatId) => {
-        if (socketIds.has(socket.id)) {
-          socketIds.delete(socket.id);
-          
-          // Notify others in the chat
-          socket.to(chatId).emit('user_left_chat', {
-            chatId,
-            user: socket.user ? {
-              _id: socket.user._id,
-              name: socket.user.name,
-              email: socket.user.email
-            } : null
-          });
-        }
-        
-        // Clean up empty chat rooms
-        if (socketIds.size === 0) {
-          this.chatRooms.delete(chatId);
-        }
-      });
-      
-      // Clean up typing indicators
-      this.typingUsers.forEach((typingSet, chatId) => {
-        if (typingSet.has(userId)) {
-          typingSet.delete(userId);
-          socket.to(chatId).emit('user_stopped_typing', {
-            chatId,
-            userId
-          });
-          
-          if (typingSet.size === 0) {
-            this.typingUsers.delete(chatId);
-          }
-        }
-      });
-      
-      // Broadcast user offline status
-      socket.broadcast.emit('user_offline', {
-        userId: userId,
-        userData: userInfo?.userInfo || null
-      });
+    if (!userId) return;
+
+    this.userSockets.delete(socket.id);
+
+    // Stop tracking this connection in its chat rooms
+    this.chatRooms.forEach((socketIds, chatId) => {
+      socketIds.delete(socket.id);
+      if (socketIds.size === 0) {
+        this.chatRooms.delete(chatId);
+      }
+    });
+
+    const connection = this.connectedUsers.get(userId);
+    const userInfo = connection?.userInfo || null;
+    connection?.sockets.delete(socket.id);
+
+    // The person still has other connections open, so they are still online
+    if (connection && connection.sockets.size > 0) {
+      logger.info(
+        `🔌 ${userInfo?.name || userId} closed a connection (${reason}); ${connection.sockets.size} still open`
+      );
+      return;
     }
+
+    // That was their last connection: they are now offline
+    this.connectedUsers.delete(userId);
+    logger.info(`👋 User ${userInfo?.name || userId} disconnected (${reason})`);
+
+    // Clean up typing indicators
+    this.typingUsers.forEach((typingSet, chatId) => {
+      if (typingSet.has(userId)) {
+        typingSet.delete(userId);
+        socket.to(chatId).emit('user_stopped_typing', {
+          chatId,
+          userId
+        });
+
+        if (typingSet.size === 0) {
+          this.typingUsers.delete(chatId);
+        }
+      }
+    });
+
+    // Broadcast user offline status
+    socket.broadcast.emit('user_offline', {
+      userId: userId,
+      userData: userInfo
+    });
   }
 
   // Utility methods
   isUserOnline(userId) {
-    return this.connectedUsers.has(userId);
+    return this.connectedUsers.has(String(userId));
   }
 
   getOnlineUsers() {
@@ -625,17 +672,61 @@ class SocketManager {
     return Array.from(this.connectedUsers.keys());
   }
 
+  // Send to every open connection of a user (all tabs and devices)
+  // Close every open connection of this user, e.g. right after a ban. They
+  // cannot connect again while their account is not active.
+  disconnectUser(userId) {
+    if (!this.io || !userId) return;
+    this.io.in(userRoom(String(userId))).disconnectSockets(true);
+  }
+
   emitToUser(userId, event, data) {
-    const connection = this.connectedUsers.get(userId);
-    if (connection) {
-      this.io.to(connection.socketId).emit(event, data);
-      return true;
-    }
-    return false;
+    if (!this.io || !userId) return false;
+    const id = String(userId);
+    this.io.to(userRoom(id)).emit(event, data);
+    return this.connectedUsers.has(id);
+  }
+
+  // Put all open connections of these users into a chat room, e.g. when a
+  // chat is created or someone is added, so they get its messages live.
+  addUsersToChat(chatId, userIds = []) {
+    if (!this.io || !chatId) return;
+    const room = String(chatId);
+    userIds.filter(Boolean).forEach((uid) => {
+      const id = String(uid?._id || uid);
+      this.io.in(userRoom(id)).socketsJoin(room);
+      const connection = this.connectedUsers.get(id);
+      if (connection && connection.sockets.size > 0) {
+        if (!this.chatRooms.has(room)) {
+          this.chatRooms.set(room, new Set());
+        }
+        connection.sockets.forEach((socketId) => this.chatRooms.get(room).add(socketId));
+      }
+    });
+  }
+
+  // Take all open connections of these users out of a chat room, e.g. when
+  // they leave or are removed, so they stop receiving its messages.
+  removeUsersFromChat(chatId, userIds = []) {
+    if (!this.io || !chatId) return;
+    const room = String(chatId);
+    userIds.filter(Boolean).forEach((uid) => {
+      const id = String(uid?._id || uid);
+      this.io.in(userRoom(id)).socketsLeave(room);
+      const connection = this.connectedUsers.get(id);
+      const tracked = this.chatRooms.get(room);
+      if (connection && tracked) {
+        connection.sockets.forEach((socketId) => tracked.delete(socketId));
+        if (tracked.size === 0) {
+          this.chatRooms.delete(room);
+        }
+      }
+    });
   }
 
   emitToChat(chatId, event, data) {
-    this.io.to(chatId).emit(event, data);
+    if (!this.io) return;
+    this.io.to(String(chatId)).emit(event, data);
     logger.info(`Emitted ${event} to chat ${chatId}`);
   }
 
@@ -644,18 +735,18 @@ class SocketManager {
   }
 
   getChatUsers(chatId) {
-    const chatSockets = this.chatRooms.get(chatId);
+    const chatSockets = this.chatRooms.get(String(chatId));
     if (!chatSockets) return [];
-    
-    const users = [];
+
+    const users = new Map();
     chatSockets.forEach(socketId => {
       const userId = this.userSockets.get(socketId);
       if (userId && this.connectedUsers.has(userId)) {
-        users.push(this.connectedUsers.get(userId).userInfo);
+        users.set(userId, this.connectedUsers.get(userId).userInfo);
       }
     });
-    
-    return users;
+
+    return Array.from(users.values());
   }
 
   // Close all connections

@@ -279,6 +279,12 @@ class SessionController {
       await chat.save();
       await newSession.save();
 
+      // Make sure both people's open connections are in this chat
+      const socketManager = req.app.get("socketManager");
+      if (socketManager) {
+        socketManager.addUsersToChat(chat._id, [studentId, tutorId]);
+      }
+
       let checkout;
       try {
         checkout = await initiateSessionCheckout(newSession, req);

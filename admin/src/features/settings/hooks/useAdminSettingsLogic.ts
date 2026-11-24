@@ -17,14 +17,29 @@ export const useAdminSettingsLogic = () => {
 
   const [form, setForm] = useState<SettingsForm>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // True once the admin changes something on this page and has not saved it,
+  // so the page can say the change is not live yet.
+  const [isDirty, setIsDirty] = useState(false);
 
   useEffect(() => {
     if (data?.data) {
       setForm(data.data);
+      setIsDirty(false);
     }
   }, [data]);
 
+  useEffect(() => {
+    if (!isDirty) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }, [isDirty]);
+
   const handleChange = (key: keyof PlatformSettings, value: any) => {
+    setIsDirty(true);
     setForm((prev) => ({
       ...prev,
       [key]: value,
@@ -32,6 +47,7 @@ export const useAdminSettingsLogic = () => {
   };
 
   const handleAnnouncementChange = (key: string, value: any) => {
+    setIsDirty(true);
     setForm((prev) => ({
       ...prev,
       announcement: {
@@ -42,6 +58,7 @@ export const useAdminSettingsLogic = () => {
   };
 
   const handleMaintenanceChange = (key: string, value: any) => {
+    setIsDirty(true);
     setForm((prev) => ({
       ...prev,
       maintenance: {
@@ -52,6 +69,7 @@ export const useAdminSettingsLogic = () => {
   };
 
   const handleRegistrationChange = (key: string, value: any) => {
+    setIsDirty(true);
     setForm((prev) => ({
       ...prev,
       registration: {
@@ -62,6 +80,7 @@ export const useAdminSettingsLogic = () => {
   };
 
   const handleFeatureChange = (key: string, value: boolean) => {
+    setIsDirty(true);
     setForm((prev) => ({
       ...prev,
       features: {
@@ -91,6 +110,7 @@ export const useAdminSettingsLogic = () => {
 
       await adminApi.settings.update(payload);
       toast.success('Settings updated');
+      setIsDirty(false);
       mutate();
     } catch (submitError: any) {
       toast.error(submitError?.message || 'Unable to update settings');
@@ -99,9 +119,18 @@ export const useAdminSettingsLogic = () => {
     }
   };
 
+  const handleDiscard = () => {
+    if (data?.data) {
+      setForm(data.data);
+    }
+    setIsDirty(false);
+  };
+
   return {
     form,
     isSubmitting,
+    isDirty,
+    handleDiscard,
     handleChange,
     handleAnnouncementChange,
     handleMaintenanceChange,

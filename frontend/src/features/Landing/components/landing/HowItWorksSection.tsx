@@ -3,7 +3,7 @@ import { CheckCircle2, BookOpen, Users, ArrowRight } from 'lucide-react';
 
 export const HowItWorksSection = () => {
   return (
-    <section className="py-24 px-4 bg-gray-50">
+    <section className="py-16 sm:py-24 px-4 bg-gray-50">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row gap-16 items-center">
         <div className="flex-1">
           {/* Abstract visual representation of dashboard */}
@@ -39,7 +39,7 @@ export const HowItWorksSection = () => {
             </div>
 
             {/* Floating element */}
-            <div className="absolute -bottom-6 -right-6 bg-black text-white p-6 rounded-2xl shadow-lg">
+            <div className="absolute -bottom-6 right-3 sm:-right-6 bg-black text-white p-4 sm:p-6 rounded-2xl shadow-lg">
               <div className="text-xs text-gray-400 mb-1">Assignments Completed</div>
               <div className="text-2xl font-bold">1,240+</div>
               <div className="text-xs text-green-400 mt-1">This semester</div>
@@ -47,7 +47,7 @@ export const HowItWorksSection = () => {
           </div>
         </div>
         <div className="flex-1">
-          <h2 className="text-4xl font-bold mb-6 text-gray-900">How Aski Works</h2>
+          <h2 className="text-3xl sm:text-4xl font-bold mb-6 text-gray-900">How Aski Works</h2>
           <p className="text-gray-500 mb-8 leading-relaxed">
             Our streamlined process makes getting help simple and stress-free. Focus on learning
             while we handle the logistics.

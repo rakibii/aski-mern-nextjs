@@ -64,16 +64,16 @@ export const LandingFooter = () => {
         <div className="flex flex-col md:flex-row justify-between items-center pt-8 border-t border-gray-900 text-[10px] sm:text-xs text-gray-500 gap-6">
           <div className="flex items-center gap-2 order-2 md:order-1">
             <Image
-              src="/assets/main-logo light.svg"
+              src="/assets/main-logo-light.svg"
               alt="logo"
               width={120}
               height={30}
-              className="min-w-[30px] min-h-[30px] w-[110px] sm:w-[120px] object-contain"
+              className="h-auto w-24 object-contain sm:w-[120px]"
               priority
             />
           </div>
           <div className="order-1 md:order-2 text-center">
-            © 2024 Aski Inc. All rights reserved.
+            © {new Date().getFullYear()} Aski Inc. All rights reserved.
           </div>
           <div className="flex gap-4 order-3">
             <Link href="#" className="hover:text-white transition-colors">

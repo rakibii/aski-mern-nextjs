@@ -81,6 +81,8 @@ export interface Message {
   updatedAt: string;
   status?: 'sending' | 'error';
   tempId?: string;
+  /** Why a message failed to send, shown on the failed bubble */
+  failReason?: string;
 }
 
 export interface ChatResponse {
@@ -104,6 +106,8 @@ export interface SendMessageRequest {
   content?: string;
   type?: 'text' | 'file' | 'image';
   replyTo?: string;
+  /** Lets the sender match the saved message to its "sending" copy */
+  tempId?: string;
 }
 
 export interface GetMessagesRequest {

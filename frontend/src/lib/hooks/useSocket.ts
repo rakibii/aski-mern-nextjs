@@ -1,11 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import Cookies from 'js-cookie';
 
+export interface SendMessageResult {
+  ok: boolean;
+  message?: any;
+  error?: string;
+  code?: 'NOT_CONNECTED' | 'TIMEOUT' | string;
+  tempId?: string;
+}
+
 interface UseSocketReturn {
-  socket: Socket | null;
   isConnected: boolean;
-  sendMessage: (chatId: string, content: string, replyTo?: string) => void;
+  isSocketConnected: () => boolean;
+  sendMessage: (
+    chatId: string,
+    content: string,
+    replyTo?: string,
+    tempId?: string
+  ) => Promise<SendMessageResult>;
   joinChat: (chatId: string) => void;
   leaveChat: (chatId: string) => void;
   startTyping: (chatId: string) => void;
@@ -32,10 +45,128 @@ interface SocketEvents {
   onOnlineUsers?: (data: { users: any[] }) => void;
   onNotification?: (data: any) => void;
   onChatUpdated?: (data: any) => void;
+  /** Your unread messages changed (you read a chat, in any tab) */
+  onUnreadChanged?: (data: { chatId?: string }) => void;
   onSocketError?: (data: any) => void;
   onConnect?: () => void;
   onDisconnect?: (reason: string) => void;
 }
+
+// How long to wait for the server to confirm a sent message.
+const SEND_TIMEOUT_MS = 10000;
+// When moving between pages, one component unmounts just before the next one
+// mounts. Wait this long before closing, so the connection isn't dropped and
+// reopened on every page change.
+const CLOSE_DELAY_MS = 1500;
+
+// One live connection per browser tab, shared by every component that uses
+// it (navbar, chat page, proposals). Opening one per component made the server
+// see the same person connecting and disconnecting all the time.
+let sharedSocket: Socket | null = null;
+let consumerCount = 0;
+let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+const socketUrl = () =>
+  process.env.NEXT_PUBLIC_SOCKET_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.REACT_APP_API_URL ||
+  'http://localhost:8000';
+
+const createSocket = (): Socket => {
+  const socket = io(socketUrl(), {
+    // Read on every (re)connection. The login cookie is usually httpOnly, so
+    // it can't be read here. Ask the site for a short-lived chat pass instead:
+    // this request goes through the site's own address, where the cookie is
+    // sent, so it also works when the backend is hosted on another address.
+    auth: (cb) => {
+      const token = Cookies.get('accessToken');
+      if (token) {
+        cb({ token });
+        return;
+      }
+      fetch('/api/user/socket-token', { credentials: 'include', cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => cb(data?.token ? { token: data.token } : {}))
+        .catch(() => cb({}));
+    },
+    transports: ['websocket', 'polling'],
+    tryAllTransports: true,
+    withCredentials: true,
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 10000,
+    timeout: 20000,
+  });
+
+  // If the server refuses the connection (usually an expired login), Socket.IO
+  // stops retrying. Refresh the login and try again, waiting longer each time.
+  let retryDelay = 2000;
+  socket.on('connect', () => {
+    retryDelay = 2000;
+  });
+  socket.on('connect_error', (error) => {
+    console.error('Socket connection error:', error?.message || error);
+    if (socket.active) return; // Socket.IO is already retrying by itself
+
+    const delay = retryDelay;
+    retryDelay = Math.min(retryDelay * 2, 30000);
+    fetch('/api/user/refresh-token', { method: 'POST', credentials: 'include' })
+      .catch(() => undefined)
+      .finally(() => {
+        setTimeout(() => {
+          if (sharedSocket === socket && consumerCount > 0 && !socket.connected) {
+            socket.connect();
+          }
+        }, delay);
+      });
+  });
+
+  return socket;
+};
+
+const acquireSocket = (): Socket => {
+  if (closeTimer) {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+  if (!sharedSocket) {
+    sharedSocket = createSocket();
+  }
+  consumerCount += 1;
+  return sharedSocket;
+};
+
+const closeSharedSocket = () => {
+  if (closeTimer) {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+  if (sharedSocket) {
+    sharedSocket.removeAllListeners();
+    sharedSocket.disconnect();
+    sharedSocket = null;
+  }
+};
+
+const releaseSocket = () => {
+  consumerCount = Math.max(0, consumerCount - 1);
+  if (consumerCount > 0 || !sharedSocket) return;
+  closeTimer = setTimeout(() => {
+    closeTimer = null;
+    if (consumerCount === 0) {
+      closeSharedSocket();
+    }
+  }, CLOSE_DELAY_MS);
+};
+
+/**
+ * Close the live connection right away. Call this on logout, so the next
+ * person to log in in this tab gets a fresh connection under their own login.
+ */
+export const disconnectSocket = () => {
+  closeSharedSocket();
+};
 
 export const useSocket = (events: SocketEvents = {}): UseSocketReturn => {
   const [isConnected, setIsConnected] = useState(false);
@@ -47,204 +178,124 @@ export const useSocket = (events: SocketEvents = {}): UseSocketReturn => {
   }, [events]);
 
   useEffect(() => {
-    // Get JWT token from cookies - use accessToken first, then refreshToken as fallback
-    // Note: httpOnly cookies are not readable from JS, so this may be undefined.
-    const getAuthToken = () => Cookies.get('accessToken') || Cookies.get('refreshToken');
-    const accessToken = getAuthToken();
-
-    const socketBaseUrl =
-      process.env.NEXT_PUBLIC_SOCKET_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      process.env.REACT_APP_API_URL ||
-      'http://localhost:8000';
-
-    // Initialize socket connection
-    const socket = io(socketBaseUrl, {
-      auth: accessToken ? { token: accessToken } : {},
-      transports: ['websocket', 'polling'],
-      withCredentials: true,
-      forceNew: true,
-      reconnection: true,
-      reconnectionDelay: 1000,
-      reconnectionAttempts: 5,
-      timeout: 20000,
-    });
-
+    const socket = acquireSocket();
     socketRef.current = socket;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync with a connection that may already be open
+    setIsConnected(socket.connected);
 
-    // Connection event handlers
-    socket.on('connect', () => {
-      console.log('Connected to chat server with ID:', socket.id);
-      setIsConnected(true);
-      eventsRef.current.onConnect?.();
-    });
+    const handlers: Array<[string, (...args: any[]) => void]> = [
+      [
+        'connect',
+        () => {
+          setIsConnected(true);
+          eventsRef.current.onConnect?.();
+        },
+      ],
+      [
+        'disconnect',
+        (reason: string) => {
+          setIsConnected(false);
+          eventsRef.current.onDisconnect?.(reason);
+        },
+      ],
+      ['new_message', (data) => eventsRef.current.onMessageReceived?.(data)],
+      ['message_edited', (data) => eventsRef.current.onMessageEdited?.(data)],
+      ['message_deleted', (data) => eventsRef.current.onMessageDeleted?.(data)],
+      ['user_typing', (data) => eventsRef.current.onTypingStart?.(data)],
+      ['user_stopped_typing', (data) => eventsRef.current.onTypingStop?.(data)],
+      ['joined_chat', (data) => eventsRef.current.onUserJoined?.(data)],
+      ['left_chat', (data) => eventsRef.current.onUserLeft?.(data)],
+      ['messages_read', (data) => eventsRef.current.onMessageRead?.(data)],
+      ['user_online', (data) => eventsRef.current.onUserOnline?.(data)],
+      ['user_offline', (data) => eventsRef.current.onUserOffline?.(data)],
+      ['online_users', (data) => eventsRef.current.onOnlineUsers?.(data)],
+      ['notification', (data) => eventsRef.current.onNotification?.(data)],
+      ['chat_updated', (data) => eventsRef.current.onChatUpdated?.(data)],
+      ['unread_changed', (data) => eventsRef.current.onUnreadChanged?.(data)],
+      ['error', (data) => eventsRef.current.onSocketError?.(data)],
+    ];
+    handlers.forEach(([event, handler]) => socket.on(event, handler));
 
-    socket.on('disconnect', (reason) => {
-      console.log('Disconnected from chat server. Reason:', reason);
-      setIsConnected(false);
-      eventsRef.current.onDisconnect?.(reason);
-    });
-
-    socket.on('connect_error', (error) => {
-      console.error('Socket connection error:', error);
-      setIsConnected(false);
-    });
-
-    socket.on('reconnect', (attemptNumber) => {
-      console.log('Reconnected to chat server. Attempt:', attemptNumber);
-      setIsConnected(true);
-    });
-
-    socket.on('reconnect_attempt', () => {
-      const latestToken = getAuthToken();
-      if (latestToken) {
-        socket.auth = { token: latestToken };
-      }
-    });
-
-    socket.on('reconnect_failed', () => {
-      console.error('Failed to reconnect to chat server');
-      setIsConnected(false);
-    });
-
-    // Chat event handlers
-    socket.on('new_message', (data) => {
-      console.log('Message received via socket:', data);
-      eventsRef.current.onMessageReceived?.(data);
-    });
-
-    socket.on('message_edited', (data) => {
-      console.log('Message edited via socket:', data);
-      eventsRef.current.onMessageEdited?.(data);
-    });
-
-    socket.on('message_deleted', (data) => {
-      console.log('Message deleted via socket:', data);
-      eventsRef.current.onMessageDeleted?.(data);
-    });
-
-    socket.on('user_typing', (data) => {
-      console.log('User started typing:', data);
-      eventsRef.current.onTypingStart?.(data);
-    });
-
-    socket.on('user_stopped_typing', (data) => {
-      console.log('User stopped typing:', data);
-      eventsRef.current.onTypingStop?.(data);
-    });
-
-    socket.on('joined_chat', (data) => {
-      console.log('User joined chat:', data);
-      eventsRef.current.onUserJoined?.(data);
-    });
-
-    socket.on('left_chat', (data) => {
-      console.log('User left chat:', data);
-      eventsRef.current.onUserLeft?.(data);
-    });
-
-    socket.on('messages_read', (data) => {
-      console.log('Messages marked as read:', data);
-      eventsRef.current.onMessageRead?.(data);
-    });
-
-    socket.on('user_online', (data) => {
-      console.log('User came online:', data);
-      eventsRef.current.onUserOnline?.(data);
-    });
-
-    socket.on('user_offline', (data) => {
-      console.log('User went offline:', data);
-      eventsRef.current.onUserOffline?.(data);
-    });
-
-    socket.on('online_users', (data) => {
-      console.log('Online users snapshot received:', data);
-      eventsRef.current.onOnlineUsers?.(data);
-    });
-
-    socket.on('notification', (data) => {
-      console.log('Notification received:', data);
-      eventsRef.current.onNotification?.(data);
-    });
-
-    socket.on('chat_updated', (data) => {
-      console.log('Chat updated:', data);
-      eventsRef.current.onChatUpdated?.(data);
-    });
-
-    socket.on('error', (data) => {
-      console.error('Socket error:', data);
-      eventsRef.current.onSocketError?.(data);
-    });
-
-    // Cleanup on unmount
     return () => {
-      console.log('Cleaning up socket connection');
-      socket.removeAllListeners();
-      socket.disconnect();
+      handlers.forEach(([event, handler]) => socket.off(event, handler));
       socketRef.current = null;
-      setIsConnected(false);
+      releaseSocket();
     };
-  }, []); // Remove dependencies to prevent reconnection loops
+  }, []);
 
-  // Socket action functions
-  const sendMessage = (chatId: string, content: string, replyTo?: string) => {
-    if (socketRef.current?.connected) {
-      console.log('Sending message via socket:', { chatId, content });
-      socketRef.current.emit('send_message', {
-        chatId,
-        content,
-        type: 'text',
-        replyTo,
+  const isSocketConnected = useCallback(() => Boolean(socketRef.current?.connected), []);
+
+  // Resolves once the server confirms the message was saved (ok: true), refuses
+  // it (ok: false with a reason), or doesn't answer in time (code TIMEOUT).
+  const sendMessage = useCallback(
+    (chatId: string, content: string, replyTo?: string, tempId?: string) => {
+      const socket = socketRef.current;
+      if (!socket?.connected) {
+        return Promise.resolve<SendMessageResult>({
+          ok: false,
+          code: 'NOT_CONNECTED',
+          error: 'Not connected to the chat server',
+          tempId,
+        });
+      }
+
+      return new Promise<SendMessageResult>((resolve) => {
+        socket
+          .timeout(SEND_TIMEOUT_MS)
+          .emit(
+            'send_message',
+            { chatId, content, type: 'text', replyTo, tempId },
+            (err: Error | null, response?: SendMessageResult) => {
+              if (err || !response) {
+                resolve({
+                  ok: false,
+                  code: 'TIMEOUT',
+                  error: 'No reply from the chat server',
+                  tempId,
+                });
+                return;
+              }
+              resolve(response);
+            }
+          );
       });
-    } else {
-      console.warn('Socket not connected, cannot send message');
-    }
-  };
+    },
+    []
+  );
 
-  const joinChat = (chatId: string) => {
+  const joinChat = useCallback((chatId: string) => {
     if (socketRef.current?.connected) {
-      console.log('Joining chat via socket:', chatId);
       socketRef.current.emit('join_chat', { chatId });
-    } else {
-      console.warn('Socket not connected, cannot join chat');
     }
-  };
+  }, []);
 
-  const leaveChat = (chatId: string) => {
+  const leaveChat = useCallback((chatId: string) => {
     if (socketRef.current?.connected) {
-      console.log('Leaving chat via socket:', chatId);
       socketRef.current.emit('leave_chat', { chatId });
-    } else {
-      console.warn('Socket not connected, cannot leave chat');
     }
-  };
+  }, []);
 
-  const startTyping = (chatId: string) => {
+  const startTyping = useCallback((chatId: string) => {
     if (socketRef.current?.connected) {
-      console.log('Started typing in chat:', chatId);
       socketRef.current.emit('typing_start', { chatId });
     }
-  };
+  }, []);
 
-  const stopTyping = (chatId: string) => {
+  const stopTyping = useCallback((chatId: string) => {
     if (socketRef.current?.connected) {
-      console.log('Stopped typing in chat:', chatId);
       socketRef.current.emit('typing_stop', { chatId });
     }
-  };
+  }, []);
 
-  const markAsRead = (chatId: string) => {
+  const markAsRead = useCallback((chatId: string) => {
     if (socketRef.current?.connected) {
-      console.log('Marking messages as read:', chatId);
       socketRef.current.emit('mark_messages_read', { chatId });
     }
-  };
+  }, []);
 
   return {
-    socket: socketRef.current,
     isConnected,
+    isSocketConnected,
     sendMessage,
     joinChat,
     leaveChat,

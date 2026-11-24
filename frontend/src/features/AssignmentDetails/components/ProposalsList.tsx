@@ -277,7 +277,7 @@ const ProposalsList = ({
       {/* Review Dialog */}
       {selectedProposalForReview && (
         <Dialog open={!!selectedProposalForReview} onOpenChange={(open) => !open && setSelectedProposalForReview(null)}>
-          <DialogContent className="sm:max-w-[700px] p-0 overflow-hidden border-none shadow-2xl rounded-3xl bg-white mx-4 max-h-[90vh]">
+          <DialogContent className="sm:max-w-[700px] p-0 overflow-hidden border-none shadow-2xl rounded-3xl bg-white max-h-[90vh]">
             {/* Header: Neutral Dark Banner */}
             <div className="bg-black p-5 sm:p-6 text-white">
               <DialogHeader>

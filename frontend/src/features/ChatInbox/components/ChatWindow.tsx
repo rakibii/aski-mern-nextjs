@@ -76,6 +76,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
     selectedChat,
     messages,
     sendMessage,
+    retryMessage,
     sendFile,
     currentUserId,
     onlineUsers,
@@ -561,7 +562,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             onClick={onBackToList || clearSelectedChat}
-            className="md:hidden inline-flex items-center justify-center rounded-full border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 shrink-0"
+            className="lg:hidden inline-flex items-center justify-center rounded-full border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 shrink-0"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
@@ -884,11 +885,18 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
                         } ${msg.status === 'sending' ? 'opacity-60 cursor-not-allowed' : ''} ${msg.status === 'error' ? 'border-rose-300' : ''}`}
                       >
                         {msg.status === 'error' && (
-                          <div className="absolute inset-0 z-10 bg-rose-50/40 rounded-2xl flex items-center justify-center backdrop-blur-[1px]">
-                            <div className="bg-rose-600 text-white text-[10px] font-bold px-2 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                              <X size={10} strokeWidth={3} /> Failed
-                            </div>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => msg.tempId && retryMessage(msg.tempId)}
+                            disabled={Boolean(msg.type && msg.type !== 'text')}
+                            title={msg.failReason || 'Message not sent'}
+                            className="absolute inset-0 z-10 bg-rose-50/40 rounded-2xl flex items-center justify-center backdrop-blur-[1px] cursor-pointer disabled:cursor-default"
+                          >
+                            <span className="bg-rose-600 text-white text-[10px] font-bold px-2 py-1 rounded-full flex items-center gap-1 shadow-sm">
+                              <X size={10} strokeWidth={3} />
+                              {msg.type && msg.type !== 'text' ? 'Failed' : 'Failed · Tap to retry'}
+                            </span>
+                          </button>
                         )}
                         {msg.isDeleted ? (
                           <span className={isMe ? 'text-white/70 italic' : 'text-gray-400 italic'}>

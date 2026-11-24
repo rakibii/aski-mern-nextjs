@@ -10,6 +10,7 @@ import AdminLogModel from "../models/AdminLog.js";
 import TransactionModel from "../models/Transaction.js";
 import PlatformSettingsModel from "../models/PlatformSettings.js";
 import { safeSearchRegex } from "../utils/escapeRegex.js";
+import { studentRolesFilter } from "../utils/authRole.js";
 import {
   normalizePaymentStatus,
   refundUddoktaPayment,
@@ -106,7 +107,7 @@ class AdminController {
             },
           },
         ]),
-        UserModel.countDocuments({ roles: "student" }),
+        UserModel.countDocuments({ roles: studentRolesFilter() }),
         UserModel.countDocuments({ roles: "tutor" }),
         UserModel.countDocuments({ createdAt: { $gte: startOfMonth } }),
         UserModel.countDocuments({ onboardingStatus: "under_review" }),
@@ -126,8 +127,39 @@ class AdminController {
               date: {
                 $dateToString: { format: "%Y-%m-%d", date: "$createdAt" },
               },
-              isStudent: { $in: ["student", "$roles"] },
-              isTutor: { $in: ["tutor", "$roles"] },
+              // Same rule as studentRolesFilter(): a "user"/"student" account
+              // that is not a tutor or an admin.
+              isStudent: {
+                $and: [
+                  {
+                    $gt: [
+                      {
+                        $size: {
+                          $setIntersection: [
+                            { $ifNull: ["$roles", []] },
+                            ["user", "student"],
+                          ],
+                        },
+                      },
+                      0,
+                    ],
+                  },
+                  {
+                    $eq: [
+                      {
+                        $size: {
+                          $setIntersection: [
+                            { $ifNull: ["$roles", []] },
+                            ["tutor", "admin"],
+                          ],
+                        },
+                      },
+                      0,
+                    ],
+                  },
+                ],
+              },
+              isTutor: { $in: ["tutor", { $ifNull: ["$roles", []] }] },
             },
           },
           {
@@ -196,7 +228,9 @@ class AdminController {
         revenue: {
           total: platformRevenue,
           escrow: escrowBalance,
-          available: platformRevenue - escrowBalance,
+          // Escrow is student money held for assignments, not platform
+          // money, so it is not taken off the platform's fee revenue.
+          available: platformRevenue,
         },
         users: {
           totalStudents,
@@ -252,10 +286,12 @@ class AdminController {
       const sortBy = allowedSort.has(sortByRaw) ? sortByRaw : "createdAt";
 
       const filter = {};
-      if (role && role !== "all") {
+      if (role === "student") {
+        filter.roles = studentRolesFilter();
+      } else if (["user", "tutor", "admin"].includes(role)) {
         filter.roles = role;
       }
-      if (status && status !== "all") {
+      if (typeof status === "string" && status && status !== "all") {
         filter.status = status;
       }
       if (search) {
@@ -390,6 +426,23 @@ class AdminController {
         });
       }
 
+      const target = await UserModel.findById(id).select("roles").lean();
+      if (!target) {
+        return res.status(404).json({
+          status: "failed",
+          message: "User not found",
+        });
+      }
+
+      // A banned admin could not sign in again, so admins are not banned
+      // here. Remove their admin access first.
+      if (Array.isArray(target.roles) && target.roles.includes("admin")) {
+        return res.status(400).json({
+          status: "failed",
+          message: "Admin accounts can't be banned. Remove their admin access first.",
+        });
+      }
+
       const user = await UserModel.findByIdAndUpdate(
         id,
         { status: "banned", suspendedUntil: null },
@@ -401,6 +454,13 @@ class AdminController {
           status: "failed",
           message: "User not found",
         });
+      }
+
+      // Sign them out of live chat straight away.
+      try {
+        req.app.get("socketManager")?.disconnectUser(user._id);
+      } catch {
+        // The ban is saved; their connection closes on its next check.
       }
 
       await AdminLogModel.create({
@@ -694,8 +754,10 @@ class AdminController {
 
   static getPendingTutors = async (req, res) => {
     try {
+      // New applications are saved as "pending"; an admin can also mark one
+      // "under_review". Both still need a decision, so show both.
       const applications = await TutorApplicationModel.find({
-        applicationStatus: "under_review",
+        applicationStatus: { $in: ["pending", "under_review"] },
       })
         .populate("user", "name email profileImage onboardingStatus roles")
         .populate("quizResult")
@@ -1930,7 +1992,7 @@ class AdminController {
       if (targetAudience === "tutors") {
         query = { roles: "tutor", status: "active" };
       } else if (targetAudience === "students") {
-        query = { roles: "student", status: "active" };
+        query = { roles: studentRolesFilter(), status: "active" };
       } else {
         query = { status: "active" };
       }

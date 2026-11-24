@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import AdminPagination from '@/components/admin/AdminPagination';
 import { AssignmentRow, statusTone, useAdminAssignmentsLogic } from '../hooks/useAdminAssignmentsLogic';
+import { formatCurrency } from '@/features/dashboard/hooks/useAdminDashboardLogic';
 
 export const AdminAssignmentsClient = () => {
   const {
@@ -162,10 +163,12 @@ export const AdminAssignmentsClient = () => {
                         </td>
                         <td className="py-3 pr-4 text-gray-600">{assignment.subject}</td>
                         <td className="py-3 pr-4 text-gray-700">
-                          {assignment.budget ??
-                            assignment.estimatedCost ??
-                            assignment.paymentAmount ??
-                            0}
+                          {formatCurrency(
+                            assignment.budget ??
+                              assignment.estimatedCost ??
+                              assignment.paymentAmount ??
+                              0
+                          )}
                         </td>
                         <td className="py-3 pr-4">
                           <div className="flex flex-wrap items-center gap-2">
@@ -279,7 +282,12 @@ export const AdminAssignmentsClient = () => {
                           Budget
                         </p>
                         <p className="font-semibold text-gray-900">
-                          ${assignment.budget ?? assignment.estimatedCost ?? 0}
+                          {formatCurrency(
+                            assignment.budget ??
+                              assignment.estimatedCost ??
+                              assignment.paymentAmount ??
+                              0
+                          )}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 flex-1">

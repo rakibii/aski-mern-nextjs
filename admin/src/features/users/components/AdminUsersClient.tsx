@@ -133,7 +133,7 @@ export const AdminUsersClient = () => {
                       <th className="py-3 pr-4">Email</th>
                       <th className="py-3 pr-4">Role</th>
                       <th className="py-3 pr-4">Join Date</th>
-                      <th className="py-3 pr-4">Total</th>
+                      <th className="py-3 pr-4">Spent / earned</th>
                       <th className="py-3 pr-4">Status</th>
                       <th className="py-3 text-right">Actions</th>
                     </tr>
@@ -285,7 +285,8 @@ export const AdminUsersClient = () => {
                         </div>
                         <div className="space-y-1">
                           <p className="text-[10px] uppercase font-bold tracking-wider text-gray-400">
-                            Total Spent
+                            {/* For tutors this figure is what they have earned. */}
+                            {roleLabel(user.roles) === 'Tutor' ? 'Total Earned' : 'Total Spent'}
                           </p>
                           <p className="text-xs font-semibold text-gray-900">
                             ৳{user.totalSpent || 0}

@@ -433,9 +433,9 @@ export const ViewDetailsClient = () => {
 
       {/* Shared Milestones Card */}
       <div className="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-bold text-gray-900">Milestones Progress</h3>
-          <span className="text-sm font-semibold text-gray-500">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h3 className="whitespace-nowrap text-sm sm:text-base font-bold text-gray-900">Milestones Progress</h3>
+          <span className="whitespace-nowrap text-xs sm:text-sm font-semibold text-gray-500">
             {Math.round((currentStepIndex / (workflowSteps.length - 1)) * 100)}% Complete
           </span>
         </div>

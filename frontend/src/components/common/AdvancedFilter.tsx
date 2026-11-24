@@ -54,7 +54,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
       {/* Search Input Bar */}
       <form
         onSubmit={handleSubmit}
-        className="w-full bg-white/95 backdrop-blur-sm rounded-2xl border border-gray-100 p-4 sm:p-5 flex flex-col md:flex-row gap-4 items-center shadow-sm"
+        className="w-full bg-white/95 backdrop-blur-sm rounded-2xl border border-gray-100 p-4 sm:p-5 flex flex-col lg:flex-row gap-4 items-center shadow-sm"
       >
         <div className="relative flex-1 w-full">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-550 w-5 h-5" />
@@ -67,10 +67,12 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto shrink-0 justify-end">
+        {/* Phones and tablets: search box on top, three equal buttons below.
+            From 1024px: search box and buttons in one row. */}
+        <div className="grid w-full shrink-0 grid-cols-3 gap-2 lg:flex lg:w-auto lg:items-center lg:justify-end lg:gap-3">
           <button
             type="submit"
-            className="bg-black hover:bg-gray-900 text-white font-bold px-4 md:px-6 py-3 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-sm text-sm"
+            className="bg-black hover:bg-gray-900 text-white font-bold px-2 sm:px-4 md:px-6 py-3 rounded-xl flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 transition-all active:scale-[0.98] shadow-sm text-sm"
           >
             <Search className="w-4 h-4" />
             <span>Apply</span>
@@ -79,7 +81,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
           <button
             type="button"
             onClick={() => setIsOpen((prev) => !prev)}
-            className={`px-4 md:px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all border shadow-sm ${
+            className={`px-2 sm:px-4 md:px-5 py-3 rounded-xl font-bold text-sm flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 transition-all border shadow-sm ${
               isOpen || activeFiltersCount > 0
                 ? 'bg-black border-black text-white hover:bg-gray-900'
                 : 'bg-white border-gray-250 text-gray-900 hover:bg-gray-50'
@@ -88,7 +90,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
             <Filter className="w-4 h-4" />
             <span>Filters</span>
             {activeFiltersCount > 0 && (
-              <span className={`w-5 h-5 rounded-full text-xs flex items-center justify-center font-bold transition-all ${
+              <span className={`w-5 h-5 shrink-0 rounded-full text-xs flex items-center justify-center font-bold transition-all ${
                 isOpen || activeFiltersCount > 0 ? 'bg-white text-black' : 'bg-black text-white'
               }`}>
                 {activeFiltersCount}
@@ -99,7 +101,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
           <button
             type="button"
             onClick={onReset}
-            className="px-4 md:px-5 py-3 bg-white border border-gray-250 hover:bg-gray-50 text-gray-900 font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm text-sm"
+            className="px-2 sm:px-4 md:px-5 py-3 bg-white border border-gray-250 hover:bg-gray-50 text-gray-900 font-bold rounded-xl transition-all flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 shadow-sm text-sm"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Reset</span>
