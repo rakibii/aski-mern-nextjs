@@ -132,6 +132,15 @@ export const useLoginLogic = () => {
         }
 
         if (
+          searchParams.get('role') === 'user' &&
+          roles.includes('tutor') &&
+          profile?.onboardingStatus === 'under_review'
+        ) {
+          router.replace('/account/student-or-teacher');
+          return;
+        }
+
+        if (
           roles.includes('tutor') &&
           profile?.onboardingStatus &&
           profile.onboardingStatus !== 'completed' &&
@@ -214,6 +223,13 @@ export const useLoginLogic = () => {
 
             if (isAdmin) {
               router.push('/admin');
+              return;
+            }
+
+            // Signed in as a student while a teacher application is waiting
+            // for review: ask what to do instead of opening the teacher pages.
+            if (loginRole === 'user' && isTutor && onboardingStatus === 'under_review') {
+              router.push('/account/student-or-teacher');
               return;
             }
 

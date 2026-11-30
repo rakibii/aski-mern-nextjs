@@ -42,6 +42,30 @@ export const normalizeUserRoles = (roles) => {
 // Submitted ("under_review") and approved ones are never changed here.
 const UNFINISHED_TEACHER_APPLICATION = ["pending", "incomplete", "rejected"];
 
+// Removes the teacher role and makes the account a plain student account.
+const makeStudentAccount = (user) => {
+  user.roles = (user.roles || []).filter(
+    (role) => normalizeUserRoles([role])[0] !== "tutor"
+  );
+  if (!normalizeUserRoles(user.roles).includes("user")) user.roles.push("user");
+  user.onboardingStatus = "completed";
+};
+
+/**
+ * True when the account's teacher application was submitted and is waiting
+ * for an admin. Signing in as a student with such an account asks the person
+ * what to do (see /account/student-or-teacher) instead of silently opening
+ * the teacher pages or dropping the application.
+ */
+export const hasTeacherApplicationUnderReview = (user) => {
+  const roles = normalizeUserRoles(user?.roles);
+  return (
+    roles.includes("tutor") &&
+    !roles.includes("admin") &&
+    user?.onboardingStatus === "under_review"
+  );
+};
+
 /**
  * Signing in as a student with an account whose teacher application was never
  * submitted (or was rejected) makes it a plain student account again, so the
@@ -55,9 +79,28 @@ export const dropUnfinishedTeacherApplication = (user) => {
   if (!roles.includes("tutor") || roles.includes("admin")) return false;
   if (!UNFINISHED_TEACHER_APPLICATION.includes(user.onboardingStatus)) return false;
 
-  user.roles = user.roles.filter((role) => role !== "tutor");
-  if (!normalizeUserRoles(user.roles).includes("user")) user.roles.push("user");
-  user.onboardingStatus = "completed";
+  makeStudentAccount(user);
+  return true;
+};
+
+/**
+ * The person chose "Continue as a student": an account whose teacher
+ * application is unfinished or waiting for review becomes a plain student
+ * account. Approved teachers and admins are never changed. Changes the user
+ * document and returns true when something changed; the caller saves it and
+ * takes the waiting application out of the review queue.
+ */
+export const switchToStudent = (user) => {
+  const roles = normalizeUserRoles(user?.roles);
+  if (!roles.includes("tutor") || roles.includes("admin")) return false;
+  if (
+    !UNFINISHED_TEACHER_APPLICATION.includes(user.onboardingStatus) &&
+    user.onboardingStatus !== "under_review"
+  ) {
+    return false;
+  }
+
+  makeStudentAccount(user);
   return true;
 };
 

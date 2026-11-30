@@ -7,9 +7,12 @@ import UserModel from "../models/User.js";
 import PlatformSettingsModel from "../models/PlatformSettings.js";
 import userRefreshTokenModel from "../models/UserRefreshToken.js";
 import UserController from "../controllers/userController.js";
+import TutorApplicationModel from "../models/TutorApplication.js";
 import {
   dropUnfinishedTeacherApplication,
+  hasTeacherApplicationUnderReview,
   startTeacherApplication,
+  switchToStudent,
 } from "../utils/authRole.js";
 
 process.env.JWT_ACCESS_TOKEN_SECRET_KEY ||= "test-access-secret";
@@ -133,4 +136,87 @@ test("email sign-in as a teacher with a student account starts the application",
   assert.deepEqual(res.body.user.roles, ["user", "tutor"]);
   assert.equal(res.body.user.onboardingStatus, "pending");
   assert.equal(user.saved, 1);
+});
+
+// ---- submitted teacher application, signing in as a student ----
+
+test("an application waiting for review is recognised, other states are not", () => {
+  assert.equal(hasTeacherApplicationUnderReview({ roles: ["user", "tutor"], onboardingStatus: "under_review" }), true);
+  assert.equal(hasTeacherApplicationUnderReview({ roles: ["tutor"], onboardingStatus: "under_review" }), true);
+  assert.equal(hasTeacherApplicationUnderReview({ roles: ["user", "tutor"], onboardingStatus: "approved" }), false);
+  assert.equal(hasTeacherApplicationUnderReview({ roles: ["user"], onboardingStatus: "under_review" }), false);
+  assert.equal(hasTeacherApplicationUnderReview({ roles: ["admin", "tutor"], onboardingStatus: "under_review" }), false);
+});
+
+test("continuing as a student switches unfinished and waiting applications only", () => {
+  for (const status of ["pending", "incomplete", "rejected", "under_review"]) {
+    const user = { roles: ["user", "tutor"], onboardingStatus: status };
+    assert.equal(switchToStudent(user), true, status);
+    assert.deepEqual(user.roles, ["user"]);
+    assert.equal(user.onboardingStatus, "completed");
+  }
+  const tutorOnly = { roles: ["tutor"], onboardingStatus: "under_review" };
+  assert.equal(switchToStudent(tutorOnly), true);
+  assert.deepEqual(tutorOnly.roles, ["user"]);
+
+  const approved = { roles: ["user", "tutor"], onboardingStatus: "approved" };
+  assert.equal(switchToStudent(approved), false);
+  assert.deepEqual(approved.roles, ["user", "tutor"]);
+  assert.equal(switchToStudent({ roles: ["user", "admin", "tutor"], onboardingStatus: "under_review" }), false);
+  assert.equal(switchToStudent({ roles: ["user"], onboardingStatus: "completed" }), false);
+});
+
+test("email sign-in as a student with a submitted application signs in without changing it", async (t) => {
+  // Teacher-only account (made by "Apply as a teacher"): still allowed in, so the site can ask.
+  const user = await makeUser(["tutor"], "under_review");
+  const res = await signIn(t, user, "user");
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.user.roles, ["tutor"]);
+  assert.equal(res.body.user.onboardingStatus, "under_review");
+  assert.equal(user.saved, 0);
+});
+
+const continueAsStudent = async (t, user) => {
+  t.mock.method(UserModel, "findById", async () => user);
+  const removed = [];
+  t.mock.method(TutorApplicationModel, "deleteMany", async (filter) => {
+    removed.push(filter);
+    return { deletedCount: 1 };
+  });
+  t.mock.method(userRefreshTokenModel, "deleteMany", async () => ({}));
+  t.mock.method(userRefreshTokenModel.prototype, "save", async function () {
+    return this;
+  });
+  const res = makeRes();
+  await UserController.continueAsStudent({ user: { _id: user._id } }, res);
+  return { res, removed };
+};
+
+test("continue as a student withdraws the waiting application and issues student tokens", async (t) => {
+  const user = await makeUser(["user", "tutor"], "under_review");
+  const { res, removed } = await continueAsStudent(t, user);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.user.roles, ["user"]);
+  assert.equal(res.body.user.onboardingStatus, "completed");
+  assert.equal(user.saved, 1);
+  // Out of the admin's review queue, so it can't be approved afterwards.
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0].user, user._id);
+  assert.deepEqual(removed[0].applicationStatus, { $in: ["pending", "under_review"] });
+  assert.deepEqual(jwt.decode(res.cookies.accessToken).roles, ["user"]);
+});
+
+test("continue as a student refuses approved teachers and admins", async (t) => {
+  const approved = await makeUser(["user", "tutor"], "approved");
+  const first = await continueAsStudent(t, approved);
+  assert.equal(first.res.statusCode, 409);
+  assert.equal(first.removed.length, 0);
+  assert.equal(approved.saved, 0);
+  assert.deepEqual(approved.roles, ["user", "tutor"]);
+
+  t.mock.restoreAll();
+  const admin = await makeUser(["user", "admin"], "completed");
+  const second = await continueAsStudent(t, admin);
+  assert.equal(second.res.statusCode, 403);
+  assert.equal(admin.saved, 0);
 });

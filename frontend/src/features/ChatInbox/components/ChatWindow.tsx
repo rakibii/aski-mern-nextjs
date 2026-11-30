@@ -63,6 +63,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
+import { RoleBadge } from '@/components/common/RoleBadge';
 
 const MAX_MESSAGE_LENGTH = 1000;
 
@@ -567,7 +568,14 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div className="min-w-0">
-            <h2 className="text-base sm:text-xl font-semibold text-gray-900 truncate">{getChatName()}</h2>
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="text-base sm:text-xl font-semibold text-gray-900 truncate">{getChatName()}</h2>
+              {selectedChat.type === 'direct' && (
+                <RoleBadge
+                  roles={selectedChat.participants.find((p: any) => p._id !== currentUserId)?.roles}
+                />
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2 mt-0.5 sm:mt-1">
               {isUserOnline() && <div className="w-2 h-2 rounded-full bg-green-500"></div>}
               <span className="text-xs text-gray-600 font-medium">

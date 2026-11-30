@@ -23,6 +23,7 @@ import { useChatContext } from '@/contexts/ChatContext';
 import { useGetChatAssignmentsQuery } from '@/lib/services/chat';
 import { useGetUserQuery } from '@/lib/services/auth';
 import { format } from 'date-fns';
+import { RoleBadge } from '@/components/common/RoleBadge';
 
 const ChatRightSidebar = ({
   isOpen,
@@ -249,6 +250,13 @@ const ChatRightSidebar = ({
           <h4 className="text-base font-bold text-gray-900 text-center leading-tight mb-0.5">
             {chatName}
           </h4>
+          {selectedChat.type === 'direct' && (
+            <div className="mb-1 flex justify-center">
+              <RoleBadge
+                roles={selectedChat.participants.find((p: any) => p._id !== currentUserId)?.roles}
+              />
+            </div>
+          )}
           <p className="text-[11px] font-medium text-indigo-600 text-center uppercase tracking-wider mb-2">
             {designation}
           </p>

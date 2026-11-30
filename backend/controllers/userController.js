@@ -19,9 +19,13 @@ import {
     canUserUseLoginRole,
     dropUnfinishedTeacherApplication,
     getRoleMismatchMessage,
+    hasTeacherApplicationUnderReview,
+    normalizeUserRoles,
     startTeacherApplication,
+    switchToStudent,
     normalizeLoginRole,
 } from "../utils/authRole.js";
+import TutorApplicationModel from "../models/TutorApplication.js";
 import { getCookieClearOptions } from "../utils/cookieOptions.js";
 
 const loadPlatformSettings = async () => {
@@ -312,7 +316,12 @@ class UserController {
                 await user.save();
             }
 
-            if (!canUserUseLoginRole(user.roles, requestedRole)) {
+            // Signed in as a student while a teacher application is waiting
+            // for review: sign in and let the website ask what to do.
+            const choosingStudentOrTeacher =
+                requestedRole === "user" && hasTeacherApplicationUnderReview(user);
+
+            if (!choosingStudentOrTeacher && !canUserUseLoginRole(user.roles, requestedRole)) {
                 return res.status(403).json({
                     status: "failed",
                     message: getRoleMismatchMessage(requestedRole),
@@ -718,6 +727,61 @@ class UserController {
         } catch (error) {
             console.error(error);
             res.status(500).json({status: "failed", message: "Unable to logout, Try again later!"});
+        }
+    }
+
+    // "Continue as a student" on /account/student-or-teacher: the account's
+    // unfinished or waiting teacher application is withdrawn and the account
+    // becomes a student account. Approved teachers and admins can't switch.
+    static continueAsStudent = async (req, res) => {
+        try {
+            const user = await UserModel.findById(req.user?._id);
+            if (!user) {
+                return res.status(404).json({ status: "failed", message: "Account not found" });
+            }
+
+            const roles = normalizeUserRoles(user.roles);
+            if (roles.includes("admin")) {
+                return res.status(403).json({
+                    status: "failed",
+                    message: "Admin accounts can't switch to a student account",
+                });
+            }
+
+            if (roles.includes("tutor")) {
+                if (!switchToStudent(user)) {
+                    return res.status(409).json({
+                        status: "failed",
+                        message: "This teacher account is already approved, so it can't switch to a student account here.",
+                    });
+                }
+                // Take the application out of the admin's review queue first, so
+                // it can't be approved after the person chose to be a student.
+                await TutorApplicationModel.deleteMany({
+                    user: user._id,
+                    applicationStatus: { $in: ["pending", "under_review"] },
+                });
+                await user.save();
+            }
+
+            // The roles are inside the sign-in tokens, so issue new ones.
+            const { accessToken, refreshToken, accessTokenExp, refreshTokenExp } = await generateTokens(user);
+            setTokensCookies(res, accessToken, refreshToken, accessTokenExp, refreshTokenExp);
+
+            res.status(200).json({
+                status: "success",
+                message: "You're now using Aski as a student",
+                user: {
+                    id: user._id,
+                    email: user.email,
+                    name: user.name,
+                    roles: user.roles,
+                    onboardingStatus: user.onboardingStatus,
+                },
+            });
+        } catch (error) {
+            console.error("Continue as student error:", error?.message || error);
+            res.status(500).json({ status: "failed", message: "Couldn't switch to a student account. Please try again." });
         }
     }
 

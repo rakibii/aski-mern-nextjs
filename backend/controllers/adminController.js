@@ -856,7 +856,7 @@ class AdminController {
         type: "tutor_approved",
         title: "Tutor Application Approved",
         message: "Congratulations! Your tutor application has been approved. You can now start bidding on assignments.",
-        link: "/tutor/dashboard"
+        link: "/user/dashboard"
       });
 
       return res.status(200).json({

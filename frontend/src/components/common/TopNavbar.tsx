@@ -21,6 +21,7 @@ import Link from 'next/link';
 import { assignmentsApi } from '@/lib/services/assignments';
 import { submissionsApi } from '@/lib/services/submissions';
 import { proposalsApi } from '@/lib/services/proposals';
+import { RoleBadge } from '@/components/common/RoleBadge';
 
 interface TopNavbarProps {
   userName?: string;
@@ -50,6 +51,8 @@ const TopNavbar = ({
   const [logoutUser] = useLogoutUserMutation();
 
   const user = userData?.user;
+  // Teachers answer questions; only students post them.
+  const isTutor = Array.isArray(user?.roles) && user.roles.includes('tutor');
   const { data: notificationsData, refetch: refetchNotifications } = useGetNotificationsQuery(
     { page: 1, limit: 6 },
     { skip: !user, pollingInterval: 30000 }
@@ -133,7 +136,7 @@ const TopNavbar = ({
           action: incoming.link
             ? {
               label: 'View',
-              onClick: () => router.push(incoming.link),
+              onClick: () => router.push(resolveNotificationLink(incoming.link)),
             }
             : undefined,
         });
@@ -238,7 +241,7 @@ const TopNavbar = ({
       await markNotificationRead(notification._id).unwrap();
     }
     if (notification.link) {
-      router.push(notification.link);
+      router.push(resolveNotificationLink(notification.link));
     }
     setShowNotifications(false);
   };
@@ -276,6 +279,7 @@ const TopNavbar = ({
 
         {/* Right Section - Post, Messages, Notifications, Profile */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
+          {!isTutor && (
           <div>
             <button
               onClick={() => dispatch(openModal({ type: 'POST_ASSIGNMENT' }))}
@@ -288,6 +292,7 @@ const TopNavbar = ({
               <span className="hidden sm:inline md:hidden lg:inline">Post Question</span>
             </button>
           </div>
+          )}
 
           {/* Messages */}
           <Link
@@ -401,13 +406,17 @@ const TopNavbar = ({
                 />
               </div>
               <span className="hidden lg:block text-sm font-medium">{user?.name}</span>
+              <RoleBadge roles={user?.roles} className="hidden sm:inline-flex" />
               <ChevronDown size={16} className="hidden sm:block" />
             </button>
 
             {showProfileMenu && (
               <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
                 <div className="px-4 py-2 border-b border-gray-200">
-                  <p className="truncate text-sm font-medium text-gray-900">{user?.name}</p>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate text-sm font-medium text-gray-900">{user?.name}</p>
+                    <RoleBadge roles={user?.roles} />
+                  </div>
                   <p className="truncate text-xs text-gray-500">{user?.email}</p>
                 </div>
 
@@ -442,5 +451,14 @@ const TopNavbar = ({
     </header>
   );
 };
+
+
+// Older notifications point at pages that were moved; send them to the
+// current page instead of a 404.
+const MOVED_NOTIFICATION_LINKS: Record<string, string> = {
+  '/tutor/dashboard': '/user/dashboard',
+};
+const resolveNotificationLink = (link: string) =>
+  MOVED_NOTIFICATION_LINKS[link.split('?')[0]] ?? link;
 
 export default TopNavbar;

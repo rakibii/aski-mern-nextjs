@@ -5,6 +5,7 @@ import { Search } from 'lucide-react';
 import { useChatContext } from '@/contexts/ChatContext';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
+import { RoleBadge } from '@/components/common/RoleBadge';
 
 interface ChatSidebarProps {
   onSelectChat?: (chat: any) => void;
@@ -238,11 +239,18 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
                   {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-start mb-0.5">
-                      <h3
-                        className={`text-sm font-semibold truncate ${isActive ? 'text-white' : 'text-gray-900'}`}
-                      >
-                        {chatName}
-                      </h3>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <h3
+                          className={`text-sm font-semibold truncate ${isActive ? 'text-white' : 'text-gray-900'}`}
+                        >
+                          {chatName}
+                        </h3>
+                        {chat.type === 'direct' && (
+                          <RoleBadge
+                            roles={chat.participants.find((p: any) => p._id !== currentUserId)?.roles}
+                          />
+                        )}
+                      </div>
                       {lastMessage && (
                         <span
                           className={`text-xs whitespace-nowrap ${isActive ? 'text-gray-300' : 'text-gray-400'}`}

@@ -364,7 +364,7 @@ class ChatController {
       });
 
       await chat.save();
-      await chat.populate('participants.user', 'name email avatar');
+      await chat.populate('participants.user', 'name email avatar roles');
 
       syncChatMembership(req, chat._id, {
         add: [newUserId],
@@ -423,7 +423,7 @@ class ChatController {
       );
 
       await chat.save();
-      await chat.populate('participants.user', 'name email avatar');
+      await chat.populate('participants.user', 'name email avatar roles');
 
       syncChatMembership(req, chat._id, {
         remove: [participantId],
