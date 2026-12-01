@@ -52,7 +52,7 @@ export const LoginClient = () => {
                   href="/account/login?role=user"
                   className="shrink-0 rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-black hover:bg-gray-50 transition-colors"
                 >
-                  Sign in as a student
+                  Login as a student
                 </Link>
               )}
             </div>
