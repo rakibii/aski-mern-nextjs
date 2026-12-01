@@ -17,14 +17,17 @@
   --color-white: #ffffff;
 
   /* Primary purple palette */
+  --color-primary-50: #eee3fe;
   --color-primary-100: #dec8fe;
   --color-primary-200: #9d84ee;
   --color-primary-300: #343238ff;
+  --color-primary-400: #8d6aff;
   --color-primary-500: #7c5cff;
   --color-primary-600: #6b4eff;
   --color-primary-700: #5a40ff;
   --color-primary-800: #4932ff;
   --color-primary-900: #3824ff;
+  --color-primary-950: #2d1cc8;
 
   /* Secondary yellow palette */
   --color-secondary-100: #ffdb25;
@@ -52,6 +55,10 @@
   /* Shadcn/Radix UI design tokens — resolve at runtime via CSS vars */
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
+  --color-primary: #6b4eff;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
   --color-popover: hsl(var(--popover));

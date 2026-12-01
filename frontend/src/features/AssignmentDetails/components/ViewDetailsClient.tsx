@@ -191,7 +191,7 @@ export const ViewDetailsClient = () => {
           </p>
           <button
             onClick={() => router.back()}
-            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-primary-400 transition-colors"
+            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-black transition-colors"
           >
             Go Back
           </button>
@@ -211,7 +211,7 @@ export const ViewDetailsClient = () => {
           <p className="text-gray-600 mb-4">Assignment not found</p>
           <button
             onClick={() => router.back()}
-            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-primary-400 transition-colors"
+            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-black transition-colors"
           >
             Go Back
           </button>

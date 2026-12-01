@@ -161,7 +161,7 @@ const AllAssignmentsPage = () => {
           </p>
           <button
             onClick={() => refetch()}
-            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-primary-400 transition-colors"
+            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-black transition-colors"
           >
             Try Again
           </button>
@@ -345,7 +345,7 @@ const AllAssignmentsPage = () => {
                   <div className="flex flex-col gap-2 sm:flex-row lg:flex-col lg:items-stretch lg:ml-6">
                     <button
                       onClick={() => handleViewDetails(assignment._id)}
-                      className="w-full inline-flex items-center justify-center px-4 py-2 bg-primary-300 text-white rounded-lg hover:bg-primary-400 transition-colors space-x-2 sm:w-auto lg:w-full"
+                      className="w-full inline-flex items-center justify-center px-4 py-2 bg-primary-300 text-white rounded-lg hover:bg-black transition-colors space-x-2 sm:w-auto lg:w-full"
                     >
                       <Eye className="h-4 w-4" />
                       <span>View Details</span>

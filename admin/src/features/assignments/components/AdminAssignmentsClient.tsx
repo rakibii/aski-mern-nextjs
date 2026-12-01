@@ -311,7 +311,7 @@ export const AdminAssignmentsClient = () => {
 
                     <div className="mt-3 border-t border-gray-50 pt-3 flex items-center justify-between text-[11px] text-gray-500">
                       <span>Posted on {new Date(assignment.createdAt).toLocaleDateString()}</span>
-                      <div className="text-primary-400 font-medium">Review task &rarr;</div>
+                      <div className="text-primary-600 font-medium">Review task &rarr;</div>
                     </div>
                   </div>
                 ))}
