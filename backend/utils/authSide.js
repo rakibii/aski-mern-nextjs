@@ -2,7 +2,8 @@ import { normalizeUserRoles } from "./authRole.js";
 
 // Which side of Aski a sign-in uses. An approved teacher can also use Aski as a
 // student with the same account: the side they signed in on is kept in the
-// sign-in tokens, and the rest of the site follows it.
+// sign-in tokens, and the rest of the site follows it. To change sides, sign
+// out and sign in on the other login.
 //
 //   "student" - the student side (every non-admin account can use it)
 //   "tutor"   - the teacher side (accounts with the teacher role)
@@ -58,17 +59,3 @@ export const effectiveRoles = (req) => rolesForSide(req?.user?.roles, req?.authS
 /** True when the signed-in user is using the teacher side on this request. */
 export const isTeacherSide = (req) =>
   normalizeUserRoles(effectiveRoles(req)).includes("tutor");
-
-/**
- * The sides this account can switch between. Only approved teachers have two:
- * a student starts teaching through the teacher application, and an
- * unfinished application belongs on the teacher side until it is approved.
- */
-export const availableSides = (user) => {
-  const roles = normalizeUserRoles(user?.roles);
-  if (roles.includes("admin")) return ["admin"];
-  if (roles.includes("tutor") && user?.onboardingStatus === "approved") {
-    return ["student", "tutor"];
-  }
-  return [roles.includes("tutor") ? "tutor" : "student"];
-};

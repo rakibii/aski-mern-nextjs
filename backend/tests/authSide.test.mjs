@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import jwt from "jsonwebtoken";
 
 import {
-  availableSides,
   effectiveRoles,
   isTeacherSide,
   resolveSide,
@@ -65,14 +64,6 @@ test("effectiveRoles and isTeacherSide follow the request's side", () => {
   assert.equal(isTeacherSide({ user, authSide: "student" }), false);
   assert.equal(isTeacherSide({ user, authSide: "tutor" }), true);
   assert.equal(user.roles.includes("tutor"), true, "the account keeps its teacher role");
-});
-
-test("only approved teachers can switch between both sides", () => {
-  assert.deepEqual(availableSides({ roles: TEACHER, onboardingStatus: "approved" }), ["student", "tutor"]);
-  assert.deepEqual(availableSides({ roles: TEACHER, onboardingStatus: "under_review" }), ["tutor"]);
-  assert.deepEqual(availableSides({ roles: TEACHER, onboardingStatus: "pending" }), ["tutor"]);
-  assert.deepEqual(availableSides({ roles: STUDENT, onboardingStatus: "completed" }), ["student"]);
-  assert.deepEqual(availableSides({ roles: ADMIN }), ["admin"]);
 });
 
 test("the chat pass carries the side", () => {

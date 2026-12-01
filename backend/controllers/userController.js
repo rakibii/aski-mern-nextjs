@@ -26,7 +26,7 @@ import {
     normalizeLoginRole,
 } from "../utils/authRole.js";
 import TutorApplicationModel from "../models/TutorApplication.js";
-import { availableSides, effectiveRoles, normalizeSide, rolesForSide } from "../utils/authSide.js";
+import { effectiveRoles, rolesForSide } from "../utils/authSide.js";
 import { getCookieClearOptions } from "../utils/cookieOptions.js";
 
 const loadPlatformSettings = async () => {
@@ -353,7 +353,6 @@ class UserController {
                     name: user.name, 
                     roles: rolesForSide(user.roles, side),
                     side,
-                    availableSides: availableSides(user),
                     onboardingStatus: user.onboardingStatus,
                     status: user.status
                 },
@@ -398,48 +397,7 @@ class UserController {
         // send the roles of the side this sign-in is on.
         user.roles = effectiveRoles(req);
         user.side = req.authSide;
-        user.availableSides = availableSides(req.user);
         res.send({ user });
-    }
-
-    // Switch between the student and teacher side of the same account (only
-    // approved teachers have both). Issues new sign-in tokens for that side.
-    static switchSide = async (req, res) => {
-        try {
-            const side = normalizeSide(req.body?.side);
-            const user = await UserModel.findById(req.user?._id);
-            if (!user) {
-                return res.status(404).json({ status: "failed", message: "Account not found" });
-            }
-            if (!side || !availableSides(user).includes(side)) {
-                return res.status(403).json({
-                    status: "failed",
-                    message: side === "tutor"
-                        ? "Teaching on Aski starts with a teacher application."
-                        : "This account can't switch to that side.",
-                });
-            }
-
-            const tokens = await generateTokens(user, side);
-            setTokensCookies(res, tokens.accessToken, tokens.refreshToken, tokens.accessTokenExp, tokens.refreshTokenExp);
-
-            res.status(200).json({
-                status: "success",
-                message: tokens.side === "tutor" ? "You're now using Aski as a teacher" : "You're now using Aski as a student",
-                user: {
-                    id: user._id,
-                    email: user.email,
-                    name: user.name,
-                    roles: rolesForSide(user.roles, tokens.side),
-                    side: tokens.side,
-                    availableSides: availableSides(user),
-                    onboardingStatus: user.onboardingStatus,
-                },
-            });
-        } catch (error) {
-            console.error("Switch side error:", error?.message || error);
-            res.status(500).json({ status: "failed", message: "Couldn't switch sides. Please try again." });
-        }
     }
 
     //Change Password
@@ -834,7 +792,6 @@ class UserController {
                     name: user.name,
                     roles: rolesForSide(user.roles, side),
                     side,
-                    availableSides: availableSides(user),
                     onboardingStatus: user.onboardingStatus,
                 },
             });
@@ -864,7 +821,6 @@ class UserController {
                 name: req.user.name,
                 roles: effectiveRoles(req),
                 side: req.authSide,
-                availableSides: availableSides(req.user),
                 profileImage: req.user.profileImage,
                 onboardingStatus: req.user.onboardingStatus,
                 status: req.user.status,

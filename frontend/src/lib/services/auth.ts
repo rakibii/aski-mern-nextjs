@@ -61,16 +61,6 @@ export const authApi = createApi({
         credentials: 'include',
       }),
     }),
-    // Switch between the student and teacher side of the same account
-    // (approved teachers only). The server issues new sign-in cookies.
-    switchSide: builder.mutation<any, { side: 'student' | 'tutor' }>({
-      query: (body) => ({
-        url: 'switch-side',
-        method: 'POST',
-        body,
-        credentials: 'include',
-      }),
-    }),
     logoutUser: builder.mutation({
       query: () => {
         return {
@@ -145,7 +135,6 @@ export const {
   useGetUserQuery,
   useGetMeQuery,
   useLogoutUserMutation,
-  useSwitchSideMutation,
   useResetPasswordLinkMutation,
   useResetPasswordMutation,
   useChangePasswordMutation,

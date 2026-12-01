@@ -1,10 +1,10 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { finishLogout } from '@/lib/auth/finishLogout';
-import { Search, User, Plus, ChevronDown, LogOut, Settings, Menu, ArrowLeftRight } from 'lucide-react';
+import { Search, User, Plus, ChevronDown, LogOut, Settings, Menu } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'nextjs-toploader/app';
-import { useGetUserQuery, useLogoutUserMutation, useSwitchSideMutation } from '@/lib/services/auth';
+import { useGetUserQuery, useLogoutUserMutation } from '@/lib/services/auth';
 import {
   useGetNotificationsQuery,
   useMarkAllReadMutation,
@@ -49,14 +49,8 @@ const TopNavbar = ({
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const { data: userData } = useGetUserQuery();
   const [logoutUser] = useLogoutUserMutation();
-  const [switchSide, { isLoading: isSwitchingSide }] = useSwitchSideMutation();
 
   const user = userData?.user;
-  // Approved teachers can also use Aski as a student with the same account.
-  // The server says which sides the account has and which one this sign-in is on.
-  const availableSides: string[] = Array.isArray(user?.availableSides) ? user.availableSides : [];
-  const otherSide: 'student' | 'tutor' | null =
-    availableSides.length > 1 ? (user?.side === 'tutor' ? 'student' : 'tutor') : null;
   // Teachers answer questions; only students post them.
   const isTutor = Array.isArray(user?.roles) && user.roles.includes('tutor');
   const { data: notificationsData, refetch: refetchNotifications } = useGetNotificationsQuery(
@@ -208,18 +202,6 @@ const TopNavbar = ({
       );
     },
   });
-
-  const handleSwitchSide = async () => {
-    if (!otherSide || isSwitchingSide) return;
-    try {
-      await switchSide({ side: otherSide }).unwrap();
-      setShowProfileMenu(false);
-      // Reload so every page, menu and cached request starts again on the new side.
-      window.location.assign('/user/dashboard');
-    } catch (error: any) {
-      toast.error(error?.data?.message || "Couldn't switch. Please try again.");
-    }
-  };
 
   const handleLogout = async () => {
     try {
@@ -446,24 +428,6 @@ const TopNavbar = ({
                   <User size={16} />
                   <span>Profile</span>
                 </Link>
-
-                {otherSide && (
-                  <button
-                    type="button"
-                    onClick={handleSwitchSide}
-                    disabled={isSwitchingSide}
-                    className="flex w-full items-center space-x-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-60"
-                  >
-                    <ArrowLeftRight size={16} />
-                    <span>
-                      {isSwitchingSide
-                        ? 'Switching…'
-                        : otherSide === 'student'
-                          ? 'Use Aski as a student'
-                          : 'Switch to teaching'}
-                    </span>
-                  </button>
-                )}
 
                 <hr className="my-2" />
 

@@ -131,7 +131,6 @@ test("email sign-in as a student puts an approved teacher on the student side, u
   // This sign-in is on the student side.
   assert.equal(res.body.user.side, "student");
   assert.deepEqual(res.body.user.roles, ["user"]);
-  assert.deepEqual(res.body.user.availableSides, ["student", "tutor"]);
   const payload = jwt.decode(res.cookies.accessToken);
   assert.equal(payload.side, "student");
   assert.deepEqual(payload.roles, ["user"]);

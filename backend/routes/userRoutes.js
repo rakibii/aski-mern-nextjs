@@ -23,7 +23,6 @@ router.post('/generate-quiz', requireFeature('tutorQuiz'), quizLimiter, generate
 router.get('/me', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.userMe)
 router.get('/socket-token', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.socketToken)
 router.post('/continue-as-student', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.continueAsStudent)
-router.post('/switch-side', authLimiter, AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.switchSide)
 router.get('/profile', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.userProfile)
 router.put('/profile', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.updateUserProfile)
 router.post('/change-password', AccessTokenAutoRefresh, passport.authenticate('jwt', { session: false }), UserController.changePassword)
