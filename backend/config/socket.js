@@ -553,7 +553,8 @@ export class SocketManager {
         chatId: room,
         participants: chat.participants,
         message,
-        sender: socket.user
+        sender: socket.user,
+        senderSide: socket.authSide
       }).catch((error) => logger.error('Chat notification error:', error));
 
       logger.info(`✅ Message sent successfully by ${userName} to chat ${room}`);

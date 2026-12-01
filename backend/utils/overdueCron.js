@@ -68,6 +68,7 @@ const markOverdueAssignments = async (socketManager) => {
       if (assignment.assignedTutor) {
         const tutorNotification = await NotificationModel.create({
           user: assignment.assignedTutor._id,
+          side: "tutor",
           type: 'assignment_overdue',
           title: 'Assignment overdue',
           message: `Your assignment "${assignment.title}" is past its deadline. Please submit your work as soon as possible to avoid cancellation.`,
@@ -88,6 +89,7 @@ const markOverdueAssignments = async (socketManager) => {
       if (assignment.student) {
         const studentNotification = await NotificationModel.create({
           user: assignment.student._id,
+          side: "student",
           type: 'assignment_overdue',
           title: 'Assignment overdue',
           message: `Your assignment "${assignment.title}" is past its deadline. You can extend the deadline or cancel for a refund.`,

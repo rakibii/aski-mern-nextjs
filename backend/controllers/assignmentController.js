@@ -254,6 +254,7 @@ const emitPaymentNotification = async ({ assignment, app }) => {
 
   const notification = await NotificationModel.create({
     user: assignment.assignedTutor,
+    side: "tutor",
     type: "payment_received",
     title: "Payment confirmed",
     message: `${actorName} completed payment for "${assignment.title}".`,
@@ -720,6 +721,7 @@ class AssignmentController {
       if (requestedTutorId) {
         const notification = await NotificationModel.create({
           user: requestedTutorId,
+          side: "tutor",
           type: "assignment_request",
           title: "New assignment request",
           message: `${assignment.student?.name || "A student"} requested you for "${assignment.title}".`,
@@ -1198,6 +1200,7 @@ class AssignmentController {
         // Create database notification for tutor
         const notification = await NotificationModel.create({
           user: proposal.tutor,
+          side: "tutor",
           type: 'proposal_withdrawn',
           title: 'Assignment Cancelled',
           message: `The assignment "${assignment.title}" has been deleted/cancelled by the student. Your proposal was withdrawn.`,
@@ -1471,6 +1474,7 @@ class AssignmentController {
 
       const notification = await NotificationModel.create({
         user: assignment.student,
+        side: "student",
         type: "submission_ready",
         title: "Submission received",
         message: `${req.user?.name || "Your tutor"} submitted work for "${assignment.title}".`,
@@ -2091,6 +2095,7 @@ class AssignmentController {
       if (assignment.assignedTutor) {
         const notification = await NotificationModel.create({
           user: assignment.assignedTutor,
+          side: "tutor",
           type: "revision_requested",
           title: "Revision requested",
           message: `${req.user?.name || "A student"} requested revisions for "${assignment.title}".`,
@@ -2279,6 +2284,7 @@ class AssignmentController {
       if (assignment.assignedTutor) {
         const notification = await NotificationModel.create({
           user: assignment.assignedTutor,
+          side: "tutor",
           type: "assignment_completed",
           title: "Assignment completed",
           message: `${req.user?.name || "A student"} completed "${assignment.title}".`,
@@ -2434,6 +2440,7 @@ class AssignmentController {
         const requesterName = req.user?.name || (isAssignedTutor ? 'Your tutor' : 'The student');
         const notification = await NotificationModel.create({
           user: recipientId,
+          side: isAssignedTutor ? "student" : "tutor",
           type: 'extension_requested',
           title: 'Deadline extension requested',
           message: `${requesterName} requested a ${hours}h extension for "${assignment.title}".`,
@@ -2526,6 +2533,7 @@ class AssignmentController {
         const responderName = req.user?.name || 'User';
         const notification = await NotificationModel.create({
           user: recipientId,
+          side: String(recipientId) === String(assignment.assignedTutor?._id || assignment.assignedTutor) ? "tutor" : "student",
           type: 'extension_response',
           title: action === 'approve' ? 'Extension approved' : 'Extension rejected',
           message:
@@ -2680,6 +2688,7 @@ class AssignmentController {
         const studentUser = await UserModel.findById(finalAssignment.student).select('name').lean();
         const notification = await NotificationModel.create({
           user: finalAssignment.assignedTutor,
+          side: "tutor",
           type: 'assignment_cancelled_overdue',
           title: 'Assignment cancelled (overdue)',
           message: `${studentUser?.name || 'The student'} cancelled "${finalAssignment.title}" because it was overdue.`,

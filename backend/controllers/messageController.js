@@ -138,7 +138,8 @@ class MessageController {
         chatId: actualChatId,
         participants: chat.participants,
         message,
-        sender: req.user
+        sender: req.user,
+        senderSide: req.authSide
       }).catch((error) => console.error('Chat notification error:', error));
 
       await ChatModel.updateOne(
@@ -254,7 +255,8 @@ class MessageController {
         chatId: actualChatId,
         participants: chat.participants,
         message,
-        sender: req.user
+        sender: req.user,
+        senderSide: req.authSide
       }).catch((error) => console.error('Chat notification error:', error));
 
       await ChatModel.updateOne(

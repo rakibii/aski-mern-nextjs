@@ -122,6 +122,7 @@ const handleSessionSlotConflict = async ({ SessionRepo, TransactionRepo, session
   if (conflictSession?.student) {
     await NotificationModel.create({
       user: conflictSession.student,
+      side: "student",
       type: "session_payment_conflict",
       title: "Session slot no longer available",
       message:
@@ -203,6 +204,7 @@ const emitSessionPaymentNotification = async ({ session, app }) => {
   const actorName = student?.name || "A student";
   const notification = await NotificationModel.create({
     user: session.tutor,
+    side: "tutor",
     type: "payment_received",
     title: "Session payment confirmed",
     message: `${actorName} paid for a ${session.subject || "tutoring"} session.`,

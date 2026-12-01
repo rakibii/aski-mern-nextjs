@@ -126,6 +126,10 @@ const TopNavbar = ({
       if (!user) return;
       const incoming = payload?.notification || payload;
       if (!incoming?._id) return;
+      // Only notifications for the side this sign-in is on (student or
+      // teacher); the server filters the bell list the same way.
+      const forSide = incoming.side;
+      if (user.side && forSide && forSide !== 'any' && forSide !== user.side) return;
 
       const isProposalReceived = incoming.type === 'proposal_received';
 

@@ -59,3 +59,42 @@ export const effectiveRoles = (req) => rolesForSide(req?.user?.roles, req?.authS
 /** True when the signed-in user is using the teacher side on this request. */
 export const isTeacherSide = (req) =>
   normalizeUserRoles(effectiveRoles(req)).includes("tutor");
+
+// ---- notifications ----
+//
+// Each notification records the side it is for: "student", "tutor", or "any"
+// (shown on both, e.g. a broadcast to everyone). The bell shows the
+// notifications of the side the person is signed in on.
+
+/**
+ * Mongo query clause for the notifications that belong to this request's
+ * side. Notifications made before sides existed have no side; they follow the
+ * account: a teacher account's older ones were sent to it as a teacher, so
+ * they show on the teacher side, and a student account's show as usual.
+ */
+export const notificationSideQuery = (req) => {
+  const side = req?.authSide;
+  if (side !== "student" && side !== "tutor") return {};
+
+  const isTeacherAccount = normalizeUserRoles(req?.user?.roles).includes("tutor");
+  const clauses = [{ side }, { side: "any" }];
+  if (!isTeacherAccount || side === "tutor") clauses.push({ side: null });
+  return { $or: clauses };
+};
+
+/**
+ * True when a notification belongs to the given side (used for live updates,
+ * which skip the database query).
+ */
+export const notificationMatchesSide = (notification, side) => {
+  if (side !== "student" && side !== "tutor") return true;
+  const own = notification?.side;
+  return !own || own === "any" || own === side;
+};
+
+/**
+ * In a conversation between a student and a teacher, the person receiving a
+ * message is on the other side from the sender.
+ */
+export const oppositeSide = (side) =>
+  side === "student" ? "tutor" : side === "tutor" ? "student" : "any";

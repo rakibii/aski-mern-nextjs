@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import NotificationModel from '../models/Notification.js';
 import ChatModel from '../models/Chat.js';
 import MessageModel from '../models/Message.js';
+import { oppositeSide } from './authSide.js';
 
 export const MESSAGE_NOTIFICATION_TYPE = 'new_message';
 
@@ -29,8 +30,10 @@ const previewOf = (message) => {
  * notification bell (which also emails them when email is set up) and a live
  * update to any open tabs. Each person gets at most one message notification
  * per chat until they read it, and at most one per chat every 10 minutes.
+ * `senderSide` is the side the sender is signed in on; the people they write
+ * to get the notification on the other side (a student writes to a teacher).
  */
-export const notifyNewChatMessage = async ({ socketManager, chatId, participants, message, sender }) => {
+export const notifyNewChatMessage = async ({ socketManager, chatId, participants, message, sender, senderSide }) => {
   const senderId = idOf(sender);
   const chatKey = idOf(chatId);
   const recipients = [...new Set((participants || []).map((p) => idOf(p?.user ?? p)))].filter(
@@ -57,6 +60,7 @@ export const notifyNewChatMessage = async ({ socketManager, chatId, participants
 
         const notification = await NotificationModel.create({
           user: userId,
+          side: oppositeSide(senderSide),
           type: MESSAGE_NOTIFICATION_TYPE,
           title: `New message from ${sender?.name || 'someone'}`,
           message: previewOf(message),

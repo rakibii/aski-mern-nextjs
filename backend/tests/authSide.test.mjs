@@ -5,6 +5,9 @@ import jwt from "jsonwebtoken";
 import {
   effectiveRoles,
   isTeacherSide,
+  notificationMatchesSide,
+  notificationSideQuery,
+  oppositeSide,
   resolveSide,
   rolesForSide,
 } from "../utils/authSide.js";
@@ -109,4 +112,39 @@ test("generateTokens puts the side and the side's roles in the token", async () 
     RefreshModel.deleteMany = originalDelete;
     RefreshModel.prototype.save = originalSave;
   }
+});
+
+// ---- notifications follow the side ----
+
+test("a teacher on the student side only gets student notifications (and 'any')", () => {
+  const q = notificationSideQuery({ user: { roles: TEACHER }, authSide: "student" });
+  assert.deepEqual(q, { $or: [{ side: "student" }, { side: "any" }] });
+});
+
+test("a teacher on the teacher side also gets their older notifications without a side", () => {
+  const q = notificationSideQuery({ user: { roles: TEACHER }, authSide: "tutor" });
+  assert.deepEqual(q, { $or: [{ side: "tutor" }, { side: "any" }, { side: null }] });
+});
+
+test("a student gets student notifications and their older ones", () => {
+  const q = notificationSideQuery({ user: { roles: STUDENT }, authSide: "student" });
+  assert.deepEqual(q, { $or: [{ side: "student" }, { side: "any" }, { side: null }] });
+});
+
+test("admins and requests without a side are not filtered", () => {
+  assert.deepEqual(notificationSideQuery({ user: { roles: ADMIN }, authSide: "admin" }), {});
+  assert.deepEqual(notificationSideQuery({ user: { roles: STUDENT } }), {});
+});
+
+test("live notifications are matched to the side", () => {
+  assert.equal(notificationMatchesSide({ side: "tutor" }, "student"), false);
+  assert.equal(notificationMatchesSide({ side: "student" }, "student"), true);
+  assert.equal(notificationMatchesSide({ side: "any" }, "student"), true);
+  assert.equal(notificationMatchesSide({}, "student"), true);
+});
+
+test("a message goes to the other side of the conversation", () => {
+  assert.equal(oppositeSide("student"), "tutor");
+  assert.equal(oppositeSide("tutor"), "student");
+  assert.equal(oppositeSide(undefined), "any");
 });
