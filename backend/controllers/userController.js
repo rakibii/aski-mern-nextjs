@@ -26,6 +26,7 @@ import {
     normalizeLoginRole,
 } from "../utils/authRole.js";
 import TutorApplicationModel from "../models/TutorApplication.js";
+import { effectiveRoles, rolesForSide } from "../utils/authSide.js";
 import { getCookieClearOptions } from "../utils/cookieOptions.js";
 
 const loadPlatformSettings = async () => {
@@ -328,8 +329,18 @@ class UserController {
                 });
             }
 
+            // Sign in on the side that was chosen. A teacher using the student
+            // sign-in uses Aski as a student. While a teacher application is
+            // waiting for review, the account keeps its usual side until the
+            // person picks one on /account/student-or-teacher.
+            const requestedSide =
+                requestedRole === "user" && !choosingStudentOrTeacher ? "student"
+                    : requestedRole === "tutor" ? "tutor"
+                        : undefined;
+
             // Generate TOKEN
-            const { accessToken, refreshToken, accessTokenExp, refreshTokenExp } = await generateTokens(user);
+            const { accessToken, refreshToken, accessTokenExp, refreshTokenExp, side } =
+                await generateTokens(user, requestedSide);
 
             // Set Cookies
             setTokensCookies(res, accessToken, refreshToken, accessTokenExp, refreshTokenExp);
@@ -340,7 +351,8 @@ class UserController {
                     id: user._id, 
                     email: user.email, 
                     name: user.name, 
-                    roles: user.roles, 
+                    roles: rolesForSide(user.roles, side),
+                    side,
                     onboardingStatus: user.onboardingStatus,
                     status: user.status
                 },
@@ -381,6 +393,10 @@ class UserController {
         if (user.wallet) {
             delete user.wallet.withdrawalHistory;
         }
+        // The website decides student or teacher pages from these roles, so
+        // send the roles of the side this sign-in is on.
+        user.roles = effectiveRoles(req);
+        user.side = req.authSide;
         res.send({ user });
     }
 
@@ -732,7 +748,8 @@ class UserController {
 
     // "Continue as a student" on /account/student-or-teacher: the account's
     // unfinished or waiting teacher application is withdrawn and the account
-    // becomes a student account. Approved teachers and admins can't switch.
+    // becomes a student account. Approved teachers keep their teacher role and
+    // switch to the student side. Admins can't switch.
     static continueAsStudent = async (req, res) => {
         try {
             const user = await UserModel.findById(req.user?._id);
@@ -748,13 +765,10 @@ class UserController {
                 });
             }
 
-            if (roles.includes("tutor")) {
-                if (!switchToStudent(user)) {
-                    return res.status(409).json({
-                        status: "failed",
-                        message: "This teacher account is already approved, so it can't switch to a student account here.",
-                    });
-                }
+            // An unfinished or waiting teacher application is withdrawn and the
+            // account becomes a student account. An approved teacher keeps the
+            // teacher role and simply uses the student side.
+            if (roles.includes("tutor") && switchToStudent(user)) {
                 // Take the application out of the admin's review queue first, so
                 // it can't be approved after the person chose to be a student.
                 await TutorApplicationModel.deleteMany({
@@ -765,7 +779,8 @@ class UserController {
             }
 
             // The roles are inside the sign-in tokens, so issue new ones.
-            const { accessToken, refreshToken, accessTokenExp, refreshTokenExp } = await generateTokens(user);
+            const { accessToken, refreshToken, accessTokenExp, refreshTokenExp, side } =
+                await generateTokens(user, "student");
             setTokensCookies(res, accessToken, refreshToken, accessTokenExp, refreshTokenExp);
 
             res.status(200).json({
@@ -775,7 +790,8 @@ class UserController {
                     id: user._id,
                     email: user.email,
                     name: user.name,
-                    roles: user.roles,
+                    roles: rolesForSide(user.roles, side),
+                    side,
                     onboardingStatus: user.onboardingStatus,
                 },
             });
@@ -787,7 +803,7 @@ class UserController {
 
     // Short-lived pass for the live chat connection (see utils/socketToken.js)
     static socketToken = async (req, res) => {
-        const token = signSocketToken(req.user?._id);
+        const token = signSocketToken(req.user?._id, req.authSide);
         if (!token) {
             return res.status(500).json({ status: "failed", message: "Chat is not available right now" });
         }
@@ -803,7 +819,8 @@ class UserController {
                 id: req.user._id,
                 email: req.user.email,
                 name: req.user.name,
-                roles: req.user.roles,
+                roles: effectiveRoles(req),
+                side: req.authSide,
                 profileImage: req.user.profileImage,
                 onboardingStatus: req.user.onboardingStatus,
                 status: req.user.status,

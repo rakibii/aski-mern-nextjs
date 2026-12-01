@@ -1,23 +1,26 @@
 import NotificationModel from "../models/Notification.js";
 import mongoose from "mongoose";
+import { notificationSideQuery } from "../utils/authSide.js";
 
 class NotificationController {
   static getMyNotifications = async (req, res) => {
     try {
       const userId = req.user._id;
       const { page = 1, limit = 20 } = req.query;
+      // Only the notifications for the side this sign-in is on.
+      const mine = { user: userId, ...notificationSideQuery(req) };
 
       const numericLimit = Math.min(parseInt(limit, 10) || 20, 50);
       const skip = (parseInt(page, 10) - 1) * numericLimit;
 
       const [notifications, unreadCount, total] = await Promise.all([
-        NotificationModel.find({ user: userId })
+        NotificationModel.find(mine)
           .sort({ createdAt: -1 })
           .skip(skip)
           .limit(numericLimit)
           .lean(),
-        NotificationModel.countDocuments({ user: userId, isRead: false }),
-        NotificationModel.countDocuments({ user: userId }),
+        NotificationModel.countDocuments({ ...mine, isRead: false }),
+        NotificationModel.countDocuments(mine),
       ]);
 
       res.status(200).json({
@@ -83,7 +86,7 @@ class NotificationController {
     try {
       const userId = req.user._id;
       await NotificationModel.updateMany(
-        { user: userId, isRead: false },
+        { user: userId, ...notificationSideQuery(req), isRead: false },
         { isRead: true }
       );
 

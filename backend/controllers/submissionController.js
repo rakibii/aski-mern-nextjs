@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import SubmissionModel from "../models/Submission.js";
+import { effectiveRoles } from '../utils/authSide.js';
 
 const parseNumber = (value, fallback) => {
   const parsed = Number(value);
@@ -28,7 +29,7 @@ class SubmissionController {
       } = req.query;
 
       const userId = req.user._id;
-      const roles = req.user.roles || [];
+      const roles = effectiveRoles(req);
       const isAdmin = roles.includes("admin");
       const isTutor = roles.includes("tutor");
       const isStudent = roles.includes("student");
@@ -115,7 +116,7 @@ class SubmissionController {
     try {
       const { id } = req.params;
       const userId = req.user._id;
-      const roles = req.user.roles || [];
+      const roles = effectiveRoles(req);
       const isAdmin = roles.includes("admin");
 
       if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -164,7 +165,7 @@ class SubmissionController {
     try {
       const { assignmentId } = req.body || {};
       const userId = req.user._id;
-      const roles = req.user.roles || [];
+      const roles = effectiveRoles(req);
       const isAdmin = roles.includes("admin");
 
       if (!assignmentId || !mongoose.Types.ObjectId.isValid(assignmentId)) {
@@ -218,7 +219,7 @@ class SubmissionController {
     try {
       const { assignmentIds } = req.body || {};
       const userId = req.user._id;
-      const roles = req.user.roles || [];
+      const roles = effectiveRoles(req);
       const isAdmin = roles.includes("admin");
       const isTutor = roles.includes("tutor");
       const isStudent = roles.includes("student");

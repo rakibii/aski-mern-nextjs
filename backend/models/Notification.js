@@ -22,6 +22,12 @@ const notificationSchema = new mongoose.Schema(
       trim: true,
       required: true,
     },
+    // The side of Aski this is for: "student", "tutor", or "any" (both).
+    // See utils/authSide.js. Older notifications have none.
+    side: {
+      type: String,
+      enum: ["student", "tutor", "any"],
+    },
     link: {
       type: String,
       trim: true,

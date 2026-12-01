@@ -4,10 +4,12 @@ import UserModel from '../models/User.js';
 import ChatModel from '../models/Chat.js';
 import NotificationModel from '../models/Notification.js';
 import mongoose from 'mongoose';
+import { effectiveRoles } from '../utils/authSide.js';
 
 const emitProposalRealtimeUpdate = async ({
   req,
   userId,
+  side,
   type,
   title,
   message,
@@ -19,6 +21,7 @@ const emitProposalRealtimeUpdate = async ({
 
   const notification = await NotificationModel.create({
     user: userId,
+    side,
     type,
     title,
     message,
@@ -185,6 +188,7 @@ class ProposalController {
       if (studentId) {
         const notification = await NotificationModel.create({
           user: studentId,
+          side: "student",
           type: 'proposal_received',
           title: 'New proposal received',
           message: `${req.user?.name || 'A tutor'} sent a proposal for "${assignment.title}".`,
@@ -630,6 +634,7 @@ class ProposalController {
         await emitProposalRealtimeUpdate({
           req,
           userId: otherTutorId,
+          side: "tutor",
           type: "proposal_rejected",
           title: "Proposal rejected",
           message: `Another proposal was accepted for "${proposal.assignment?.title || "an assignment"}". Your proposal was rejected.`,
@@ -650,6 +655,7 @@ class ProposalController {
       await emitProposalRealtimeUpdate({
         req,
         userId: proposal.tutor?._id || proposal.tutor,
+        side: "tutor",
         type: "proposal_accepted",
         title: "Proposal accepted",
         message: `${req.user?.name || "A student"} accepted your proposal for "${proposal.assignment?.title || "an assignment"}".`,
@@ -724,6 +730,7 @@ class ProposalController {
       await emitProposalRealtimeUpdate({
         req,
         userId: proposal.tutor?._id || proposal.tutor,
+        side: "tutor",
         type: "proposal_rejected",
         title: "Proposal update",
         message: `${req.user?.name || "A student"} rejected your proposal for "${proposal.assignment?.title || "an assignment"}".`,
@@ -790,6 +797,7 @@ class ProposalController {
       await emitProposalRealtimeUpdate({
         req,
         userId: proposal.student?._id || proposal.student,
+        side: "student",
         type: "proposal_withdrawn",
         title: "Proposal withdrawn",
         message: `${req.user?.name || "A tutor"} withdrew a proposal for "${proposal.assignment?.title || "an assignment"}".`,
@@ -866,7 +874,7 @@ class ProposalController {
   static getProposalStats = async (req, res) => {
     try {
       const userId = req.user._id;
-      const userRoles = req.user.roles;
+      const userRoles = effectiveRoles(req);
 
       let stats = {};
 

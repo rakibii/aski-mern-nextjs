@@ -15,10 +15,11 @@ const socketSecret = () => {
   return base ? `${base}:${PURPOSE}` : null;
 };
 
-export const signSocketToken = (userId) => {
+// `side` is the side (student or teacher) of the sign-in that asked for it.
+export const signSocketToken = (userId, side) => {
   const secret = socketSecret();
   if (!secret || !userId) return null;
-  return jwt.sign({ _id: String(userId), purpose: PURPOSE }, secret, {
+  return jwt.sign({ _id: String(userId), purpose: PURPOSE, ...(side ? { side } : {}) }, secret, {
     algorithm: "HS256",
     expiresIn: SOCKET_TOKEN_LIFETIME,
   });

@@ -1,6 +1,7 @@
 import UserModel from "../models/User.js";
 import TutorApplicationModel from "../models/TutorApplication.js";
 import mongoose from "mongoose";
+import { effectiveRoles, isTeacherSide } from "../utils/authSide.js";
 
 const buildPublicTutor = (tutor) => ({
   _id: tutor._id,
@@ -65,6 +66,11 @@ class ProfileController {
       }
 
       const user = userProfile[0];
+      // Your own profile follows the side you're signed in on (an approved
+      // teacher on the student side sees their student profile).
+      if (String(user._id) === String(req.user?._id)) {
+        user.roles = effectiveRoles(req);
+      }
       const isTutor = user.roles.includes("tutor");
 
       // Fetch latest tutor application if exists
@@ -369,8 +375,10 @@ class ProfileController {
         }));
 
         // Determine which profile to update (tutor or student)
+        const ownProfile = String(user._id) === String(req.user?._id);
         const role =
-          req.body.role || (user.roles.includes("tutor") ? "tutor" : "student");
+          req.body.role ||
+          ((ownProfile ? isTeacherSide(req) : user.roles.includes("tutor")) ? "tutor" : "student");
 
         if (role === "tutor" && user.roles.includes("tutor")) {
           // Append to existing tutor documents

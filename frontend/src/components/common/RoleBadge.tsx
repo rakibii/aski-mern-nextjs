@@ -20,20 +20,21 @@ export const getAccountKind = (roles?: unknown): RoleKind | null => {
   return null;
 };
 
-const TONES: Record<RoleKind, { label: string; chip: string; dot: string }> = {
+// Flat, fully rounded pill: one soft tint per role, no border, no shadow, no dot.
+// `onDark` keeps each role's own colour instead of washing both out to grey, so
+// the tag still tells you who is who on a highlighted row.
+const TONES: Record<RoleKind, { label: string; chip: string; chipOnDark: string }> = {
   teacher: {
     label: 'Teacher',
-    chip: 'bg-amber-400/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300',
-    dot: 'bg-amber-500',
+    chip: 'bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300',
+    chipOnDark: 'bg-amber-400/20 text-amber-200',
   },
   student: {
     label: 'Student',
-    chip: 'bg-primary-500/10 text-primary-700 dark:bg-primary-500/20 dark:text-primary-200',
-    dot: 'bg-primary-500',
+    chip: 'bg-primary-50 text-primary-700 dark:bg-primary-500/20 dark:text-primary-200',
+    chipOnDark: 'bg-primary-500/30 text-primary-100',
   },
 };
-
-const ON_DARK_CHIP = 'bg-white/10 text-white/75';
 
 export const RoleBadge = ({ roles, className = '', onDark = false }: RoleBadgeProps) => {
   const kind = getAccountKind(roles);
@@ -43,11 +44,10 @@ export const RoleBadge = ({ roles, className = '', onDark = false }: RoleBadgePr
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase leading-4 tracking-[0.08em] ${
-        onDark ? ON_DARK_CHIP : tone.chip
+      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-5 ${
+        onDark ? tone.chipOnDark : tone.chip
       } ${className}`}
     >
-      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} />
       {tone.label}
     </span>
   );

@@ -853,6 +853,7 @@ class AdminController {
 
       await NotificationModel.create({
         user: user._id,
+        side: "any",
         type: "tutor_approved",
         title: "Tutor Application Approved",
         message: "Congratulations! Your tutor application has been approved. You can now start bidding on assignments.",
@@ -924,6 +925,7 @@ class AdminController {
 
       await NotificationModel.create({
         user: user._id,
+        side: "any",
         type: "tutor_rejected",
         title: "Tutor Application Update",
         message: `Your tutor application has been reviewed. Status: Rejected. Reason: ${reason || "Not specified."}`,
@@ -1741,6 +1743,7 @@ class AdminController {
 
       await NotificationModel.create({
         user: user._id,
+        side: "tutor",
         type: "withdrawal_processed",
         title: "Withdrawal Successful",
         message: `Your withdrawal request of ${entry.amount} has been successfully processed.`,
@@ -1854,6 +1857,7 @@ class AdminController {
 
       await NotificationModel.create({
         user: user._id,
+        side: "tutor",
         type: "withdrawal_rejected",
         title: "Withdrawal Rejected",
         message: `Your withdrawal request of ${entry.amount} was rejected. Reason: ${adminNote}. The amount has been refunded to your wallet.`,
@@ -1958,6 +1962,7 @@ class AdminController {
 
       await NotificationModel.create({
         user: user._id,
+        side: "any",
         type: "wallet_adjustment",
         title: "Wallet Adjusted by Admin",
         message: `An admin has ${action === "add" ? "added" : "deducted"} ${adjustmentAmount} ${user.wallet?.currency || 'BDT'} ${action === "add" ? "to" : "from"} your wallet. Reason: ${adminNote}`,
@@ -2006,8 +2011,11 @@ class AdminController {
         });
       }
 
+      const broadcastSide =
+        targetAudience === "tutors" ? "tutor" : targetAudience === "students" ? "student" : "any";
       const notifications = users.map((user) => ({
         user: user._id,
+        side: broadcastSide,
         type: "system_broadcast",
         title: sanitizeText(title),
         message: sanitizeText(message),

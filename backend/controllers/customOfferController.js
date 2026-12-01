@@ -4,6 +4,7 @@ import ChatModel from "../models/Chat.js";
 import AssignmentModel from "../models/Assignment.js";
 import ProposalModel from "../models/Proposal.js";
 import MessageModel from "../models/Message.js";
+import { effectiveRoles } from '../utils/authSide.js';
 
 const CUSTOM_OFFER_EXPIRY_DAYS = Number(process.env.CUSTOM_OFFER_EXPIRY_DAYS || 3);
 
@@ -80,7 +81,7 @@ class CustomOfferController {
     try {
       const { conversationId, assignmentId, title, description, proposedBudget, proposedDeadline, message } = req.body || {};
       const userId = req.user._id;
-      const roles = Array.isArray(req.user.roles) ? req.user.roles : [];
+      const roles = effectiveRoles(req);
 
       if (!roles.includes("tutor")) {
         return res.status(403).json({

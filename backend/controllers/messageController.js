@@ -1,6 +1,7 @@
 import MessageModel from '../models/Message.js';
 import ChatModel from '../models/Chat.js';
 import { canTutorSendMessage as checkTutorCanSend } from '../utils/chatGate.js';
+import { effectiveRoles } from '../utils/authSide.js';
 import {
   notifyNewChatMessage,
   markChatNotificationsRead,
@@ -39,7 +40,7 @@ const shouldThrottleRead = (chatId, userId) => {
 
 // Same rule as the live chat (utils/chatGate.js), so a message is allowed or
 // refused the same way whichever path it takes.
-const canTutorSendMessage = ({ chat, user }) => checkTutorCanSend(chat, user);
+const canTutorSendMessage = ({ chat, user, roles }) => checkTutorCanSend(chat, user, roles);
 
 const MAX_MESSAGE_LENGTH = Number(process.env.CHAT_MAX_MESSAGE_LENGTH || 5000);
 
@@ -91,7 +92,7 @@ class MessageController {
         });
       }
 
-      const gate = await canTutorSendMessage({ chat, user: req.user });
+      const gate = await canTutorSendMessage({ chat, user: req.user, roles: effectiveRoles(req) });
       if (!gate.allowed) {
         return res.status(403).json({
           status: 'failed',
@@ -137,7 +138,8 @@ class MessageController {
         chatId: actualChatId,
         participants: chat.participants,
         message,
-        sender: req.user
+        sender: req.user,
+        senderSide: req.authSide
       }).catch((error) => console.error('Chat notification error:', error));
 
       await ChatModel.updateOne(
@@ -188,7 +190,7 @@ class MessageController {
         });
       }
 
-      const gate = await canTutorSendMessage({ chat, user: req.user });
+      const gate = await canTutorSendMessage({ chat, user: req.user, roles: effectiveRoles(req) });
       if (!gate.allowed) {
         return res.status(403).json({
           status: 'failed',
@@ -253,7 +255,8 @@ class MessageController {
         chatId: actualChatId,
         participants: chat.participants,
         message,
-        sender: req.user
+        sender: req.user,
+        senderSide: req.authSide
       }).catch((error) => console.error('Chat notification error:', error));
 
       await ChatModel.updateOne(

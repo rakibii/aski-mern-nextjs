@@ -399,12 +399,11 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
       return;
     }
 
+    // Only a dropped connection is worth a message. Reconnecting is silent:
+    // opening the chat connects a moment after the page loads, which used to
+    // show "Realtime connection restored" when nothing had been lost.
     if (connectionRef.current && !isConnected) {
       toast.error('Realtime connection lost. Messages may be delayed.');
-    }
-
-    if (!connectionRef.current && isConnected) {
-      toast.success('Realtime connection restored.');
     }
 
     connectionRef.current = isConnected;

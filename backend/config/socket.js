@@ -8,6 +8,7 @@ import { canTutorSendMessage as checkTutorCanSend } from '../utils/chatGate.js';
 import { notifyNewChatMessage, markChatNotificationsRead } from '../utils/chatNotifications.js';
 import logger from '../utils/logger.js';
 import { verifySocketToken } from '../utils/socketToken.js';
+import { resolveSide, rolesForSide } from '../utils/authSide.js';
 
 // Every connection of a user joins this room, so one emit reaches all of
 // their open tabs and devices.
@@ -75,9 +76,9 @@ export class SocketManager {
     this.readThrottle = new Map(); // `${chatId}:${userId}` -> last timestamp
   }
 
-  async canTutorSendMessage(chat, socketUser) {
+  async canTutorSendMessage(chat, socketUser, roles) {
     // Shared with the REST send path so both follow the same rule.
-    return checkTutorCanSend(chat, socketUser);
+    return checkTutorCanSend(chat, socketUser, roles);
   }
 
   initialize(server) {
@@ -138,6 +139,8 @@ export class SocketManager {
 
         socket.userId = user._id.toString();
         socket.user = user;
+        // The side (student or teacher) of the sign-in behind this connection.
+        socket.authSide = resolveSide(user.roles, decoded.side);
         
         logger.info(`Socket authentication successful for user: ${user.name} (${user._id})`);
         next();
@@ -497,7 +500,7 @@ export class SocketManager {
         return fail('This chat is locked until the session starts.', 'CHAT_LOCKED');
       }
 
-      const gate = await this.canTutorSendMessage(chat, socket.user);
+      const gate = await this.canTutorSendMessage(chat, socket.user, rolesForSide(socket.user?.roles, socket.authSide));
       if (!gate.allowed) {
         return fail(gate.reason || 'Message not allowed', 'NOT_ALLOWED');
       }
@@ -550,7 +553,8 @@ export class SocketManager {
         chatId: room,
         participants: chat.participants,
         message,
-        sender: socket.user
+        sender: socket.user,
+        senderSide: socket.authSide
       }).catch((error) => logger.error('Chat notification error:', error));
 
       logger.info(`✅ Message sent successfully by ${userName} to chat ${room}`);

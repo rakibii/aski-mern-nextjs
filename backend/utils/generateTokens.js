@@ -1,8 +1,14 @@
 import jwt from 'jsonwebtoken';
 import userRefreshTokenModel from '../models/UserRefreshToken.js';
-const generateTokens = async (user) => {
+import { resolveSide, rolesForSide } from './authSide.js';
+
+// `requestedSide` is the side of Aski this sign-in uses ("student" or
+// "tutor"; see utils/authSide.js). The tokens carry the side and the roles
+// that apply on it, so the website and the API both follow the side.
+const generateTokens = async (user, requestedSide) => {
   try {
-    const payload = { _id: user._id, roles: user.roles };
+    const side = resolveSide(user.roles, requestedSide);
+    const payload = { _id: user._id, roles: rolesForSide(user.roles, side), side };
 
     const accessTokenExp = Math.floor(Date.now() / 1000) + 900;
     const accessToken = jwt.sign(
@@ -25,7 +31,7 @@ const generateTokens = async (user) => {
       token: refreshToken,
     }).save();
 
-    return { accessToken, refreshToken, accessTokenExp, refreshTokenExp };
+    return { accessToken, refreshToken, accessTokenExp, refreshTokenExp, side };
   } catch (error) {
     throw error;
   }
