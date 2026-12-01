@@ -67,7 +67,7 @@ export const RegisterClient = () => {
 
         {/* Right Side - Form */}
         <div className="w-full md:w-1/2 p-5 sm:p-8 lg:p-12 xl:p-16">
-          <div className="flex gap-3 items-center mt-2 sm:mt-5 mb-6 sm:mb-10">
+          <div className="flex items-center justify-between gap-3 mt-2 sm:mt-5 mb-6 sm:mb-10">
             <Image
               src="/assets/main-logo.svg"
               alt="logo"
@@ -75,6 +75,14 @@ export const RegisterClient = () => {
               height={30}
               className="h-auto w-24 object-contain sm:w-[120px]"
             />
+            {userRole !== 'tutor' && (
+              <Link
+                href="/account/register?role=tutor"
+                className="shrink-0 rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-black hover:bg-gray-50 transition-colors"
+              >
+                Apply as a teacher
+              </Link>
+            )}
           </div>
 
           {/* Show form notification if user has pending form data */}
