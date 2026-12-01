@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import UserModel from '../models/User.js';
+import { resolveSide } from '../utils/authSide.js';
 
 const checkUserAuth = async (req, res, next) => {
   let token;
@@ -13,7 +14,7 @@ const checkUserAuth = async (req, res, next) => {
       token = authorization.split(' ')[1];
       
       // Verify token - FIXED: Use _id instead of userID
-      const { _id } = jwt.verify(token, process.env.JWT_ACCESS_TOKEN_SECRET_KEY);
+      const { _id, side } = jwt.verify(token, process.env.JWT_ACCESS_TOKEN_SECRET_KEY);
 
       // console.log('userID from token:', _id);
       
@@ -36,6 +37,10 @@ const checkUserAuth = async (req, res, next) => {
         });
       }
       
+      // The side (student or teacher) this sign-in is on. req.user stays the
+      // real account; use effectiveRoles(req) for role checks.
+      req.authSide = resolveSide(req.user.roles, side);
+
       next();
     } catch (error) {
       console.error('Auth middleware error:', error);

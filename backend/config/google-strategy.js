@@ -7,6 +7,7 @@ import crypto from "crypto";
 import { isAccountActive } from "../utils/accountStatus.js";
 import {
   dropUnfinishedTeacherApplication,
+  hasTeacherApplicationUnderReview,
   normalizeUserRoles,
   resolveGoogleLoginRole,
   startTeacherApplication,
@@ -79,13 +80,21 @@ passport.use(
           await user.save();
         }
 
+        // Sign in on the side that was chosen, as with email sign-in. While a
+        // teacher application is waiting for review, the account keeps its
+        // usual side until the person picks one on /account/student-or-teacher.
+        const requestedSide =
+          role === "tutor" ? "tutor"
+            : hasTeacherApplicationUnderReview(user) ? undefined
+              : "student";
+
         // ✅ CRITICAL: Generate tokens here
         const {
           accessToken: jwtAccessToken,
           refreshToken: jwtRefreshToken,
           accessTokenExp,
           refreshTokenExp,
-        } = await generateTokens(user);
+        } = await generateTokens(user, requestedSide);
 
 
         return done(null, {

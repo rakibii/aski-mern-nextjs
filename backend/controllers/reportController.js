@@ -3,6 +3,7 @@ import ReportModel from "../models/Report.js";
 import AssignmentModel from "../models/Assignment.js";
 import UserModel from "../models/User.js";
 import AdminLogModel from "../models/AdminLog.js";
+import { effectiveRoles } from '../utils/authSide.js';
 
 const sanitizeText = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -35,7 +36,7 @@ class ReportController {
   static createReport = async (req, res) => {
     try {
       const userId = req.user._id;
-      const roles = req.user.roles || [];
+      const roles = effectiveRoles(req);
       const {
         reporterType: reporterTypeRaw,
         reportedType,

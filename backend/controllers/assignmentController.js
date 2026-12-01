@@ -17,6 +17,7 @@ import {
   normalizePaymentStatus,
   verifyUddoktaPayment,
 } from "../utils/uddoktaPay.js";
+import { effectiveRoles } from '../utils/authSide.js';
 
 const parseNumber = (value, fallback = 0) => {
   const parsed = Number(value);
@@ -786,7 +787,7 @@ class AssignmentController {
       const isAdmin = req.user.roles.includes('admin');
       const openStatuses = ['pending', 'created', 'proposal_received'];
       const canViewOpenAssignment =
-        req.user.roles.includes('tutor') &&
+        effectiveRoles(req).includes('tutor') &&
         assignment.isActive &&
         openStatuses.includes(assignment.status) &&
         !assignment.assignedTutor &&
@@ -842,7 +843,7 @@ class AssignmentController {
       } = req.query;
 
       const userId = req.user._id;
-      const userRoles = req.user.roles;
+      const userRoles = effectiveRoles(req);
 
       // Build filter query
       let filter = { isActive: true };
@@ -2313,7 +2314,7 @@ class AssignmentController {
   static getAssignmentStats = async (req, res) => {
     try {
       const userId = req.user._id;
-      const userRoles = req.user.roles;
+      const userRoles = effectiveRoles(req);
 
       let matchFilter = { isActive: true };
 

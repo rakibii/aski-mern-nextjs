@@ -121,12 +121,30 @@ test("email sign-in as a student with an unfinished teacher application lands as
   assert.deepEqual(jwt.decode(res.cookies.accessToken).roles, ["user"]);
 });
 
-test("email sign-in as a student keeps an approved teacher unchanged", async (t) => {
+test("email sign-in as a student puts an approved teacher on the student side, unchanged", async (t) => {
   const user = await makeUser(["user", "tutor"], "approved");
   const res = await signIn(t, user, "user");
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.user.roles, ["user", "tutor"]);
+  // The account itself is not changed: it stays a teacher.
   assert.equal(user.saved, 0);
+  assert.deepEqual(user.roles, ["user", "tutor"]);
+  // This sign-in is on the student side.
+  assert.equal(res.body.user.side, "student");
+  assert.deepEqual(res.body.user.roles, ["user"]);
+  assert.deepEqual(res.body.user.availableSides, ["student", "tutor"]);
+  const payload = jwt.decode(res.cookies.accessToken);
+  assert.equal(payload.side, "student");
+  assert.deepEqual(payload.roles, ["user"]);
+});
+
+test("email sign-in as a teacher puts an approved teacher on the teacher side", async (t) => {
+  const user = await makeUser(["user", "tutor"], "approved");
+  const res = await signIn(t, user, "tutor");
+  assert.equal(res.statusCode, 200);
+  assert.equal(user.saved, 0);
+  assert.equal(res.body.user.side, "tutor");
+  assert.deepEqual(res.body.user.roles, ["user", "tutor"]);
+  assert.equal(jwt.decode(res.cookies.accessToken).side, "tutor");
 });
 
 test("email sign-in as a teacher with a student account starts the application", async (t) => {
@@ -206,13 +224,18 @@ test("continue as a student withdraws the waiting application and issues student
   assert.deepEqual(jwt.decode(res.cookies.accessToken).roles, ["user"]);
 });
 
-test("continue as a student refuses approved teachers and admins", async (t) => {
+test("continue as a student puts approved teachers on the student side and refuses admins", async (t) => {
+  // An approved teacher keeps the account and the teacher role, and just
+  // switches to the student side.
   const approved = await makeUser(["user", "tutor"], "approved");
   const first = await continueAsStudent(t, approved);
-  assert.equal(first.res.statusCode, 409);
+  assert.equal(first.res.statusCode, 200);
   assert.equal(first.removed.length, 0);
   assert.equal(approved.saved, 0);
   assert.deepEqual(approved.roles, ["user", "tutor"]);
+  assert.equal(first.res.body.user.side, "student");
+  assert.deepEqual(first.res.body.user.roles, ["user"]);
+  assert.equal(jwt.decode(first.res.cookies.accessToken).side, "student");
 
   t.mock.restoreAll();
   const admin = await makeUser(["user", "admin"], "completed");

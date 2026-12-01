@@ -41,7 +41,8 @@ const refreshAccessToken = async (req, res) => {
             throw new Error('Unauthorized access');
         }
 
-        const { accessToken, refreshToken, accessTokenExp, refreshTokenExp } = await generateTokens(user);
+        // Keep the side this sign-in was on (student or teacher).
+        const { accessToken, refreshToken, accessTokenExp, refreshTokenExp } = await generateTokens(user, tokenDetails.side);
 
         return {
             newAccessToken: accessToken,

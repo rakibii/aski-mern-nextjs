@@ -4,6 +4,7 @@ import UserModel from '../models/User.js';
 import ChatModel from '../models/Chat.js';
 import NotificationModel from '../models/Notification.js';
 import mongoose from 'mongoose';
+import { effectiveRoles } from '../utils/authSide.js';
 
 const emitProposalRealtimeUpdate = async ({
   req,
@@ -866,7 +867,7 @@ class ProposalController {
   static getProposalStats = async (req, res) => {
     try {
       const userId = req.user._id;
-      const userRoles = req.user.roles;
+      const userRoles = effectiveRoles(req);
 
       let stats = {};
 

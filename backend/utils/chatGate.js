@@ -17,8 +17,10 @@ const idOf = (value) => (value && value._id ? value._id : value);
  * accepted. Used by both the live (Socket.IO) and the REST send paths so the
  * rule is the same whichever path a message takes.
  */
-export const canTutorSendMessage = async (chat, user) => {
-  const roles = Array.isArray(user?.roles) ? user.roles : [];
+// `sideRoles` are the roles on the side the sender is signed in on (a teacher
+// on the student side writes as a student). Defaults to the account's roles.
+export const canTutorSendMessage = async (chat, user, sideRoles) => {
+  const roles = Array.isArray(sideRoles) ? sideRoles : Array.isArray(user?.roles) ? user.roles : [];
   if (!roles.includes('tutor') || chat?.type !== 'direct') {
     return { allowed: true };
   }

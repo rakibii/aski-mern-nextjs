@@ -2,6 +2,7 @@ import crypto from "crypto";
 import UserModel from "../models/User.js";
 import TransactionModel from "../models/Transaction.js";
 import logger from "../utils/logger.js";
+import { isTeacherSide } from "../utils/authSide.js";
 
 const REQUIRED_BANK_FIELDS = [
   "accountName",
@@ -19,7 +20,8 @@ class WalletController {
     try {
       const user = req.user;
 
-      if (!user?.roles?.includes("tutor")) {
+      // Withdrawals are made from the teacher side.
+      if (!isTeacherSide(req)) {
         return res.status(403).json({
           success: false,
           error: "Forbidden",

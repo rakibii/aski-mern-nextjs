@@ -2,6 +2,7 @@ import UserModel from "../models/User.js";
 import SessionModel from "../models/Session.js";
 import { validateAvailability } from "../utils/tutorAvailability.js";
 import mongoose from "mongoose";
+import { isTeacherSide } from "../utils/authSide.js";
 
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -460,7 +461,8 @@ class TutorsController {
     try {
       const user = req.user;
 
-      if (!user?.roles?.includes("tutor")) {
+      // Teacher settings are changed from the teacher side.
+      if (!isTeacherSide(req)) {
         return res.status(403).json({
           success: false,
           error: "Forbidden",
@@ -515,7 +517,8 @@ class TutorsController {
     try {
       const user = req.user;
 
-      if (!user?.roles?.includes("tutor")) {
+      // Teacher settings are changed from the teacher side.
+      if (!isTeacherSide(req)) {
         return res.status(403).json({
           success: false,
           error: "Forbidden",
