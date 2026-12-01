@@ -44,7 +44,7 @@ export const LoginClient = () => {
                   href="/account/login?role=tutor"
                   className="shrink-0 rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-black hover:bg-gray-50 transition-colors"
                 >
-                  Apply as a teacher
+                  Login as a teacher
                 </Link>
               )}
               {loginRole === 'tutor' && (
