@@ -248,6 +248,7 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
                         {chat.type === 'direct' && (
                           <RoleBadge
                             roles={chat.participants.find((p: any) => p._id !== currentUserId)?.roles}
+                            onDark={isActive}
                           />
                         )}
                       </div>
