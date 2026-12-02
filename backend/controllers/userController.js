@@ -382,8 +382,33 @@ class UserController {
             });
 
         } catch (error) {
-            console.error(error);
-            res.status(500).json({ status: "failed", message: "Unable to generate Access Token" });
+            // A refresh token that is missing, invalid, expired, blacklisted or
+            // belongs to a banned account is an authentication failure, not a
+            // server fault. Answer 401 so the website sends the person to the
+            // login page; only an unexpected fault falls through to 500.
+            // Note: verifyRefreshToken throws a plain { error, message } object,
+            // so this checks for that shape as well as a thrown Error.
+            const message = typeof error?.message === "string" ? error.message.toLowerCase() : "";
+            const isAuthFailure =
+                error?.error === true ||
+                message.includes("refresh token") ||
+                message === "user not found" ||
+                message === "unauthorized access";
+
+            if (!isAuthFailure) {
+                console.error("Unable to generate access token", error);
+                return res.status(500).json({ status: "failed", message: "Unable to generate Access Token" });
+            }
+
+            // The old cookies are spent; clear them so the browser stops
+            // replaying a token that can never succeed.
+            res.clearCookie('accessToken', getCookieClearOptions({ httpOnly: true }));
+            res.clearCookie('refreshToken', getCookieClearOptions({ httpOnly: true }));
+
+            return res.status(401).json({
+                status: "failed",
+                message: "Unauthorized - Please login again",
+            });
         }
     }
 

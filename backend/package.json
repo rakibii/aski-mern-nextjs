@@ -25,6 +25,7 @@
     "seed": "node scripts/seed.mjs",
     "seed:reset": "node scripts/seed.mjs --reset",
     "backfill:submissions": "node scripts/backfill-submissions.mjs",
+    "fix:tutor-approved-side": "node scripts/fix-tutor-approved-side.mjs",
     "health": "curl http://localhost:5000/health",
     "monitor": "node scripts/monitor.js",
     "cluster": "node cluster.js"

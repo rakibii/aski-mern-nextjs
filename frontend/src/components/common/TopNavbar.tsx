@@ -35,7 +35,7 @@ interface TopNavbarProps {
 }
 
 const TopNavbar = ({
-  greeting = 'Good morning',
+  greeting,
   notificationCount = 0,
   onSearch,
   onMenuClick,
@@ -47,6 +47,17 @@ const TopNavbar = ({
   const router = useRouter();
   const dispatch = useAppDispatch();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  // Worked out after mount, from the browser's own clock. Computing it
+  // during render would use the server's time zone instead of the
+  // person's and break hydration, so it starts at the morning wording
+  // the server renders and corrects itself on the client.
+  const [timeGreeting, setTimeGreeting] = useState('Good morning');
+  useEffect(() => {
+    const hour = new Date().getHours();
+    setTimeGreeting(
+      hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+    );
+  }, []);
   const { data: userData } = useGetUserQuery();
   const [logoutUser] = useLogoutUserMutation();
 
@@ -275,7 +286,7 @@ const TopNavbar = ({
           />
           <div className="hidden min-w-0 md:block">
             <h1 className="truncate text-lg font-semibold text-gray-900 lg:text-2xl">
-              {greeting}, {user?.name}!
+              {greeting ?? timeGreeting}, {user?.name}!
             </h1>
             <p className="hidden text-gray-600 text-sm mt-1 lg:block">Let&apos;s make today productive!</p>
           </div>

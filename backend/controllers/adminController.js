@@ -853,7 +853,7 @@ class AdminController {
 
       await NotificationModel.create({
         user: user._id,
-        side: "any",
+        side: "tutor",
         type: "tutor_approved",
         title: "Tutor Application Approved",
         message: "Congratulations! Your tutor application has been approved. You can now start bidding on assignments.",

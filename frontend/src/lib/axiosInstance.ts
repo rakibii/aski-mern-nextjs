@@ -19,7 +19,12 @@ axiosInstance.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as AxiosRequestConfig;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // The refresh call is excluded: it now answers 401 when the refresh token
+    // itself is dead, and refreshing in response to that would call this
+    // endpoint again, and again, without end.
+    const isRefreshCall = (originalRequest?.url || '').includes('/user/refresh-token');
+
+    if (error.response?.status === 401 && !originalRequest._retry && !isRefreshCall) {
       originalRequest._retry = true;
 
       try {
