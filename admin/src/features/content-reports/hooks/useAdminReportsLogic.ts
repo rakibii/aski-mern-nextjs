@@ -3,6 +3,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { adminApi } from '@/lib/adminApi';
 import { ReportRecord } from '@/types/admin';
+import { useFilterState } from '@/lib/useFilterState';
 
 export const getEntityLabel = (value: unknown, fallback: string) =>
   typeof value === 'string' && value.trim().length > 0 ? value : fallback;
@@ -16,12 +17,12 @@ export const getReportedLabel = (report: ReportRecord) => {
 };
 
 export const useAdminReportsLogic = () => {
-  const [status, setStatus] = useState('all');
-  const [type, setType] = useState('all');
-  const [reporterType, setReporterType] = useState('all');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useFilterState('all', setPage);
+  const [type, setType] = useFilterState('all', setPage);
+  const [reporterType, setReporterType] = useFilterState('all', setPage);
+  const [startDate, setStartDate] = useFilterState('', setPage);
+  const [endDate, setEndDate] = useFilterState('', setPage);
 
   const params = useMemo(
     () => ({

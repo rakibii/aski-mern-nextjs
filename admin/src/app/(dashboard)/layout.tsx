@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useRouter } from 'nextjs-toploader/app';
 import {
   AlertTriangle,
   DollarSign,
@@ -30,10 +29,8 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useLogoutUserMutation } from '@/lib/services/auth';
 import { useAppDispatch, useAppSelector } from '@/lib/hooks';
 import { setMobileMenuOpen } from '@/lib/features/ui/uiSlice';
-import { logout as logoutAuthUser } from '@/lib/features/auth/authSlice';
 
 const navItems = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -57,13 +54,11 @@ const getInitials = (name?: string) => {
 
 const AdminDashboardLayout = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, isAdmin, isLoading } = useAdminAuth();
+  const { user, isAdmin, isLoading, loadFailed, retry, signOut } = useAdminAuth();
   const { features } = useAdminFeatures();
   const visibleNavItems = navItems.filter(
     (item) => item.href !== '/broadcast' || features.broadcast
   );
-  const [logoutUser] = useLogoutUserMutation();
   const [isNavigating, setIsNavigating] = useState(false);
 
   useEffect(() => {
@@ -74,14 +69,9 @@ const AdminDashboardLayout = ({ children }: { children: React.ReactNode }) => {
   const dispatch = useAppDispatch();
   const mobileOpen = useAppSelector((state) => state.ui.isMobileMenuOpen);
 
-  const handleLogout = async () => {
-    try {
-      await logoutUser({});
-      dispatch(logoutAuthUser());
-    } finally {
-      router.push('/login');
-    }
-  };
+  // Signs out on the server and opens the login page; if the server call
+  // fails, the login page clears the cookies so it does not bounce back here.
+  const handleLogout = () => signOut();
 
   const handleNavigate = () => {
     setIsNavigating(true);
@@ -136,8 +126,42 @@ const AdminDashboardLayout = ({ children }: { children: React.ReactNode }) => {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
+        <div className="w-full max-w-sm rounded-2xl border bg-white p-6 text-center shadow-sm">
+          <h1 className="text-lg font-semibold text-gray-900">Could not load your admin profile</h1>
+          <p className="mt-2 text-sm text-gray-500">
+            The server did not respond. Try again, or sign out and sign in again.
+          </p>
+          <div className="mt-5 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => retry()}
+              className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="rounded-lg border px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!user || !isAdmin) {
-    return null;
+    // Signing out (see useAdminAuth); this replaces the old blank page.
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+        <p className="text-sm text-gray-500">Signing you out...</p>
+      </div>
+    );
   }
 
   const renderNavLinks = (variant: 'desktop' | 'mobile') => (

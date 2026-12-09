@@ -33,6 +33,8 @@ const adminLogSchema = new mongoose.Schema(
         "UPDATE_ADMIN_ROLE",
         "REVOKE_ADMIN",
         "REPORT_ACTION",
+        "WALLET_ADJUSTMENT",
+        "SEND_BROADCAST",
       ],
     },
     targetId: {

@@ -125,6 +125,8 @@ export const AdminAssignmentDetailsClient = () => {
                   <p className="text-xs text-gray-500">Budget</p>
                   <Input
                     type="number"
+                    min={0}
+                    placeholder="No budget"
                     value={formData.budget}
                     onChange={(event) =>
                       setFormData((prev) => ({ ...prev, budget: event.target.value }))
@@ -134,7 +136,7 @@ export const AdminAssignmentDetailsClient = () => {
                 <div className="space-y-2">
                   <p className="text-xs text-gray-500">Deadline</p>
                   <Input
-                    type="date"
+                    type="datetime-local"
                     value={formData.deadline}
                     onChange={(event) =>
                       setFormData((prev) => ({ ...prev, deadline: event.target.value }))

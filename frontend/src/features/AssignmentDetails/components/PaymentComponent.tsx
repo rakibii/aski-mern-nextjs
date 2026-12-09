@@ -18,7 +18,11 @@ const PaymentComponent: React.FC<PaymentComponentProps> = ({
   const activeCurrency = currency || DEFAULT_CURRENCY;
   const formatAmount = (value?: number) => formatCurrency(value, activeCurrency);
   const paymentAmount =
-    assignment.paymentAmount ?? assignment.budget ?? assignment.estimatedCost ?? 0;
+    assignment.agreedPrice ??
+    assignment.paymentAmount ??
+    assignment.budget ??
+    assignment.estimatedCost ??
+    0;
   const isPaid = assignment.paymentStatus === 'paid';
   const [paymentMethod, setPaymentMethod] = React.useState('bkash');
   const [processPayment, { isLoading }] = useProcessPaymentMutation();
@@ -30,9 +34,9 @@ const PaymentComponent: React.FC<PaymentComponentProps> = ({
     }
 
     try {
+      // The server charges the agreed price; no amount is sent from here.
       const result = await processPayment({
         id: assignment._id,
-        amount: paymentAmount,
         method: paymentMethod,
       }).unwrap();
 

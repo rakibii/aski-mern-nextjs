@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'nextjs-toploader/app';
 import axiosInstance from '@/lib/axiosInstance';
 
@@ -19,14 +19,31 @@ export const StudentOrTeacherClient = () => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [switching, setSwitching] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  // The router object changes on every render, so the profile is loaded once
+  // (guarded by a ref, as useLoginLogic does) instead of on every render.
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  });
+  const hasLoadedRef = useRef(false);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
-    let cancelled = false;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hasLoadedRef.current) return;
+    hasLoadedRef.current = true;
+    const router = routerRef.current;
 
     axiosInstance
       .get('/user/profile')
       .then((response) => {
-        if (cancelled) return;
+        if (!mountedRef.current) return;
         const user: Profile | undefined = response?.data?.user;
         const roles = Array.isArray(user?.roles) ? user.roles : [];
         const isTutor = roles.includes('tutor');
@@ -44,13 +61,9 @@ export const StudentOrTeacherClient = () => {
         setProfile(user ?? null);
       })
       .catch(() => {
-        if (!cancelled) router.replace('/account/login?role=user');
+        if (mountedRef.current) router.replace('/account/login?role=user');
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
+  }, []);
 
   const continueAsStudent = async () => {
     setSwitching(true);

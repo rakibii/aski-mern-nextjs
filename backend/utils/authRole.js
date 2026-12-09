@@ -119,6 +119,38 @@ export const startTeacherApplication = (user) => {
   return true;
 };
 
+/**
+ * Every non-admin account can use the student side, so it must carry the
+ * "user" role. Accounts made by "Apply as a teacher" with Google used to get
+ * ["tutor"] only and could not sign in as a student. Changes the user document
+ * and returns true when something changed; the caller saves it.
+ */
+export const ensureStudentRole = (user) => {
+  const roles = normalizeUserRoles(user?.roles);
+  if (!user || roles.includes("admin")) return false;
+  if (roles.includes("user") || roles.includes("student")) return false;
+  user.roles = [...(user.roles || []), "user"];
+  return true;
+};
+
+// onboardingStatus values that mean an admin approved the teacher application.
+export const APPROVED_TEACHER_STATUSES = ["approved", "completed"];
+
+/**
+ * True for a teacher an admin has approved, whose account is active. Plain
+ * student accounts also use onboardingStatus "completed", so the teacher role
+ * is required as well.
+ */
+export const isApprovedTutor = (user) => {
+  if (!user) return false;
+  const roles = normalizeUserRoles(user.roles);
+  return (
+    roles.includes("tutor") &&
+    APPROVED_TEACHER_STATUSES.includes(user.onboardingStatus) &&
+    (user.status === undefined || user.status === "active")
+  );
+};
+
 export const canUserUseLoginRole = (roles, loginRole) => {
   const requestedRole = normalizeLoginRole(loginRole);
   if (!requestedRole) return false;

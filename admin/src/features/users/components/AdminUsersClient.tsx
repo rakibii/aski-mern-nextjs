@@ -22,7 +22,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import BanUserModal from '@/components/admin/BanUserModal';
 import AdminPagination from '@/components/admin/AdminPagination';
-import { roleLabel, statusTone, useAdminUsersLogic } from '../hooks/useAdminUsersLogic';
+import { isRestrictedStatus, roleLabel, statusTone, useAdminUsersLogic } from '../hooks/useAdminUsersLogic';
 
 export const AdminUsersClient = () => {
   const router = useRouter();
@@ -140,7 +140,8 @@ export const AdminUsersClient = () => {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {users.map((user) => {
-                      const isBanned = user.status === 'banned';
+                      // Suspended accounts (from reports) can be restored the same way (M15).
+                      const isBanned = isRestrictedStatus(user.status);
                       return (
                         <tr key={user.id} className="hover:bg-gray-50/60">
                           <td className="py-3 pr-4 font-medium text-gray-900">
@@ -197,7 +198,7 @@ export const AdminUsersClient = () => {
                                   ) : (
                                     <UserMinus className="h-4 w-4" />
                                   )}
-                                  {isBanned ? 'Unban user' : 'Ban user'}
+                                  {isBanned ? (user.status === 'suspended' ? 'Lift suspension' : 'Unban user') : 'Ban user'}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -212,7 +213,8 @@ export const AdminUsersClient = () => {
               {/* Mobile Card View */}
               <div className="md:hidden space-y-4">
                 {users.map((user) => {
-                  const isBanned = user.status === 'banned';
+                  // Suspended accounts (from reports) can be restored the same way (M15).
+                      const isBanned = isRestrictedStatus(user.status);
                   return (
                     <div
                       key={user.id}
@@ -258,7 +260,7 @@ export const AdminUsersClient = () => {
                               ) : (
                                 <UserMinus className="h-3.5 w-3.5" />
                               )}
-                              {isBanned ? 'Unban user' : 'Ban user'}
+                              {isBanned ? (user.status === 'suspended' ? 'Lift suspension' : 'Unban user') : 'Ban user'}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>

@@ -79,9 +79,13 @@ const METHODS = [
 
 const getAvailableSavedMethods = (bd: Partial<BankDetails> | undefined) => {
   const available: Array<'bank' | 'mobile_banking' | 'card'> = [];
-  if (bd?.accountName && bd?.accountNumber && bd?.bankName) available.push('bank');
-  if (bd?.provider && bd?.mobileNumber) available.push('mobile_banking');
-  if (bd?.cardholderName && bd?.cardNumber) available.push('card');
+  // A saved method is offered only when it has every detail the payout needs
+  // (the server refuses a bank payout without branch and routing number).
+  if (bd?.accountName && bd?.accountNumber && bd?.bankName && bd?.branchName && bd?.routingNumber) {
+    available.push('bank');
+  }
+  if (bd?.provider && bd?.mobileNumber && bd?.accountType) available.push('mobile_banking');
+  if (bd?.cardholderName && bd?.cardNumber && bd?.cardType) available.push('card');
   return available;
 };
 
@@ -127,16 +131,23 @@ export default function WithdrawModal({
   };
 
   const validateBankDetails = () => {
+    // The same details the server requires for each payout method.
     if (details.paymentMethod === 'bank') {
-      if (!details.accountName?.trim() || !details.accountNumber?.trim() || !details.bankName?.trim()) {
-        return 'Please fill all bank details';
+      if (
+        !details.accountName?.trim() ||
+        !details.accountNumber?.trim() ||
+        !details.bankName?.trim() ||
+        !details.branchName?.trim() ||
+        !details.routingNumber?.trim()
+      ) {
+        return 'Please fill all bank details, including branch and routing number';
       }
     } else if (details.paymentMethod === 'mobile_banking') {
-      if (!details.provider?.trim() || !details.mobileNumber?.trim()) {
+      if (!details.provider?.trim() || !details.mobileNumber?.trim() || !details.accountType?.trim()) {
         return 'Please fill all mobile banking details';
       }
     } else if (details.paymentMethod === 'card') {
-      if (!details.cardholderName?.trim() || !details.cardNumber?.trim()) {
+      if (!details.cardholderName?.trim() || !details.cardNumber?.trim() || !details.cardType?.trim()) {
         return 'Please fill all card details';
       }
     }

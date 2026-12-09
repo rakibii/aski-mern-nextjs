@@ -10,7 +10,13 @@ import AdminLogModel from "../models/AdminLog.js";
 import TransactionModel from "../models/Transaction.js";
 import PlatformSettingsModel from "../models/PlatformSettings.js";
 import { safeSearchRegex } from "../utils/escapeRegex.js";
-import { studentRolesFilter } from "../utils/authRole.js";
+import { isApprovedTutor, studentRolesFilter } from "../utils/authRole.js";
+import {
+  ACTIVE_WORK_STATUSES,
+  OPEN_STATUSES,
+  RELEASED_STATUSES,
+  isBeforePayment,
+} from "../utils/assignmentRules.js";
 import {
   normalizePaymentStatus,
   refundUddoktaPayment,
@@ -57,6 +63,31 @@ const parseNumber = (value, fallback) => {
 };
 
 const sanitizeText = (value) => (typeof value === "string" ? value.trim() : "");
+
+// Page and page size from the query string, kept in range so a bad value
+// cannot ask for a negative skip or the whole collection.
+const pageParams = (query, { defaultLimit = 20, maxLimit = 100 } = {}) => {
+  const page = Math.max(1, Math.floor(parseNumber(query?.page, 1)) || 1);
+  const limit = Math.min(maxLimit, Math.max(1, Math.floor(parseNumber(query?.limit, defaultLimit)) || defaultLimit));
+  return { page, limit, skip: (page - 1) * limit };
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// An IANA time zone name from the admin's browser, checked before it reaches
+// a database query; anything else falls back to UTC.
+const safeTimeZone = (value) => {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_+\-\/]{1,64}$/.test(value)) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return value;
+  } catch {
+    return "UTC";
+  }
+};
+
+// The most rows one finance export returns.
+const MAX_EXPORT_ROWS = 5000;
 
 class AdminController {
   static getDashboardStats = async (req, res) => {
@@ -118,7 +149,8 @@ class AdminController {
         ]),
         AssignmentModel.countDocuments({ status: "disputed" }),
         AssignmentModel.countDocuments({
-          status: { $in: ["pending", "assigned", "submitted"] },
+          isActive: { $ne: false },
+          status: { $in: ACTIVE_WORK_STATUSES },
         }),
         UserModel.aggregate([
           { $match: { createdAt: { $gte: signupsStart } } },
@@ -648,6 +680,13 @@ class AdminController {
         });
       }
 
+      if (role !== "super_admin" && (await AdminController.isLastSuperAdmin(id))) {
+        return res.status(400).json({
+          status: "failed",
+          message: "This is the only super admin. Make someone else a super admin first.",
+        });
+      }
+
       const privilegeMap = {
         super_admin: {
           canManageUsers: true,
@@ -706,6 +745,22 @@ class AdminController {
     }
   };
 
+  // True when this user is the only active super admin, whose removal would
+  // leave nobody able to manage admins.
+  static isLastSuperAdmin = async (userId) => {
+    const target = await UserModel.findById(userId).select("roles adminRole").lean();
+    if (!target || target.adminRole !== "super_admin" || !target.roles?.includes("admin")) {
+      return false;
+    }
+    const others = await UserModel.countDocuments({
+      _id: { $ne: target._id },
+      roles: "admin",
+      adminRole: "super_admin",
+      status: "active",
+    });
+    return others === 0;
+  };
+
   static revokeAdmin = async (req, res) => {
     try {
       const { id } = req.params;
@@ -714,6 +769,13 @@ class AdminController {
         return res.status(400).json({
           status: "failed",
           message: "Invalid user ID",
+        });
+      }
+
+      if (await AdminController.isLastSuperAdmin(id)) {
+        return res.status(400).json({
+          status: "failed",
+          message: "This is the only super admin. Make someone else a super admin first.",
         });
       }
 
@@ -829,7 +891,7 @@ class AdminController {
       }
 
       await TutorApplicationModel.updateMany(
-        { user: id },
+        { user: id, applicationStatus: { $in: ["pending", "under_review"] } },
         {
           $set: {
             applicationStatus: "approved",
@@ -885,14 +947,26 @@ class AdminController {
         });
       }
 
-      const user = await UserModel.findByIdAndUpdate(
-        id,
-        {
-          onboardingStatus: "rejected",
-          "tutorProfile.verificationStatus": "Rejected",
-        },
-        { new: true }
-      ).lean();
+      const current = await UserModel.findById(id).select("roles onboardingStatus status").lean();
+      if (!current) {
+        return res.status(404).json({
+          status: "failed",
+          message: "User not found",
+        });
+      }
+
+      // An approved teacher who applied for another subject keeps their
+      // teacher status: only the new application is turned down.
+      const user = isApprovedTutor(current)
+        ? await UserModel.findById(id).lean()
+        : await UserModel.findByIdAndUpdate(
+            id,
+            {
+              onboardingStatus: "rejected",
+              "tutorProfile.verificationStatus": "Rejected",
+            },
+            { new: true }
+          ).lean();
 
       if (!user) {
         return res.status(404).json({
@@ -902,7 +976,7 @@ class AdminController {
       }
 
       await TutorApplicationModel.updateMany(
-        { user: id },
+        { user: id, applicationStatus: { $in: ["pending", "under_review"] } },
         {
           $set: {
             applicationStatus: "rejected",
@@ -959,7 +1033,8 @@ class AdminController {
 
       const activeAssignments = await AssignmentModel.countDocuments({
         assignedTutor: id,
-        status: { $in: ["assigned", "submitted"] },
+        isActive: { $ne: false },
+        status: { $in: ACTIVE_WORK_STATUSES },
       });
 
       if (activeAssignments > 0) {
@@ -1209,14 +1284,26 @@ class AdminController {
       if (typeof status === "string") update.status = status;
       if (typeof priority === "string") update.priority = priority;
       if (Array.isArray(tags)) update.tags = tags;
-      if (deadline) update.deadline = new Date(deadline);
-
-      if (budget !== undefined) {
-        const parsedBudget = Number(budget);
-        if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) {
+      if (deadline !== undefined && deadline !== null && deadline !== "") {
+        const parsedDeadline = new Date(deadline);
+        if (Number.isNaN(parsedDeadline.getTime())) {
           return res.status(400).json({
             status: "failed",
-            message: "Budget must be a positive number",
+            message: "Deadline is not a valid date",
+          });
+        }
+        update.deadline = parsedDeadline;
+      }
+
+      // Students may post without a budget, so zero is allowed (M16). The
+      // agreed price, once set, is what is charged; the budget does not
+      // change it.
+      if (budget !== undefined) {
+        const parsedBudget = Number(budget);
+        if (!Number.isFinite(parsedBudget) || parsedBudget < 0) {
+          return res.status(400).json({
+            status: "failed",
+            message: "Budget must be zero or a positive number",
           });
         }
         update.budget = parsedBudget;
@@ -1282,9 +1369,36 @@ class AdminController {
         });
       }
 
-      assignment.isActive = false;
-      assignment.status = "cancelled";
-      await assignment.save();
+      // After payment, deleting would leave the escrow held with no payout or
+      // refund. Paid work goes through Force cancel (refund) or a dispute.
+      if (!isBeforePayment(assignment)) {
+        return res.status(409).json({
+          status: "failed",
+          message:
+            "This assignment has been paid or started. Use Force cancel to refund the student, or resolve it as a dispute.",
+        });
+      }
+
+      const deleted = await AssignmentModel.findOneAndUpdate(
+        {
+          _id: assignment._id,
+          paymentStatus: { $nin: ["paid", "disputed"] },
+          status: { $in: [...OPEN_STATUSES, "proposal_accepted", "assigned"] },
+        },
+        { $set: { isActive: false, status: "cancelled" } },
+        { new: true }
+      );
+      if (!deleted) {
+        return res.status(409).json({
+          status: "failed",
+          message: "This assignment changed in the meantime. Reload and try again.",
+        });
+      }
+
+      await ProposalModel.updateMany(
+        { assignment: assignment._id, status: "pending" },
+        { $set: { status: "withdrawn" } }
+      );
 
       await AdminLogModel.create({
         adminId: req.user._id,
@@ -1308,168 +1422,276 @@ class AdminController {
     }
   };
 
+  // Cancels paid work that has not been released and refunds the student.
+  // Runs once per assignment: the assignment is claimed first, the student's
+  // escrow is checked before any gateway refund, the gateway is called at most
+  // once, and the money, ledger, assignment and audit log are then saved in
+  // one database transaction.
   static forceCancelAssignment = async (req, res) => {
-    const session = await mongoose.startSession();
-    try {
-      const { id } = req.params;
-      const { reason } = req.body || {};
+    const { id } = req.params;
+    const { reason } = req.body || {};
 
-      if (!mongoose.Types.ObjectId.isValid(id)) {
-        return res.status(400).json({
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        status: "failed",
+        message: "Invalid assignment ID",
+      });
+    }
+
+    const assignment = await AssignmentModel.findById(id);
+    if (!assignment) {
+      return res.status(404).json({
+        status: "failed",
+        message: "Assignment not found",
+      });
+    }
+
+    if (assignment.paymentStatus !== "paid" || RELEASED_STATUSES.includes(assignment.status)) {
+      return res.status(409).json({
+        status: "failed",
+        message:
+          assignment.paymentStatus !== "paid"
+            ? "Only paid work can be cancelled with a refund. Use Delete for unpaid assignments."
+            : "This assignment's payment has already been released, so it cannot be refunded here.",
+      });
+    }
+
+    const escrowAmount = parseNumber(assignment.paymentAmount, 0);
+    if (!(escrowAmount > 0)) {
+      return res.status(409).json({
+        status: "failed",
+        message: "This assignment has no paid amount to refund.",
+      });
+    }
+
+    // Claim the assignment so a second click (or another admin) cannot run
+    // the refund again. A claim older than 10 minutes is treated as stale.
+    const claimedAt = new Date();
+    const staleBefore = new Date(claimedAt.getTime() - 10 * 60 * 1000);
+    const claimed = await AssignmentModel.findOneAndUpdate(
+      {
+        _id: id,
+        paymentStatus: "paid",
+        status: { $nin: RELEASED_STATUSES },
+        $or: [
+          { "paymentGateway.forceCancelStartedAt": null },
+          { "paymentGateway.forceCancelStartedAt": { $lt: staleBefore } },
+        ],
+      },
+      { $set: { "paymentGateway.forceCancelStartedAt": claimedAt } },
+      { new: true }
+    );
+
+    if (!claimed) {
+      return res.status(409).json({
+        status: "failed",
+        message: "A cancellation for this assignment is already in progress or finished.",
+      });
+    }
+
+    const releaseClaim = () =>
+      AssignmentModel.updateOne(
+        { _id: id, "paymentGateway.forceCancelStartedAt": claimedAt },
+        { $unset: { "paymentGateway.forceCancelStartedAt": "" } }
+      ).catch(() => undefined);
+
+    // Escrow is pooled per student, so check it covers this job before any
+    // money leaves through the gateway.
+    const student = await UserModel.findById(claimed.student).select("wallet.escrowBalance").lean();
+    if (!student || Number(student.wallet?.escrowBalance || 0) < escrowAmount) {
+      await releaseClaim();
+      return res.status(409).json({
+        status: "failed",
+        message: "The student's escrow does not hold this assignment's payment, so no refund was sent.",
+      });
+    }
+
+    let gatewayRefundResult = null;
+    const alreadyRefundedAtGateway = Boolean(claimed.paymentGateway?.refundedAt);
+    const gatewayTransactionId = sanitizeText(claimed.paymentGateway?.transactionId);
+    const gatewayPaymentMethod = sanitizeText(claimed.paymentGateway?.paymentMethod);
+    const shouldRequestGatewayRefund =
+      !alreadyRefundedAtGateway && Boolean(gatewayTransactionId && gatewayPaymentMethod);
+
+    if (shouldRequestGatewayRefund) {
+      try {
+        gatewayRefundResult = await refundUddoktaPayment({
+          transaction_id: gatewayTransactionId,
+          payment_method: gatewayPaymentMethod,
+          amount: Number(escrowAmount.toFixed(2)),
+          product_name: claimed.title || "Assignment payment",
+          reason: sanitizeText(reason) || "Force cancel by admin",
+        });
+      } catch (gatewayError) {
+        await releaseClaim();
+        return res.status(502).json({
           status: "failed",
-          message: "Invalid assignment ID",
+          message: sanitizeText(gatewayError?.message) || "Gateway refund request failed",
         });
       }
 
-      let updatedAssignment;
-      let gatewayRefundResult = null;
+      const refundSucceeded =
+        gatewayRefundResult?.status === true ||
+        normalizePaymentStatus(gatewayRefundResult?.status) === "completed";
 
-      await session.withTransaction(async () => {
-        const assignment = await AssignmentModel.findById(id).session(session);
-        if (!assignment) {
-          throw new Error("Assignment not found");
+      if (!refundSucceeded) {
+        await releaseClaim();
+        return res.status(502).json({
+          status: "failed",
+          message: sanitizeText(gatewayRefundResult?.message) || "Gateway refund request failed",
+        });
+      }
+
+      // Record the gateway refund straight away, so a retry after a failed
+      // database step never refunds through the gateway a second time.
+      await AssignmentModel.updateOne(
+        { _id: id },
+        {
+          $set: {
+            "paymentGateway.refundedAt": new Date(),
+            "paymentGateway.refundReference":
+              sanitizeText(gatewayRefundResult?.refund_id) ||
+              sanitizeText(gatewayRefundResult?.transaction_id) ||
+              claimed.paymentGateway?.refundReference,
+          },
         }
+      );
+    }
 
-        const escrowAmount = parseNumber(
-          assignment.paymentAmount ?? assignment.estimatedCost ?? 0,
-          0
+    const refundedThroughGateway = alreadyRefundedAtGateway || Boolean(gatewayRefundResult);
+    const gatewayRefundSummary = gatewayRefundResult
+      ? { status: gatewayRefundResult.status, message: gatewayRefundResult.message }
+      : null;
+
+    let updatedAssignment = null;
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const transitioned = await AssignmentModel.findOneAndUpdate(
+          {
+            _id: id,
+            paymentStatus: "paid",
+            status: { $nin: RELEASED_STATUSES },
+            "paymentGateway.forceCancelStartedAt": claimedAt,
+          },
+          {
+            $set: {
+              status: "cancelled",
+              paymentStatus: "refunded",
+              "paymentGateway.status": "refunded",
+              "paymentGateway.refundedAt":
+                claimed.paymentGateway?.refundedAt || new Date(),
+              "paymentGateway.metadata.forceCancelRefund": gatewayRefundSummary,
+            },
+            $unset: { "paymentGateway.forceCancelStartedAt": "" },
+          },
+          { new: true, session }
         );
 
-        const gatewayTransactionId = sanitizeText(assignment.paymentGateway?.transactionId);
-        const gatewayPaymentMethod = sanitizeText(assignment.paymentGateway?.paymentMethod);
-        const shouldRequestGatewayRefund =
-          escrowAmount > 0 &&
-          assignment.paymentStatus === "paid" &&
-          gatewayTransactionId &&
-          gatewayPaymentMethod;
-
-        if (shouldRequestGatewayRefund && !gatewayRefundResult) {
-          gatewayRefundResult = await refundUddoktaPayment({
-            transaction_id: gatewayTransactionId,
-            payment_method: gatewayPaymentMethod,
-            amount: Number(escrowAmount.toFixed(2)),
-            product_name: assignment.title || "Assignment payment",
-            reason: sanitizeText(reason) || "Force cancel by admin",
-          });
-
-          const refundSucceeded =
-            gatewayRefundResult?.status === true ||
-            normalizePaymentStatus(gatewayRefundResult?.status) === "completed";
-
-          if (!refundSucceeded) {
-            throw new Error(
-              sanitizeText(gatewayRefundResult?.message) ||
-                "Gateway refund request failed"
-            );
-          }
+        if (!transitioned) {
+          throw new Error("FORCE_CANCEL_ALREADY_DONE");
         }
 
-        if (escrowAmount > 0) {
-          const studentInc = { "wallet.escrowBalance": -escrowAmount };
-          if (!gatewayRefundResult) {
-            studentInc["wallet.availableBalance"] = escrowAmount;
-          }
-          const studentDebit = await UserModel.updateOne(
-            { _id: assignment.student, "wallet.escrowBalance": { $gte: escrowAmount } },
-            { $inc: studentInc },
-            { session }
-          );
-          if (studentDebit.modifiedCount !== 1) {
-            throw new Error("FORCE_CANCEL_REFUND_INSUFFICIENT_ESCROW");
-          }
+        // A gateway refund returns the money to the student's card or wallet
+        // at the gateway; otherwise it goes to their Aski balance.
+        const studentInc = { "wallet.escrowBalance": -escrowAmount };
+        if (!refundedThroughGateway) {
+          studentInc["wallet.availableBalance"] = escrowAmount;
+        }
+        const studentDebit = await UserModel.updateOne(
+          { _id: transitioned.student, "wallet.escrowBalance": { $gte: escrowAmount } },
+          { $inc: studentInc },
+          { session }
+        );
+        if (studentDebit.modifiedCount !== 1) {
+          throw new Error("FORCE_CANCEL_REFUND_INSUFFICIENT_ESCROW");
+        }
 
-          await TransactionModel.create(
-            [
-              {
-                userId: assignment.student,
-                type: "refund",
-                amount: escrowAmount,
-                status: "completed",
-                relatedTo: { model: "Assignment", id: assignment._id },
-                metadata: {
-                  reason: "Force cancel",
-                  gatewayRefund: gatewayRefundResult
-                    ? {
-                        status: gatewayRefundResult.status,
-                        message: gatewayRefundResult.message,
-                      }
-                    : null,
-                },
+        await TransactionModel.create(
+          [
+            {
+              userId: transitioned.student,
+              type: "refund",
+              amount: escrowAmount,
+              status: "completed",
+              relatedTo: { model: "Assignment", id: transitioned._id },
+              metadata: {
+                reason: "Force cancel",
+                refundedThroughGateway,
+                gatewayRefund: gatewayRefundSummary,
               },
-            ],
-            { session }
-          );
-        }
+            },
+          ],
+          { session }
+        );
 
-        assignment.status = "cancelled";
-        assignment.paymentStatus = "refunded";
-        assignment.paymentGateway = {
-          ...(assignment.paymentGateway || {}),
-          status: "refunded",
-          refundedAt: new Date(),
-          refundReference:
-            sanitizeText(gatewayRefundResult?.refund_id) ||
-            sanitizeText(gatewayRefundResult?.transaction_id) ||
-            assignment.paymentGateway?.refundReference,
-          metadata: {
-            ...(assignment.paymentGateway?.metadata || {}),
-            forceCancelRefund: gatewayRefundResult
-              ? {
-                  status: gatewayRefundResult.status,
-                  message: gatewayRefundResult.message,
-                }
-              : null,
-          },
-        };
-        updatedAssignment = await assignment.save({ session });
+        await ProposalModel.updateMany(
+          { assignment: transitioned._id, status: "pending" },
+          { $set: { status: "withdrawn" } },
+          { session }
+        );
 
         await AdminLogModel.create(
           [
             {
               adminId: req.user._id,
               actionType: "FORCE_CANCEL_ASSIGNMENT",
-              targetId: assignment._id,
+              targetId: transitioned._id,
               targetType: "Assignment",
               metadata: {
                 reason: reason || "No reason provided",
-                gatewayRefund: gatewayRefundResult
-                  ? {
-                      status: gatewayRefundResult.status,
-                      message: gatewayRefundResult.message,
-                    }
-                  : null,
+                amount: escrowAmount,
+                refundedThroughGateway,
+                gatewayRefund: gatewayRefundSummary,
               },
             },
           ],
           { session }
         );
-      });
 
-      return res.status(200).json({
-        status: "success",
-        message: "Assignment cancelled successfully",
-        data: updatedAssignment,
+        updatedAssignment = transitioned;
       });
     } catch (error) {
-      const message =
-        error.message === "Assignment not found"
-          ? "Assignment not found"
-          : "Unable to force cancel assignment";
-      return res.status(error.message === "Assignment not found" ? 404 : 500).json({
+      await releaseClaim();
+      const known = {
+        FORCE_CANCEL_ALREADY_DONE: [409, "This assignment was already cancelled."],
+        FORCE_CANCEL_REFUND_INSUFFICIENT_ESCROW: [
+          409,
+          "The student's escrow does not hold this assignment's payment.",
+        ],
+      }[error?.message];
+      if (known) {
+        return res.status(known[0]).json({ status: "failed", message: known[1] });
+      }
+      console.error("Force cancel error:", error);
+      return res.status(500).json({
         status: "failed",
-        message,
+        message: refundedThroughGateway
+          ? "The gateway refund was sent, but saving the cancellation failed. Try again: the gateway will not be charged twice."
+          : "Unable to force cancel assignment",
       });
     } finally {
       session.endSession();
     }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Assignment cancelled successfully",
+      data: updatedAssignment,
+    });
   };
 
   static getTransactions = async (req, res) => {
     try {
-      const page = parseNumber(req.query.page, 1);
-      const limit = parseNumber(req.query.limit, 20);
-      const type = req.query.type;
-      const status = req.query.status;
+      // export=1 returns every matching row (up to MAX_EXPORT_ROWS) for the
+      // CSV and PDF exports, which used to cover only the page on screen (M17).
+      const isExport = req.query.export === "1" || req.query.export === "true";
+      const { page, limit, skip } = isExport
+        ? { page: 1, limit: MAX_EXPORT_ROWS, skip: 0 }
+        : pageParams(req.query);
+      const type = typeof req.query.type === "string" ? req.query.type : "";
+      const status = typeof req.query.status === "string" ? req.query.status : "";
+      const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
       const startDate = req.query.startDate ? new Date(req.query.startDate) : null;
       const endDate = req.query.endDate ? new Date(req.query.endDate) : null;
 
@@ -1480,17 +1702,34 @@ class AdminController {
       if (status && status !== "all") {
         filter.status = status;
       }
-      if (startDate || endDate) {
+      if (
+        (startDate && !Number.isNaN(startDate.getTime())) ||
+        (endDate && !Number.isNaN(endDate.getTime()))
+      ) {
         filter.createdAt = {};
-        if (startDate) {
+        if (startDate && !Number.isNaN(startDate.getTime())) {
           filter.createdAt.$gte = startDate;
         }
-        if (endDate) {
+        if (endDate && !Number.isNaN(endDate.getTime())) {
           filter.createdAt.$lte = endDate;
         }
       }
 
-      const skip = (page - 1) * limit;
+      // Search by the user's name or email, or by the gateway reference,
+      // across all transactions rather than the 20 rows on screen (M17).
+      if (search) {
+        const pattern = new RegExp(escapeRegex(search), "i");
+        const matchingUsers = await UserModel.find({
+          $or: [{ name: pattern }, { email: pattern }],
+        })
+          .select("_id")
+          .limit(1000)
+          .lean();
+        filter.$or = [
+          { userId: { $in: matchingUsers.map((user) => user._id) } },
+          { gatewayId: pattern },
+        ];
+      }
 
       const transactions = await TransactionModel.find(filter)
         .populate("userId", "name email roles")
@@ -1510,6 +1749,7 @@ class AdminController {
           total,
           pages: Math.ceil(total / limit),
         },
+        ...(isExport ? { truncated: total > transactions.length } : {}),
       });
     } catch (error) {
       return res.status(500).json({
@@ -1576,11 +1816,76 @@ class AdminController {
     }
   };
 
+  // Finance charts from every completed transaction, grouped on the server.
+  // The charts used to add up only the newest 200 rows, so they disagreed
+  // with the finance summary (M17).
+  static getFinanceAnalytics = async (req, res) => {
+    try {
+      const timezone = safeTimeZone(req.query.timezone);
+      const completed = { status: "completed" };
+
+      const [monthly, byType, topTutors] = await Promise.all([
+        TransactionModel.aggregate([
+          { $match: { ...completed, type: { $in: ["platform_fee", "escrow_hold", "escrow_release", "refund"] } } },
+          {
+            $group: {
+              _id: {
+                month: { $dateToString: { format: "%Y-%m", date: "$createdAt", timezone } },
+                type: "$type",
+              },
+              amount: { $sum: "$amount" },
+            },
+          },
+          { $sort: { "_id.month": 1 } },
+        ]),
+        TransactionModel.aggregate([
+          { $match: completed },
+          { $group: { _id: "$type", amount: { $sum: "$amount" }, count: { $sum: 1 } } },
+          { $sort: { amount: -1 } },
+        ]),
+        TransactionModel.aggregate([
+          { $match: { ...completed, type: "escrow_release" } },
+          { $group: { _id: "$userId", amount: { $sum: "$amount" } } },
+          { $sort: { amount: -1 } },
+          { $limit: 10 },
+          { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
+          { $project: { amount: 1, name: { $ifNull: [{ $arrayElemAt: ["$user.name", 0] }, "Tutor"] } } },
+        ]),
+      ]);
+
+      const months = new Map();
+      monthly.forEach((row) => {
+        const key = row._id.month;
+        if (!months.has(key)) {
+          months.set(key, { month: key, platformFee: 0, escrowHold: 0, escrowRelease: 0, refund: 0 });
+        }
+        const entry = months.get(key);
+        if (row._id.type === "platform_fee") entry.platformFee += row.amount;
+        if (row._id.type === "escrow_hold") entry.escrowHold += row.amount;
+        if (row._id.type === "escrow_release") entry.escrowRelease += row.amount;
+        if (row._id.type === "refund") entry.refund += row.amount;
+      });
+
+      return res.status(200).json({
+        status: "success",
+        data: {
+          timezone,
+          monthly: Array.from(months.values()),
+          byType: byType.map((row) => ({ type: row._id, amount: row.amount, count: row.count })),
+          topTutors: topTutors.map((row) => ({ userId: row._id, name: row.name, amount: row.amount })),
+        },
+      });
+    } catch (error) {
+      return res.status(500).json({
+        status: "failed",
+        message: "Unable to load finance analytics",
+      });
+    }
+  };
+
   static getWithdrawalRequests = async (req, res) => {
     try {
-      const page = parseNumber(req.query.page, 1);
-      const limit = parseNumber(req.query.limit, 20);
-      const skip = (page - 1) * limit;
+      const { page, limit, skip } = pageParams(req.query);
 
       const pipeline = [
         { $unwind: "$wallet.withdrawalHistory" },
@@ -1595,7 +1900,9 @@ class AdminController {
             withdrawal: "$wallet.withdrawalHistory",
           },
         },
-        { $sort: { "withdrawal.requestedAt": -1 } },
+        // Oldest first, so the requests that have waited longest are at the
+        // top of the queue (M18).
+        { $sort: { "withdrawal.requestedAt": 1, _id: 1 } },
         { $skip: skip },
         { $limit: limit },
       ];
@@ -1798,11 +2105,15 @@ class AdminController {
 
       // 1. Update the withdrawal history status to FAILED
       // 2. Refund the amount back to availableBalance
+      // $elemMatch: the same history entry must have this ID and still be
+      // PENDING (two separate conditions could match two different entries,
+      // letting a reject and an approve both apply).
       const updated = await UserModel.findOneAndUpdate(
         {
           _id: user._id,
-          "wallet.withdrawalHistory.transactionId": id,
-          "wallet.withdrawalHistory.status": "PENDING",
+          "wallet.withdrawalHistory": {
+            $elemMatch: { transactionId: id, status: "PENDING" },
+          },
         },
         {
           $set: {
@@ -1910,6 +2221,13 @@ class AdminController {
         });
       }
 
+      if (String(userId) === String(req.user._id)) {
+        return res.status(403).json({
+          status: "failed",
+          message: "You cannot adjust your own wallet",
+        });
+      }
+
       const user = await UserModel.findById(userId).lean();
       if (!user) {
         return res.status(404).json({
@@ -1927,38 +2245,71 @@ class AdminController {
 
       const incAmount = action === "add" ? adjustmentAmount : -adjustmentAmount;
 
-      const updatedUser = await UserModel.findByIdAndUpdate(
-        userId,
-        {
-          $inc: { "wallet.availableBalance": incAmount },
-        },
-        { new: true }
-      ).lean();
+      // The balance change, its ledger row and the audit log are written in
+      // one database transaction: either all of them are saved or none is, so
+      // a failed request can be retried without crediting twice.
+      let updatedUser = null;
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          updatedUser = await UserModel.findOneAndUpdate(
+            action === "deduct"
+              ? { _id: userId, "wallet.availableBalance": { $gte: adjustmentAmount } }
+              : { _id: userId },
+            { $inc: { "wallet.availableBalance": incAmount } },
+            { new: true, session }
+          ).lean();
 
-      const transaction = await TransactionModel.create({
-        userId: user._id,
-        type: "admin_adjustment",
-        amount: adjustmentAmount,
-        status: "completed",
-        relatedTo: { model: "User", id: req.user._id },
-        metadata: {
-          action,
-          reason: adminNote,
-        },
-      });
+          if (!updatedUser) {
+            throw new Error("WALLET_ADJUSTMENT_INSUFFICIENT_BALANCE");
+          }
 
-      await AdminLogModel.create({
-        adminId: req.user._id,
-        actionType: "WALLET_ADJUSTMENT",
-        targetId: user._id,
-        targetType: "User",
-        metadata: {
-          action,
-          amount: adjustmentAmount,
-          reason: adminNote,
-          transactionId: transaction._id,
-        },
-      });
+          const [transaction] = await TransactionModel.create(
+            [
+              {
+                userId: user._id,
+                type: "admin_adjustment",
+                amount: adjustmentAmount,
+                status: "completed",
+                relatedTo: { model: "User", id: req.user._id },
+                metadata: {
+                  action,
+                  reason: adminNote,
+                },
+              },
+            ],
+            { session }
+          );
+
+          await AdminLogModel.create(
+            [
+              {
+                adminId: req.user._id,
+                actionType: "WALLET_ADJUSTMENT",
+                targetId: user._id,
+                targetType: "User",
+                metadata: {
+                  action,
+                  amount: adjustmentAmount,
+                  reason: adminNote,
+                  transactionId: transaction._id,
+                },
+              },
+            ],
+            { session }
+          );
+        });
+      } catch (adjustmentError) {
+        if (adjustmentError?.message === "WALLET_ADJUSTMENT_INSUFFICIENT_BALANCE") {
+          return res.status(400).json({
+            status: "failed",
+            message: "User does not have enough available balance to deduct this amount",
+          });
+        }
+        throw adjustmentError;
+      } finally {
+        session.endSession();
+      }
 
       await NotificationModel.create({
         user: user._id,
@@ -2027,19 +2378,33 @@ class AdminController {
       // Using insertMany bypasses the post-save hook, 
       // which is intentional here to prevent SMTP rate-limiting/spamming 
       // when broadcasting to hundreds/thousands of users.
-      await NotificationModel.insertMany(notifications);
+      // The notifications and the audit log are saved together, so a failed
+      // request never leaves a broadcast that a retry would send again.
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          await NotificationModel.insertMany(notifications, { session });
 
-      await AdminLogModel.create({
-        adminId: req.user._id,
-        actionType: "SEND_BROADCAST",
-        targetId: req.user._id,
-        targetType: "User",
-        metadata: {
-          targetAudience,
-          title,
-          userCount: users.length,
-        },
-      });
+          await AdminLogModel.create(
+            [
+              {
+                adminId: req.user._id,
+                actionType: "SEND_BROADCAST",
+                targetId: req.user._id,
+                targetType: "User",
+                metadata: {
+                  targetAudience,
+                  title,
+                  userCount: users.length,
+                },
+              },
+            ],
+            { session }
+          );
+        });
+      } finally {
+        session.endSession();
+      }
 
       return res.status(200).json({
         status: "success",

@@ -14,6 +14,7 @@ import {
 import TutorSubmissionPanel from '../TutorSubmissionPanel';
 import OverdueBanner from '../OverdueBanner';
 import { Assignment } from '@/types/assignment';
+import { MatchedUserCard } from './MatchedUserCard';
 
 interface ActiveWorkspaceViewProps {
   assignment: Assignment;
@@ -50,11 +51,20 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
       assignment.status
     );
 
+  const revisionRequests = assignment.revisionRequests;
+  const latestRevision =
+    Array.isArray(revisionRequests) && revisionRequests.length
+      ? revisionRequests[revisionRequests.length - 1]
+      : undefined;
+  const latestRevisionNote = latestRevision?.note?.trim() || '';
+
   // Get matched user info to show in sidebar
   const matchedUser = isAssignmentStudent
     ? assignment.assignedTutor
     : assignment.student;
   const matchedRoleLabel = isAssignmentStudent ? 'Assigned Tutor' : 'Student Client';
+  // A budget of 0 is "no budget": `0 && ...` would render a literal 0.
+  const hasBudget = Number(assignment.budget || assignment.estimatedCost || 0) > 0;
 
   return (
     <div className="space-y-6">
@@ -124,6 +134,19 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
                 </div>
               )}
 
+            {/* The student's revision request, shown to the tutor */}
+            {isAssignmentTutor && assignment.status === 'revision_requested' && latestRevisionNote && (
+              <div className="bg-amber-50 rounded-2xl p-6 shadow-sm border border-amber-200">
+                <h3 className="text-base font-bold text-amber-900">Revision requested</h3>
+                {latestRevision?.requestedAt && (
+                  <p className="text-xs text-amber-700 mt-1">
+                    {new Date(latestRevision.requestedAt).toLocaleString()}
+                  </p>
+                )}
+                <p className="text-sm text-amber-900 mt-3 whitespace-pre-line">{latestRevisionNote}</p>
+              </div>
+            )}
+
             {/* Submit work panel for Tutor */}
             {isAssignmentTutor && assignment.paymentStatus === 'paid' && canTutorSubmitWork && (
               <TutorSubmissionPanel assignment={assignment} onSubmitted={() => refetch()} />
@@ -134,37 +157,17 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
           <div className="space-y-6">
             {/* Matched User Card */}
             {matchedUser && (
-              <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
-                <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-3 relative">
-                  <UserIcon size={28} className="text-gray-900" />
-                  <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-emerald-400 border-2 border-white rounded-full flex items-center justify-center">
-                    <CheckCircle size={10} className="text-white" />
-                  </span>
-                </div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1">{matchedRoleLabel}</p>
-                <h4 className="text-base font-bold text-gray-900">{matchedUser.name}</h4>
-                <p className="text-xs text-gray-400 mb-4 truncate">{matchedUser.email}</p>
-                <div className="flex gap-2">
-                  <button className="flex-1 bg-black hover:bg-gray-900 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors">
-                    View Profile
-                  </button>
-                  {isTutorRole ? (
-                    <button
-                      onClick={() => setReportStudentOpen(true)}
-                      className="w-10 bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center transition-colors"
-                    >
-                      <MessageSquare size={14} />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setReportOpen(true)}
-                      className="w-10 bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center transition-colors"
-                    >
-                      <MessageSquare size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
+              <MatchedUserCard
+                user={matchedUser}
+                roleLabel={matchedRoleLabel}
+                profileHref={
+                  isAssignmentStudent && matchedUser._id
+                    ? `/user/tutors/tutor-profile/${matchedUser._id}`
+                    : undefined
+                }
+                chatId={assignment.chatId}
+                onReport={() => (isTutorRole ? setReportStudentOpen(true) : setReportOpen(true))}
+              />
             )}
 
             {/* Required Deliverables */}
@@ -204,7 +207,7 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
           <div className="lg:col-span-2 space-y-6">
             {/* Description & Budget/Priority */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className={`bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 ${(assignment.budget || assignment.estimatedCost) ? 'md:col-span-2' : 'md:col-span-3'}`}>
+              <div className={`bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 ${hasBudget ? 'md:col-span-2' : 'md:col-span-3'}`}>
                 <h3 className="text-base font-bold text-gray-900 mb-4">Description</h3>
                 <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">{assignment.description}</p>
                 {assignment.topics && assignment.topics.length > 0 && (
@@ -218,7 +221,7 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
                 )}
               </div>
 
-              {(assignment.budget || assignment.estimatedCost) && (
+              {hasBudget && (
                 <div className="md:col-span-1 flex flex-col gap-6">
                   <div className="bg-black text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between flex-1 min-h-[160px]">
                     <div className="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center">

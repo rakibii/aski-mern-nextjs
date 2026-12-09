@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { computeGracePeriodEnd } from '../utils/assignmentRules.js';
 
 const assignmentSchema = new mongoose.Schema({
   // Basic assignment information
@@ -268,6 +269,12 @@ const assignmentSchema = new mongoose.Schema({
     type: Number,
     min: 0
   },
+  // The price agreed when a proposal or custom offer was accepted. Checkout
+  // charges exactly this amount; it is locked once payment starts.
+  agreedPrice: {
+    type: Number,
+    min: 0
+  },
   paymentGateway: {
     provider: {
       type: String,
@@ -300,6 +307,8 @@ const assignmentSchema = new mongoose.Schema({
       type: String,
       trim: true,
     },
+    // Set while an admin force-cancel is running, so it runs only once.
+    forceCancelStartedAt: Date,
     metadata: {
       type: mongoose.Schema.Types.Mixed,
       default: {},
@@ -355,7 +364,11 @@ assignmentSchema.pre('save', function(next) {
     this.isOverdue &&
     ['pending', 'created', 'proposal_received', 'submission_pending', 'in_progress'].includes(this.status)
   ) {
+    // Same as the overdue cron: the tutor keeps a grace period after the
+    // deadline before the student may cancel for a refund.
     this.status = 'overdue';
+    if (!this.overdueMarkedAt) this.overdueMarkedAt = new Date();
+    if (!this.gracePeriodEndsAt) this.gracePeriodEndsAt = computeGracePeriodEnd(this.deadline);
   }
   if (this.isModified('budget') && !this.isModified('estimatedCost')) {
     this.estimatedCost = this.budget ?? this.estimatedCost;

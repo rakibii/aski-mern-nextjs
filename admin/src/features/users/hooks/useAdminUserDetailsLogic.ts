@@ -4,6 +4,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { adminApi } from '@/lib/adminApi';
 import { AdminLogEntry } from '@/types/admin';
+import { isRestrictedStatus } from './useAdminUsersLogic';
 
 export const statusTone = (status?: string) => {
   switch (status) {
@@ -47,7 +48,9 @@ export const useAdminUserDetailsLogic = () => {
   const assignments = (details?.assignments as Record<string, any>[]) || [];
   const activity = (details?.recentActivity as AdminLogEntry[]) || [];
 
-  const isBanned = user?.status === 'banned';
+  // Suspended accounts (from reports) can be restored the same way (M15).
+  const isBanned = isRestrictedStatus(user?.status);
+  const isSuspended = user?.status === 'suspended';
   const roles = useMemo(() => (Array.isArray(user?.roles) ? user.roles : []), [user?.roles]);
   const roleLabel = useMemo(() => {
     if (roles.includes('admin')) return 'Admin';
@@ -122,6 +125,7 @@ export const useAdminUserDetailsLogic = () => {
     assignments,
     activity,
     isBanned,
+    isSuspended,
     roles,
     roleLabel,
     openModal,

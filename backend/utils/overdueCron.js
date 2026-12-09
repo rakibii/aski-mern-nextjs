@@ -3,9 +3,10 @@ import AssignmentModel from '../models/Assignment.js';
 import NotificationModel from '../models/Notification.js';
 import UserModel from '../models/User.js';
 import logger from '../utils/logger.js';
-
-/** Grace period (in hours) after the deadline before the student can cancel */
-const GRACE_PERIOD_HOURS = 24;
+import { computeGracePeriodEnd } from './assignmentRules.js';
+import SessionModel from '../models/Session.js';
+import TransactionModel from '../models/Transaction.js';
+import { pendingHoldCutoff } from './sessionSlots.js';
 
 /**
  * Statuses that should transition to "overdue" once the deadline passes.
@@ -42,9 +43,7 @@ const markOverdueAssignments = async (socketManager) => {
     );
 
     for (const assignment of overdueAssignments) {
-      const gracePeriodEnd = new Date(
-        assignment.deadline.getTime() + GRACE_PERIOD_HOURS * 60 * 60 * 1000
-      );
+      const gracePeriodEnd = computeGracePeriodEnd(assignment.deadline);
 
       const marked = await AssignmentModel.updateOne(
         {
@@ -155,6 +154,48 @@ export const recalculateTutorDeliveryRate = async (tutorId) => {
 };
 
 /**
+ * Cancel unpaid session bookings whose payment page was abandoned, so they
+ * stop holding the tutor's slot. A payment that still completes later can
+ * revive the booking if the slot is free (see verifyAndApplySessionPayment).
+ */
+export const expireStalePendingSessions = async (now = new Date()) => {
+  try {
+    const stale = await SessionModel.find({
+      status: 'pending_payment',
+      paymentStatus: 'pending',
+      createdAt: { $lt: pendingHoldCutoff(now) },
+    })
+      .select('_id')
+      .lean();
+
+    if (stale.length === 0) return 0;
+
+    const ids = stale.map((session) => session._id);
+    const result = await SessionModel.updateMany(
+      { _id: { $in: ids }, status: 'pending_payment', paymentStatus: 'pending' },
+      { $set: { status: 'cancelled', 'paymentGateway.status': 'expired' } }
+    );
+    await TransactionModel.updateMany(
+      {
+        type: 'escrow_hold',
+        'relatedTo.model': 'Session',
+        'relatedTo.id': { $in: ids },
+        status: 'pending',
+      },
+      { $set: { status: 'cancelled', 'metadata.cancellationSource': 'payment_hold_expired' } }
+    );
+
+    if (result.modifiedCount) {
+      logger.info(`⏰ Expired ${result.modifiedCount} unpaid session booking(s)`);
+    }
+    return result.modifiedCount || 0;
+  } catch (error) {
+    logger.error('⏰ Pending session expiry error:', error);
+    return 0;
+  }
+};
+
+/**
  * Start the overdue assignment cron job.
  * Runs every 15 minutes.
  */
@@ -162,6 +203,7 @@ export const startOverdueCron = (socketManager) => {
   // Run every 15 minutes: "*/15 * * * *"
   cron.schedule('*/15 * * * *', () => {
     markOverdueAssignments(socketManager);
+    expireStalePendingSessions();
   });
 
   logger.info('⏰ Overdue assignment cron job started (every 15 minutes)');
@@ -169,5 +211,6 @@ export const startOverdueCron = (socketManager) => {
   // Also run once immediately on startup after a short delay
   setTimeout(() => {
     markOverdueAssignments(socketManager);
+    expireStalePendingSessions();
   }, 10000);
 };

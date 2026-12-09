@@ -5,6 +5,7 @@ import fs from 'fs';
 import ProposalController from '../controllers/proposalController.js';
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
+import sanitizeInput from '../middlewares/sanitizeInput.js';
 
 const router = express.Router();
 
@@ -74,7 +75,7 @@ router.use(checkUserAuth);
 // Routes
 
 // Create a new proposal (POST /api/proposals)
-router.post('/', uploadProposalFiles.array('attachments', 5), ProposalController.createProposal);
+router.post('/', uploadProposalFiles.array('attachments', 5), sanitizeInput, ProposalController.createProposal);
 
 // Get proposals by tutor (GET /api/proposals/tutor)
 router.get('/tutor', ProposalController.getProposalsByTutor);
@@ -92,7 +93,7 @@ router.get('/assignment/:assignmentId', ProposalController.getProposalsByAssignm
 router.get('/:proposalId', ProposalController.getProposal);
 
 // Update a proposal (PUT /api/proposals/:proposalId)
-router.put('/:proposalId', uploadProposalFiles.array('attachments', 5), ProposalController.updateProposal);
+router.put('/:proposalId', uploadProposalFiles.array('attachments', 5), sanitizeInput, ProposalController.updateProposal);
 
 // Accept a proposal (PATCH /api/proposals/:proposalId/accept)
 router.patch('/:proposalId/accept', ProposalController.acceptProposal);

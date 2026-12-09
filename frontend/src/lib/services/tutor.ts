@@ -123,17 +123,13 @@ export const tutorApi = createApi({
     }),
 
     // Save quiz result
+    // The server grades the answers against the quiz it generated.
     saveQuizResult: builder.mutation<
       TutorResponse,
       {
-        subject: string;
-        topics: string[];
-        totalQuestions: number;
-        correctAnswers: number;
-        score: number;
+        quizId: string;
+        answers: { questionId: number; selectedAnswer: number | null }[];
         timeSpent: number;
-        topicPerformance?: Record<string, any>;
-        answers?: any[];
         quizType?: string;
       }
     >({

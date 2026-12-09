@@ -138,12 +138,13 @@ export const assignmentsApi = createApi({
     // Initialize gateway payment for assignment
     processPayment: builder.mutation<
       PaymentCheckoutResponse,
-      { id: string; amount?: number; method?: string }
+      { id: string; method?: string }
     >({
-      query: ({ id, amount, method }) => ({
+      // The server charges the agreed price; the browser never sends an amount.
+      query: ({ id, method }) => ({
         url: `/${id}/payment`,
         method: 'POST',
-        body: { amount, method },
+        body: { method },
       }),
       invalidatesTags: (result, error, { id }) => [{ type: 'Assignment', id }, 'Assignments'],
     }),
@@ -197,16 +198,14 @@ export const assignmentsApi = createApi({
     }),
 
     // Get assignment statistics
+    // Counts by status over all of the user's assignments (not one page).
     getAssignmentStats: builder.query<
       {
         status: string;
         data: {
           totalAssignments: number;
-          pendingAssignments: number;
-          completedAssignments: number;
-          assignedAssignments: number;
-          averageRating: number;
-          totalEarnings: number;
+          statusBreakdown: { _id: string; count: number; totalCost: number }[];
+          totalEstimatedValue: number;
         };
       },
       void
@@ -215,6 +214,7 @@ export const assignmentsApi = createApi({
         url: '/stats',
         method: 'GET',
       }),
+      providesTags: ['Assignments'],
     }),
   }),
 });

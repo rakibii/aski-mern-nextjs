@@ -1,9 +1,10 @@
+import crypto from "crypto";
 import transporter from "../config/emailConfig.js";
 import EmailVerificationModel from "../models/EmailVerification.js";
 
 const sendEmailVerifyOTP = async (req, user) => {
-    // Generate a random 4-digit Number
-    const otp = Math.floor(1000 + Math.random() * 9000);
+    // Generate a random 4-digit code with a cryptographic random source
+    const otp = crypto.randomInt(1000, 10000);
 
     //OTP Verification Link
     const otpVerifyLink = `${process.env.FRONTEND_HOST}/account/verify-email`;

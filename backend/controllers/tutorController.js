@@ -2,6 +2,9 @@ import TutorApplicationModel from "../models/TutorApplication.js";
 import QuizResultModel from "../models/QuizResult.js";
 import { isFeatureEnabled } from "../utils/featureFlags.js";
 import UserModel from "../models/User.js";
+import { isApprovedTutor } from "../utils/authRole.js";
+import { claimQuizAttempt } from "./quizController.js";
+import { gradeQuiz } from "../utils/quizGrading.js";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -136,32 +139,18 @@ class TutorController {
         "No existing application found, proceeding with submission..."
       );
 
-      // Save quiz result first
+      // Save quiz result first. The answers are graded here against the quiz
+      // stored on the server (the browser never sees the correct answers);
+      // a score sent by the browser is ignored.
       let quizResultId = null;
-      if (quizSummary) {
-        // Validate and clean quiz summary data
-        const {
-          totalQuestions = 0,
-          correctAnswers = 0,
-          score = 0,
-          timeSpent = 0,
-          topicPerformance = {},
-          answeredQuestions = 0,
-        } = quizSummary;
-
-        // Convert to numbers safely
-        const validTotalQuestions = Number(totalQuestions) || 0;
-        const validScore = Number(score) || 0;
-        const validCorrectAnswers = Number(correctAnswers) || validScore;
-        const validIncorrectAnswers = validTotalQuestions - validScore;
-        const validTimeSpent = Number(timeSpent) || 0;
-
-        // Calculate percentage safely
-        const percentage =
-          validTotalQuestions > 0
-            ? Math.round((validScore / validTotalQuestions) * 100)
-            : 0;
-
+      const quizId = typeof quizSummary?.quizId === "string" ? quizSummary.quizId : "";
+      if (quizRequired && !quizId) {
+        return res.status(400).json({
+          status: "failed",
+          message: "Please take the quiz again before submitting your application.",
+        });
+      }
+      if (quizId) {
         // Ensure we have required subject and topics
         if (!academicInfo?.subject || !academicInfo?.topics?.length) {
           return res.status(400).json({
@@ -170,39 +159,35 @@ class TutorController {
           });
         }
 
-        // Process topic performance
-        const processedTopicPerformance = {};
-        if (topicPerformance && typeof topicPerformance === "object") {
-          Object.keys(topicPerformance).forEach((topic) => {
-            const perf = topicPerformance[topic];
-            if (perf && typeof perf === "object") {
-              const total = Number(perf.total) || 0;
-              const correct = Number(perf.correct) || 0;
-              processedTopicPerformance[topic] = {
-                total,
-                correct,
-                percentage: total > 0 ? Math.round((correct / total) * 100) : 0,
-              };
-            }
+        const attempt = await claimQuizAttempt(quizId, userId);
+        if (!attempt) {
+          return res.status(400).json({
+            status: "failed",
+            message: "Your quiz has expired or was already used. Please take the quiz again.",
+          });
+        }
+        if (attempt.subject !== String(academicInfo.subject).replace(/\s+/g, " ").trim()) {
+          return res.status(400).json({
+            status: "failed",
+            message: "This quiz was for a different subject. Please take the quiz again.",
           });
         }
 
+        const graded = gradeQuiz(attempt.questions, quizSummary.answers);
         const quizResult = new QuizResultModel({
           user: userId,
           subject: academicInfo.subject,
           topics: Array.isArray(academicInfo.topics)
             ? academicInfo.topics
             : [academicInfo.subject],
-          totalQuestions: validTotalQuestions,
-          correctAnswers: validCorrectAnswers,
-          incorrectAnswers: validIncorrectAnswers,
-          score: validScore,
-          percentage: percentage,
-          timeSpent: validTimeSpent,
-          topicPerformance: processedTopicPerformance,
-          answers: Array.isArray(quizSummary.answers)
-            ? quizSummary.answers
-            : [],
+          totalQuestions: graded.totalQuestions,
+          correctAnswers: graded.correctAnswers,
+          incorrectAnswers: graded.incorrectAnswers,
+          score: graded.score,
+          percentage: graded.percentage,
+          timeSpent: Math.max(0, Number(quizSummary.timeSpent) || 0),
+          topicPerformance: graded.topicPerformance,
+          answers: graded.answers,
           quizType: "onboarding",
         });
 
@@ -283,12 +268,15 @@ class TutorController {
         });
       }
 
-      // Update user's onboarding status
+      // Update user's onboarding status. An approved teacher applying for
+      // another subject stays approved (and listed) while it is reviewed.
       try {
-        await UserModel.findByIdAndUpdate(userId, {
-          onboardingStatus: "under_review",
-        });
-        console.log("User onboarding status updated");
+        if (!isApprovedTutor(req.user)) {
+          await UserModel.findByIdAndUpdate(userId, {
+            onboardingStatus: "under_review",
+          });
+          console.log("User onboarding status updated");
+        }
       } catch (userUpdateError) {
         console.error("User update error:", userUpdateError);
         // This is not critical, so we don't fail the request
@@ -424,10 +412,17 @@ class TutorController {
           onboardingStatus: "completed",
         });
       } else if (status === "rejected") {
-        // Reset user onboarding status if rejected
-        await UserModel.findByIdAndUpdate(application.user, {
-          onboardingStatus: "incomplete",
-        });
+        // Reset user onboarding status if rejected, unless the person is
+        // already an approved teacher (an application for another subject
+        // being turned down must not take away their teacher role).
+        const applicant = await UserModel.findById(application.user)
+          .select("roles onboardingStatus status")
+          .lean();
+        if (!isApprovedTutor(applicant)) {
+          await UserModel.findByIdAndUpdate(application.user, {
+            onboardingStatus: "rejected",
+          });
+        }
       }
 
       await application.save();

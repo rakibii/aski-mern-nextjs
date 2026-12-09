@@ -48,11 +48,13 @@ test(
         password: "Password123!",
         roles: ["tutor"],
       });
+      // Only an approved teacher can be assigned (code review H2/H12).
       const tutor = await UserModel.create({
         name: `Assign Tutor ${seed}`,
         email: `assign-tutor-${seed}@example.com`,
         password: "Password123!",
-        roles: ["tutor"],
+        roles: ["user", "tutor"],
+        onboardingStatus: "approved",
       });
       const admin = await UserModel.create({
         name: `Assign Admin ${seed}`,

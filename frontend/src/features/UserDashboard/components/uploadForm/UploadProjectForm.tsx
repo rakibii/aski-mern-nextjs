@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import useCurrency from '@/lib/hooks/useCurrency';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,6 +12,7 @@ import { useFileUpload } from './hooks/useFileUpload';
 import { useTopics } from './hooks/useTopics';
 import { useFormSubmit } from './hooks/useFormSubmit';
 import type { UploadProjectFormProps, AssignmentFormData } from '@/types/uploadForm';
+import { fileFromSavedAttachment, toLocalDateTimeInput } from './utils';
 
 const UploadProjectForm = ({
   onSubmit,
@@ -23,6 +24,7 @@ const UploadProjectForm = ({
   advanced = false,
   requestedTutorId,
   requestedTutorName,
+  initialData,
 }: UploadProjectFormProps) => {
   const { currency } = useCurrency();
   const [isAdvanced, setIsAdvanced] = useState(advanced);
@@ -38,6 +40,46 @@ const UploadProjectForm = ({
 
   const fileUpload = useFileUpload();
   const topicsHook = useTopics();
+
+  // Restore a form that was filled in before signing in. The fields are set
+  // while rendering when a new saved form arrives (no extra render pass).
+  const [restoredForm, setRestoredForm] = useState<typeof initialData>(null);
+  if (initialData && initialData !== restoredForm) {
+    setRestoredForm(initialData);
+    const deadline = initialData.deadline ? toLocalDateTimeInput(initialData.deadline) : '';
+    const budget =
+      Number(initialData.estimatedCost) > 0 ? Number(initialData.estimatedCost) : undefined;
+    setFields((prev) => ({
+      ...prev,
+      title: initialData.projectName || initialData.title || prev.title,
+      description: initialData.description || prev.description,
+      deadline: deadline || prev.deadline,
+      subject:
+        initialData.subject && initialData.subject !== 'General' ? initialData.subject : prev.subject,
+      budget: budget ?? prev.budget,
+      requestOneToOneSession: Boolean(initialData.requestOneToOneSession),
+      videoExplanation: Boolean(initialData.videoExplanation),
+    }));
+    if (Array.isArray(initialData.topics) && initialData.topics.length) {
+      topicsHook.replaceTopics(initialData.topics);
+    }
+    if (budget || initialData.attachments?.length || initialData.topics?.length) {
+      setIsAdvanced(true);
+    }
+  }
+
+  // Saved files are rebuilt in an effect, because adding them creates
+  // preview URLs.
+  const restoredFilesRef = useRef<unknown>(null);
+  const { addFiles } = fileUpload;
+  useEffect(() => {
+    if (!initialData || restoredFilesRef.current === initialData) return;
+    restoredFilesRef.current = initialData;
+    const restoredFiles = (initialData.attachments || [])
+      .map((attachment) => fileFromSavedAttachment(attachment))
+      .filter((file): file is File => Boolean(file));
+    if (restoredFiles.length) addFiles(restoredFiles);
+  }, [initialData, addFiles]);
 
   const resetAll = () => {
     setFields({
@@ -137,7 +179,7 @@ const UploadProjectForm = ({
             onChange={(e) => setFields((prev) => ({ ...prev, deadline: e.target.value }))}
             className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent text-sm sm:text-base"
             required
-            min={new Date().toISOString().slice(0, 16)}
+            min={toLocalDateTimeInput(new Date())}
           />
         </div>
 

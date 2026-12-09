@@ -21,7 +21,9 @@ const studentFormSchema = new mongoose.Schema({
       url: String,
       buffer: Buffer // Store file data as buffer
     }],
-    estimatedCost: Number
+    estimatedCost: Number,
+    requestOneToOneSession: Boolean,
+    videoExplanation: Boolean
   },
   user: {
     type: mongoose.Schema.Types.ObjectId,

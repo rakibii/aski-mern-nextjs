@@ -21,23 +21,21 @@ export interface User {
   is_verified: boolean;
 }
 
+// The browser never receives the correct answers: they stay on the server,
+// which grades the quiz when the application is submitted.
 export interface QuizQuestion {
   id: number;
   question: string;
   options: string[];
-  correctAnswer: number;
-  explanation: string;
   topic: string;
 }
 
 export interface QuizSummary {
-  score: number;
+  quizId?: string;
   totalQuestions: number;
-  correctAnswers: number;
-  incorrectAnswers: number;
+  answeredQuestions: number;
   timeSpent: number;
-  topicPerformance: Record<string, any>;
-  answers?: any[];
+  answers: { questionId: number; selectedAnswer: number | null }[];
 }
 
 export interface FormData {
@@ -90,8 +88,13 @@ export const useTutorOnboardingLogic = () => {
   const [applicationSubmitted, setApplicationSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [existingApplication, setExistingApplication] = useState<any>(null);
+  // The last application when it was turned down: shown as information while
+  // the person applies again.
+  const [previousApplication, setPreviousApplication] = useState<any>(null);
+  const [quizId, setQuizId] = useState<string>('');
   const [isFlowReady, setIsFlowReady] = useState(false);
   const hasTriggeredLogoutRef = useRef(false);
+  const hasRedirectedRef = useRef(false);
 
   const [initialFormValues, setInitialFormValues] = useState<Partial<FormData>>({});
 
@@ -147,8 +150,13 @@ export const useTutorOnboardingLogic = () => {
         if (draft.tempFormData) {
           setTempFormData(draft.tempFormData);
         }
-        if (draft.quizQuestions) {
+        // A saved quiz is only usable with its server-side quiz ID (older
+        // drafts without one are dropped, and the quiz is generated again).
+        if (draft.quizQuestions && typeof draft.quizId === 'string' && draft.quizId) {
           setQuizQuestions(draft.quizQuestions);
+          setQuizId(draft.quizId);
+        } else if (draft.currentStep === 2) {
+          setCurrentStep(1);
         }
       } catch (err) {
         console.error('Failed to parse tutor onboarding draft:', err);
@@ -225,8 +233,9 @@ export const useTutorOnboardingLogic = () => {
               topics: values.topics,
             }).unwrap();
 
-            if (response?.data?.questions) {
+            if (response?.data?.questions && response?.data?.quizId) {
               setQuizQuestions(response.data.questions);
+              setQuizId(response.data.quizId);
               setCurrentStep(2);
             } else {
               throw new Error('Failed to generate quiz - no questions received');
@@ -275,7 +284,8 @@ export const useTutorOnboardingLogic = () => {
           subject: formValues.subject,
           topics: formValues.topics,
         },
-        quizSummary: quizSummary,
+        // The answers are graded on the server against this quiz.
+        quizSummary: quizSummary ? { ...quizSummary, quizId } : null,
         documents: {
           certificate: formValues.certificate || undefined,
           profilePicture: formValues.profilePicture || undefined,
@@ -350,9 +360,10 @@ export const useTutorOnboardingLogic = () => {
       currentStep,
       tempFormData,
       quizQuestions,
+      quizId,
     };
     localStorage.setItem('tutor_onboarding_draft', JSON.stringify(draft));
-  }, [currentStep, tempFormData, quizQuestions]);
+  }, [currentStep, tempFormData, quizQuestions, quizId]);
 
   // Sync user profile query data to state
   useEffect(() => {
@@ -361,31 +372,58 @@ export const useTutorOnboardingLogic = () => {
     }
   }, [userData, userSuccess]);
 
-  // Handle backend existing application redirects and state
-  useEffect(() => {
-    if (applicationData && applicationSuccess) {
-      if (applicationData.application?.applicationStatus === 'approved') {
-        router.replace('/user/dashboard');
-        return;
-      }
+  // Where the person belongs is decided by their own onboarding status, not
+  // by their latest application: a teacher who was demoted (old application
+  // "approved") used to bounce between the dashboard and this page forever,
+  // and a rejected applicant was shown the waiting screen and signed out.
+  const accountUser = userData?.user;
+  const onboardingStatus = accountUser?.onboardingStatus;
+  const isApprovedTeacher =
+    Boolean(accountUser?.roles?.includes('tutor')) &&
+    (onboardingStatus === 'approved' || onboardingStatus === 'completed');
 
-      setExistingApplication(applicationData.application);
-      // Database-approved or pending applications force step 3
-      setCurrentStep(3);
+  useEffect(() => {
+    if (!userSuccess || !accountUser) return;
+
+    if (isApprovedTeacher) {
+      if (!hasRedirectedRef.current) {
+        hasRedirectedRef.current = true;
+        router.replace('/user/dashboard');
+      }
+      return;
     }
-  }, [applicationData, applicationSuccess, router]);
+
+    const latest = applicationSuccess ? applicationData?.application : null;
+    if (onboardingStatus === 'under_review') {
+      // Submitted and waiting for an admin.
+      setExistingApplication(latest || null);
+      setCurrentStep(3);
+      return;
+    }
+
+    // pending, incomplete or rejected: the application form stays open.
+    setExistingApplication(null);
+    setPreviousApplication(latest?.applicationStatus === 'rejected' ? latest : null);
+  }, [
+    userSuccess,
+    accountUser,
+    isApprovedTeacher,
+    onboardingStatus,
+    applicationData,
+    applicationSuccess,
+    router,
+  ]);
 
   // Eliminate race-conditions and flickers: only render when all queries have loaded and no active redirects are taking place
   useEffect(() => {
-    const isApproved = applicationData?.application?.applicationStatus === 'approved';
-    if (isApproved) return; // Keep rendering loading skeleton while redirecting
+    if (isApprovedTeacher) return; // Keep rendering loading skeleton while redirecting
 
     if (applicationLoading || userLoading) return;
 
     if ((applicationSuccess || applicationError) && (userSuccess || !userData)) {
       setIsFlowReady(true);
     }
-  }, [applicationLoading, userLoading, applicationSuccess, applicationError, userSuccess, userData, applicationData]);
+  }, [applicationLoading, userLoading, applicationSuccess, applicationError, userSuccess, userData, isApprovedTeacher]);
 
   // Countdown timer for Step 3
   useEffect(() => {
@@ -411,6 +449,7 @@ export const useTutorOnboardingLogic = () => {
     errorMessage,
     setErrorMessage,
     existingApplication,
+    previousApplication,
     isFlowReady,
     logoutAndGoHome,
     handleFinalSubmit,

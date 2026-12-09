@@ -1,6 +1,9 @@
 import dotenv from "dotenv";
 dotenv.config();
 
+// Must come before any router is created: makes errors thrown by async route
+// handlers reach the error middleware instead of crashing the process.
+import "./utils/expressAsyncErrors.js";
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -47,6 +50,7 @@ import {
   notFoundHandler,
 } from "./middlewares/errorMiddleware.js";
 import { startOverdueCron } from "./utils/overdueCron.js";
+import sanitizeInput from "./middlewares/sanitizeInput.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -311,6 +315,10 @@ const startServer = async () => {
 
     // Cookie parser with error handling
     app.use(cookieParser());
+
+    // Strip MongoDB query operators ("$ne", "$regex", ...) from request input
+    // so request values can never act as query operators.
+    app.use(sanitizeInput);
 
     // Passport initialization
     app.use(passport.initialize());
@@ -849,29 +857,14 @@ const restartServer = async (reason = "unknown") => {
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM", 0));
 process.on("SIGINT", () => gracefulShutdown("SIGINT", 0));
 
-// Handle unhandled promise rejections with restart
-process.on("unhandledRejection", async (err, promise) => {
+// An unhandled promise rejection is logged, not treated as fatal. Restarting
+// (or exiting under pm2) here let anyone take the server down with one bad
+// request. Errors from route handlers now reach the error middleware instead
+// (see utils/expressAsyncErrors.js); anything that still ends up here is a bug
+// to fix, not a reason to drop every user's connection.
+process.on("unhandledRejection", (err, promise) => {
   logger.error(`❌ Unhandled Promise Rejection at:`, promise, `reason:`, err);
-  logger.error(`Stack trace:`, err.stack);
-
-  if (process.env.pm_id !== undefined) {
-    return gracefulShutdown("unhandled_promise_rejection", 1);
-  }
-
-  // Don't restart for headers already sent errors in development
-  if (
-    err.message &&
-    err.message.includes("Cannot set headers after they are sent")
-  ) {
-    logger.warn("Headers already sent error detected, attempting restart...");
-    setTimeout(() => {
-      restartServer("headers_already_sent");
-    }, 1000);
-  } else {
-    setTimeout(() => {
-      restartServer("unhandled_promise_rejection");
-    }, 1000);
-  }
+  logger.error(`Stack trace:`, err?.stack);
 });
 
 // Handle uncaught exceptions with restart

@@ -1,5 +1,37 @@
+import crypto from 'crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import QuizResultModel from '../models/QuizResult.js';
+import QuizAttemptModel from '../models/QuizAttempt.js';
+import { gradeQuiz, publicQuestion, shuffleQuestionOptions } from '../utils/quizGrading.js';
+
+// Stores the quiz with its answers on the server and returns what the browser
+// may see: the questions and options, without the correct answers.
+const storeQuizAttempt = async ({ subject, topics, questions }) => {
+  const prepared = questions.map((question, index) =>
+    shuffleQuestionOptions({ ...question, id: index + 1 })
+  );
+  const quizId = crypto.randomUUID();
+  await QuizAttemptModel.create({
+    quizId,
+    subject: cleanText(subject),
+    topics: (Array.isArray(topics) ? topics : []).map((topic) => cleanText(topic)).filter(Boolean),
+    questions: prepared,
+  });
+  return { quizId, questions: prepared.map(publicQuestion) };
+};
+
+/**
+ * Loads an unused quiz attempt and marks it used, so one quiz can be graded
+ * only once. Returns null when the quiz is unknown, expired or already used.
+ */
+export const claimQuizAttempt = async (quizId, userId) => {
+  if (typeof quizId !== 'string' || !quizId) return null;
+  return QuizAttemptModel.findOneAndUpdate(
+    { quizId, usedAt: null },
+    { $set: { usedAt: new Date(), user: userId } },
+    { new: true }
+  ).lean();
+};
 
 const hasGeminiKey = Boolean(process.env.GEMINI_KEY);
 const genAI = hasGeminiKey ? new GoogleGenerativeAI(process.env.GEMINI_KEY) : null;
@@ -102,19 +134,25 @@ export const generateQuiz = async (req, res) => {
       });
     }
 
+    if (typeof subject !== 'string' || !topics.every((topic) => typeof topic === 'string')) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid request. Subject and topics must be text.'
+      });
+    }
+
     const fallbackQuiz = buildFallbackQuiz(subject, topics, questionCount);
 
     if (!genAI) {
+      const stored = await storeQuizAttempt({ subject, topics, questions: fallbackQuiz });
       return res.status(200).json({
         success: true,
         data: {
+          quizId: stored.quizId,
           subject,
           topics,
-          questionCount: fallbackQuiz.length,
-          questions: fallbackQuiz.map((question, index) => ({
-            id: index + 1,
-            ...question,
-          })),
+          questionCount: stored.questions.length,
+          questions: stored.questions,
         },
         warning: "Quiz generated using fallback content.",
       });
@@ -162,16 +200,15 @@ export const generateQuiz = async (req, res) => {
         ? "Quiz generated using fallback content due to rate limits."
         : "Quiz generated using fallback content due to a generation error.";
 
+      const stored = await storeQuizAttempt({ subject, topics, questions: fallbackQuiz });
       return res.status(200).json({
         success: true,
         data: {
+          quizId: stored.quizId,
           subject,
           topics,
-          questionCount: fallbackQuiz.length,
-          questions: fallbackQuiz.map((question, index) => ({
-            id: index + 1,
-            ...question,
-          })),
+          questionCount: stored.questions.length,
+          questions: stored.questions,
         },
         warning: warningMessage,
       });
@@ -191,13 +228,16 @@ export const generateQuiz = async (req, res) => {
       topic: question.topic || topics[0]
     }));
 
+    // The correct answers stay on the server; the browser gets a quiz ID.
+    const stored = await storeQuizAttempt({ subject, topics, questions: validatedQuiz });
     res.json({
       success: true,
       data: {
+        quizId: stored.quizId,
         subject,
         topics,
-        questionCount: validatedQuiz.length,
-        questions: validatedQuiz
+        questionCount: stored.questions.length,
+        questions: stored.questions
       }
     });
     
@@ -219,60 +259,32 @@ export const generateQuiz = async (req, res) => {
 export const saveQuizResult = async (req, res) => {
   try {
     const userId = req.user._id;
-    console.log("saveQuizResult userId::", userId, "Req body::", req.body);
-    const { 
-      subject, 
-      topics, 
-      totalQuestions, 
-      correctAnswers, 
-      incorrectAnswers, 
-      score, 
-      timeSpent, 
-      topicPerformance, 
-      answers,
-      questions,
-      quizType = 'practice'
-    } = req.body;
+    const { quizId, answers, timeSpent, quizType = 'practice' } = req.body || {};
 
-    // Validate required fields
-    if (!subject || !topics || totalQuestions === undefined || score === undefined) {
+    // The score is worked out here from the quiz stored on the server; a
+    // score sent by the browser is ignored.
+    const attempt = await claimQuizAttempt(quizId, userId);
+    if (!attempt) {
       return res.status(400).json({
         success: false,
-        error: 'Missing required fields: subject, topics, totalQuestions, and score are required'
+        error: 'This quiz has expired or was already submitted. Please take the quiz again.'
       });
     }
 
-    // Calculate percentage
-    const percentage = Math.round((score / totalQuestions) * 100);
-
-    // Process answers to include complete quiz data
-    let processedAnswers = [];
-    if (answers && Array.isArray(answers)) {
-      processedAnswers = answers.map((answer, index) => ({
-        questionId: answer.questionId || index + 1,
-        question: answer.question || (questions && questions[index] ? questions[index].question : ''),
-        options: answer.options || (questions && questions[index] ? questions[index].options : []),
-        selectedAnswer: answer.selectedAnswer !== undefined ? answer.selectedAnswer : null,
-        correctAnswer: answer.correctAnswer !== undefined ? answer.correctAnswer : (questions && questions[index] ? questions[index].correctAnswer : null),
-        isCorrect: answer.selectedAnswer === answer.correctAnswer,
-        topic: answer.topic || (questions && questions[index] ? questions[index].topic : '')
-      }));
-    }
-
-    // Create quiz result
+    const graded = gradeQuiz(attempt.questions, answers);
     const quizResult = new QuizResultModel({
       user: userId,
-      subject,
-      topics: Array.isArray(topics) ? topics : [topics],
-      totalQuestions,
-      correctAnswers: correctAnswers || score,
-      incorrectAnswers: incorrectAnswers || (totalQuestions - score),
-      score,
-      percentage,
-      timeSpent: timeSpent || 0,
-      topicPerformance: topicPerformance || {},
-      answers: processedAnswers,
-      quizType,
+      subject: attempt.subject,
+      topics: attempt.topics?.length ? attempt.topics : [attempt.subject],
+      totalQuestions: graded.totalQuestions,
+      correctAnswers: graded.correctAnswers,
+      incorrectAnswers: graded.incorrectAnswers,
+      score: graded.score,
+      percentage: graded.percentage,
+      timeSpent: Math.max(0, Number(timeSpent) || 0),
+      topicPerformance: graded.topicPerformance,
+      answers: graded.answers,
+      quizType: ['practice', 'assessment'].includes(quizType) ? quizType : 'practice',
       status: 'completed'
     });
 
@@ -283,10 +295,10 @@ export const saveQuizResult = async (req, res) => {
       message: 'Quiz result saved successfully',
       data: {
         resultId: quizResult._id,
-        score,
-        percentage,
-        totalQuestions,
-        answers: processedAnswers
+        score: graded.score,
+        percentage: graded.percentage,
+        totalQuestions: graded.totalQuestions,
+        answers: graded.answers
       }
     });
 

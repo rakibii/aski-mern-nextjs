@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { skipToken } from '@reduxjs/toolkit/query';
 import useSWR from 'swr';
@@ -20,6 +20,17 @@ export const formatDate = (value?: string) => {
   return date.toLocaleString();
 };
 
+// The value a datetime-local input expects, in the admin's own time zone.
+const toLocalDateTimeInput = (value?: string) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+};
+
 export const useAdminAssignmentDetailsLogic = () => {
   const params = useParams<{ id: string }>();
   const assignmentId = params?.id;
@@ -37,6 +48,9 @@ export const useAdminAssignmentDetailsLogic = () => {
     deadline: '',
   });
 
+  // Values as loaded, so a save sends only the fields the admin changed.
+  const loadedRef = useRef({ budget: '', deadline: '' });
+
   const { data, error, isLoading, mutate } = useSWR(
     assignmentId ? ['admin-assignment', assignmentId] : null,
     () => adminApi.assignments.getById(assignmentId)
@@ -53,15 +67,19 @@ export const useAdminAssignmentDetailsLogic = () => {
 
   useEffect(() => {
     if (assignment) {
-      const deadline = assignment.deadline ? new Date(assignment.deadline) : null;
+      // The deadline keeps its time of day, shown in local time. It used to be
+      // cut to a UTC date, so every save moved it to UTC midnight.
+      const deadline = toLocalDateTimeInput(assignment.deadline);
+      const budgetNumber = Number(assignment.budget ?? assignment.estimatedCost ?? 0);
+      const budget = Number.isFinite(budgetNumber) && budgetNumber > 0 ? String(budgetNumber) : '';
+      loadedRef.current = { budget, deadline };
       setFormData({
         title: assignment.title || '',
         description: assignment.description || '',
         subject: assignment.subject || '',
         status: assignment.status || 'pending',
-        budget: String(assignment.budget ?? assignment.estimatedCost ?? ''),
-        deadline:
-          deadline && !Number.isNaN(deadline.getTime()) ? deadline.toISOString().slice(0, 10) : '',
+        budget,
+        deadline,
       });
     }
   }, [assignment]);
@@ -94,21 +112,36 @@ export const useAdminAssignmentDetailsLogic = () => {
 
   const handleSave = async () => {
     if (!assignment?._id) return;
-    const budgetValue = Number(formData.budget);
-    if (!Number.isFinite(budgetValue) || budgetValue <= 0) {
-      toast.error('Budget must be a positive number');
-      return;
+    const update: Record<string, unknown> = {
+      title: formData.title,
+      description: formData.description,
+      subject: formData.subject,
+      status: formData.status,
+    };
+
+    // Budget and deadline are sent only when changed, so an assignment
+    // without a budget can be edited without making one up.
+    const budgetText = formData.budget.trim();
+    if (budgetText !== loadedRef.current.budget) {
+      const budgetValue = budgetText === '' ? 0 : Number(budgetText);
+      if (!Number.isFinite(budgetValue) || budgetValue < 0) {
+        toast.error('Budget must be zero or a positive number');
+        return;
+      }
+      update.budget = budgetValue;
     }
+    if (formData.deadline !== loadedRef.current.deadline) {
+      const deadline = formData.deadline ? new Date(formData.deadline) : null;
+      if (!deadline || Number.isNaN(deadline.getTime())) {
+        toast.error('Enter a valid deadline');
+        return;
+      }
+      update.deadline = deadline.toISOString();
+    }
+
     setIsSaving(true);
     try {
-      await adminApi.assignments.update(assignment._id, {
-        title: formData.title,
-        description: formData.description,
-        subject: formData.subject,
-        status: formData.status,
-        budget: budgetValue,
-        deadline: formData.deadline ? new Date(formData.deadline).toISOString() : undefined,
-      });
+      await adminApi.assignments.update(assignment._id, update);
       toast.success('Assignment updated');
       mutate();
     } catch (submitError: any) {

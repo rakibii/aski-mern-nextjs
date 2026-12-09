@@ -5,10 +5,16 @@ import { adminApi } from '@/lib/adminApi';
 
 export type WithdrawalRow = Record<string, any>;
 
+const WITHDRAWALS_PAGE_SIZE = 20;
+
 export const useAdminWithdrawalsLogic = () => {
-  const { data, error, isLoading, mutate } = useSWR('admin-withdrawals', () =>
-    adminApi.finance.getWithdrawals()
+  // The queue is paged and oldest first, so no request is hidden past the
+  // newest 20 (M18).
+  const [page, setPage] = useState(1);
+  const { data, error, isLoading, mutate } = useSWR(['admin-withdrawals', page], () =>
+    adminApi.finance.getWithdrawals({ page, limit: WITHDRAWALS_PAGE_SIZE })
   );
+  const pagination = data?.pagination;
   const { data: processedResponse } = useSWR('admin-withdrawals-processed', () =>
     adminApi.finance.getTransactions({
       type: 'withdrawal',
@@ -27,6 +33,16 @@ export const useAdminWithdrawalsLogic = () => {
   const [payoutReference, setPayoutReference] = useState('');
   const [gateway, setGateway] = useState('bank_transfer');
   const [note, setNote] = useState('');
+
+  // When the last request on a later page is handled, step back a page
+  // instead of showing an empty queue.
+  const afterQueueChange = () => {
+    if (withdrawals.length <= 1 && page > 1) {
+      setPage((current) => Math.max(1, current - 1));
+    } else {
+      mutate();
+    }
+  };
 
   const openConfirm = (row: WithdrawalRow) => {
     setSelected(row);
@@ -48,7 +64,7 @@ export const useAdminWithdrawalsLogic = () => {
       });
       toast.success('Withdrawal processed');
       setConfirmOpen(false);
-      mutate();
+      afterQueueChange();
     } catch (submitError: any) {
       toast.error(submitError?.message || 'Unable to process withdrawal');
     } finally {
@@ -65,7 +81,7 @@ export const useAdminWithdrawalsLogic = () => {
       });
       toast.success('Withdrawal rejected and refunded');
       setConfirmOpen(false);
-      mutate();
+      afterQueueChange();
     } catch (submitError: any) {
       toast.error(submitError?.message || 'Unable to reject withdrawal');
     } finally {
@@ -74,6 +90,9 @@ export const useAdminWithdrawalsLogic = () => {
   };
 
   return {
+    page,
+    setPage,
+    pagination,
     withdrawals,
     processed,
     selected,

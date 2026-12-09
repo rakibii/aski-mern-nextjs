@@ -50,7 +50,13 @@ interface ChatContextType {
   loadOlderMessages: () => void;
   hasMoreMessages: boolean;
   loadingOlderMessages: boolean;
+  removeChatLocally: (chatId: string) => void;
+  loadMoreChats: () => void;
+  hasMoreChats: boolean;
 }
+
+// Conversations loaded per step in the inbox ("Load more" adds another step).
+const CHATS_PAGE_SIZE = 50;
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
@@ -77,6 +83,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   const [olderMessages, setOlderMessages] = useState<Message[]>([]);
   const [olderHasMore, setOlderHasMore] = useState<boolean | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [chatLimit, setChatLimit] = useState(CHATS_PAGE_SIZE);
 
   // Get current user
   const { data: userData } = useGetUserQuery();
@@ -88,7 +95,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     isLoading: chatsLoading,
     error: chatsError,
     refetch: refetchChats,
-  } = useGetUserChatsQuery({});
+  } = useGetUserChatsQuery({ limit: chatLimit });
   const {
     data: messagesData,
     isLoading: messagesLoading,
@@ -114,7 +121,11 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   const sendChainRef = useRef<Promise<void>>(Promise.resolve());
   const markReadInFlightRef = useRef<Record<string, boolean>>({});
   const lastReadTimeRef = useRef<Record<string, number>>({});
+  const readTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const markChatReadRef = useRef<(chatId: string) => void>(() => {});
+  // The open chat's messages as last shown, so a reload can keep the ones it
+  // no longer returns (see the messagesData effect below).
+  const messagesRef = useRef<Message[]>([]);
 
   const normalizeId = useCallback((value: any) => {
     if (!value) return '';
@@ -284,6 +295,30 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         );
       }
 
+      // The server sends the chat's new latest message (or null) when the
+      // deleted one was the inbox preview.
+      if (deletedChatId && data && Object.prototype.hasOwnProperty.call(data, 'lastMessage')) {
+        const nextLast = data.lastMessage;
+        setChats((prev) =>
+          prev.map((chat) =>
+            chat._id === deletedChatId
+              ? {
+                  ...chat,
+                  lastMessage: nextLast
+                    ? {
+                        content: nextLast.content || '',
+                        sender: nextLast.sender,
+                        createdAt: nextLast.createdAt,
+                        type: nextLast.type,
+                        attachments: nextLast.attachments,
+                      }
+                    : undefined,
+                }
+              : chat
+          )
+        );
+      }
+
       if (deletedChatId) {
         refetchChats();
       }
@@ -429,11 +464,39 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   }, [chatsData]);
 
   useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
     if (messagesData?.data?.messages) {
-      console.log('Updating messages from API:', messagesData.data.messages.length);
-      setMessages(messagesData.data.messages);
+      const incoming: Message[] = messagesData.data.messages;
+      // A reload returns only the newest page. Messages that were already on
+      // screen but are older than that page move to the "older" list, so no
+      // gap opens between the older messages and the newest page.
+      const chatId = selectedChatIdRef.current;
+      const incomingIds = new Set(incoming.map((message) => normalizeId(message._id)));
+      const oldestIncoming = incoming.length
+        ? Math.min(...incoming.map((message) => toEpoch(message.createdAt as string)))
+        : Infinity;
+      const kept = messagesRef.current.filter(
+        (message) =>
+          normalizeId(message.chat) === chatId &&
+          !incomingIds.has(normalizeId(message._id)) &&
+          toEpoch(message.createdAt as string) < oldestIncoming
+      );
+      if (kept.length) {
+        setOlderMessages((prev) =>
+          mergeOlderMessages(
+            prev,
+            kept,
+            (message) => normalizeId(message._id),
+            (message) => toEpoch(message.createdAt as string)
+          )
+        );
+      }
+      setMessages(incoming);
     }
-  }, [messagesData]);
+  }, [messagesData, normalizeId]);
 
   useEffect(() => {
     if (selectedChat) {
@@ -462,12 +525,19 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         return;
       }
 
-      if (markReadInFlightRef.current[chatId]) {
-        return;
-      }
-
+      // At most one call per chat every 1.5 seconds. A call inside that
+      // window is not dropped (that left later messages unread): it runs once
+      // when the window ends.
       const now = Date.now();
-      if (now - (lastReadTimeRef.current[chatId] || 0) < 1500) {
+      const waitMs = 1500 - (now - (lastReadTimeRef.current[chatId] || 0));
+      if (markReadInFlightRef.current[chatId] || waitMs > 0) {
+        applyLocalRead(chatId);
+        if (!readTimersRef.current[chatId]) {
+          readTimersRef.current[chatId] = setTimeout(() => {
+            delete readTimersRef.current[chatId];
+            markChatReadRef.current(chatId);
+          }, Math.max(waitMs, 250));
+        }
         return;
       }
 
@@ -500,6 +570,15 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   useEffect(() => {
     markChatReadRef.current = markChatReadOnce;
   }, [markChatReadOnce]);
+
+  // Pending "mark as read" timers are cancelled when the chat page closes.
+  useEffect(
+    () => () => {
+      Object.values(readTimersRef.current).forEach((timer) => clearTimeout(timer));
+      readTimersRef.current = {};
+    },
+    []
+  );
 
   // Action handlers
   const selectChat = useCallback(
@@ -824,6 +903,24 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     setOlderHasMore(null);
   }, []);
 
+  // A chat this person deleted leaves the list straight away (and is closed),
+  // so it cannot be opened again before the list reloads.
+  const removeChatLocally = useCallback((chatId: string) => {
+    setChats((prev) => prev.filter((chat) => chat._id !== chatId));
+    setSelectedChat((prev) => (prev && prev._id === chatId ? null : prev));
+    if (selectedChatIdRef.current === chatId) {
+      setMessages([]);
+      setOlderMessages([]);
+      setOlderHasMore(null);
+    }
+  }, []);
+
+  const totalChats = Number(chatsData?.data?.totalChats || 0);
+  const hasMoreChats = totalChats > (chatsData?.data?.chats?.length || 0);
+  const loadMoreChats = useCallback(() => {
+    setChatLimit((limit) => limit + CHATS_PAGE_SIZE);
+  }, []);
+
   const totalMessagePages = messagesData?.data?.totalPages || 1;
   const hasMoreMessages =
     Boolean(selectedChat) && (olderHasMore !== null ? olderHasMore : totalMessagePages > 1);
@@ -865,6 +962,9 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     loadOlderMessages,
     hasMoreMessages,
     loadingOlderMessages: loadingOlder,
+    removeChatLocally,
+    loadMoreChats,
+    hasMoreChats,
   };
 
   return <ChatContext.Provider value={contextValue}>{children}</ChatContext.Provider>;

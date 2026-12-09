@@ -13,10 +13,13 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import AdminSectionNav from '@/components/admin/AdminSectionNav';
+import AdminPagination from '@/components/admin/AdminPagination';
 import { WithdrawalRow, useAdminWithdrawalsLogic } from '../hooks/useAdminWithdrawalsLogic';
 
 export const AdminWithdrawalsClient = () => {
   const {
+    setPage,
+    pagination,
     withdrawals,
     processed,
     selected,
@@ -195,6 +198,14 @@ export const AdminWithdrawalsClient = () => {
                   </div>
                 ))}
               </div>
+
+              {pagination && pagination.pages > 1 && (
+                <AdminPagination
+                  currentPage={pagination.page}
+                  totalPages={pagination.pages}
+                  onPageChange={setPage}
+                />
+              )}
             </div>
           )}
         </CardContent>

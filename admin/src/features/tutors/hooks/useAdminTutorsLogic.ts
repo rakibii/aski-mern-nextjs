@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
 import { adminApi } from '@/lib/adminApi';
+import { useFilterState } from '@/lib/useFilterState';
 
 export type TutorRow = Record<string, any>;
 
@@ -22,9 +23,9 @@ export const useAdminTutorsLogic = () => {
   );
 
   const tutors = useMemo(() => data?.data ?? [], [data]);
-  const [search, setSearch] = useState('');
-  const [minRating, setMinRating] = useState('');
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useFilterState('', setPage);
+  const [minRating, setMinRating] = useFilterState('', setPage);
   const [banModalOpen, setBanModalOpen] = useState(false);
   const [selectedTutor, setSelectedTutor] = useState<TutorRow | null>(null);
   const [demoteOpen, setDemoteOpen] = useState(false);

@@ -38,6 +38,7 @@ export default function PostAssignmentModal({
             className="w-full shadow-none border-none"
             maxWidth="max-w-full"
             advanced={true}
+            initialData={initialData}
           />
         </div>
       </div>

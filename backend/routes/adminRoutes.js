@@ -54,11 +54,13 @@ router.post("/assignments/:id/force-cancel", requirePrivilege("canManagePayments
 
 // Finance
 router.get("/finance/summary", AdminController.getFinanceSummary);
+router.get("/finance/analytics", AdminController.getFinanceAnalytics);
 router.get("/transactions", AdminController.getTransactions);
 router.get("/withdrawals", AdminController.getWithdrawalRequests);
-router.post("/withdrawals/:id/process", AdminController.processWithdrawal);
-router.post("/withdrawals/:id/reject", AdminController.rejectWithdrawal);
-router.post("/finance/adjustment", AdminController.manualWalletAdjustment);
+// Moving money needs the payments privilege (moderators do not have it).
+router.post("/withdrawals/:id/process", requirePrivilege("canManagePayments"), AdminController.processWithdrawal);
+router.post("/withdrawals/:id/reject", requirePrivilege("canManagePayments"), AdminController.rejectWithdrawal);
+router.post("/finance/adjustment", requirePrivilege("canManagePayments"), AdminController.manualWalletAdjustment);
 
 // Disputes & Moderation
 router.get("/disputes", AdminController.getDisputes);

@@ -3,6 +3,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { adminApi } from '@/lib/adminApi';
 import { AdminUserSummary } from '@/types/admin';
+import { useFilterState } from '@/lib/useFilterState';
 
 // Every account starts as "user", which is the student role on the website.
 export const roleLabel = (roles: string[]) => {
@@ -10,6 +11,11 @@ export const roleLabel = (roles: string[]) => {
   if (roles.includes('tutor')) return 'Tutor';
   return 'Student';
 };
+
+// Banned and suspended accounts both get the Unban action; the server's
+// unban clears either.
+export const isRestrictedStatus = (status?: string) =>
+  status === 'banned' || status === 'suspended';
 
 export const statusTone = (status?: string) => {
   switch (status) {
@@ -25,10 +31,10 @@ export const statusTone = (status?: string) => {
 };
 
 export const useAdminUsersLogic = () => {
-  const [search, setSearch] = useState('');
-  const [role, setRole] = useState('all');
-  const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useFilterState('', setPage);
+  const [role, setRole] = useFilterState('all', setPage);
+  const [status, setStatus] = useFilterState('all', setPage);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'ban' | 'unban'>('ban');
   const [selectedUser, setSelectedUser] = useState<AdminUserSummary | null>(null);

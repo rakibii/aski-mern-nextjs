@@ -1,6 +1,7 @@
 import MessageModel from '../models/Message.js';
 import ChatModel from '../models/Chat.js';
 import { canTutorSendMessage as checkTutorCanSend } from '../utils/chatGate.js';
+import { findReplyTarget } from '../utils/chatReply.js';
 import { effectiveRoles } from '../utils/authSide.js';
 import {
   notifyNewChatMessage,
@@ -22,20 +23,6 @@ const buildPublicFileUrl = (req, relativePath) => {
     process.env.BACKEND_PUBLIC_URL ||
     `${req.protocol}://${req.get('host')}`;
   return `${baseUrl}${relativePath}`;
-};
-
-const READ_THROTTLE_MS = Number(process.env.CHAT_READ_THROTTLE_MS || 1500);
-const readThrottleCache = new Map();
-
-const shouldThrottleRead = (chatId, userId) => {
-  const key = `${chatId}:${userId}`;
-  const now = Date.now();
-  const last = readThrottleCache.get(key) || 0;
-  if (now - last < READ_THROTTLE_MS) {
-    return true;
-  }
-  readThrottleCache.set(key, now);
-  return false;
 };
 
 // Same rule as the live chat (utils/chatGate.js), so a message is allowed or
@@ -100,12 +87,18 @@ class MessageController {
         });
       }
 
+      // A reply must point at a message of this chat that still exists.
+      const replyTarget = await findReplyTarget(replyTo, chat._id);
+      if (replyTarget?.invalid) {
+        return res.status(400).json({ status: 'failed', message: 'Invalid message to reply to' });
+      }
+
       const newMessage = new MessageModel({
         chat: actualChatId,
         sender: userId,
         content: text,
         type: 'text',
-        replyTo: replyTo || undefined
+        replyTo: replyTarget ? replyTarget.message._id : undefined
       });
 
       await newMessage.save();
@@ -113,8 +106,8 @@ class MessageController {
       // Build the outgoing message from data we already have
       const message = newMessage.toObject();
       message.sender = senderSummary(req.user);
-      if (replyTo) {
-        message.replyTo = await MessageModel.findById(replyTo).lean();
+      if (replyTarget) {
+        message.replyTo = replyTarget.message;
       }
 
       // Deliver first, then do the bookkeeping
@@ -144,7 +137,11 @@ class MessageController {
 
       await ChatModel.updateOne(
         { _id: actualChatId },
-        { $set: { lastMessage: newMessage._id, lastActivity: newMessage.createdAt || new Date() } }
+        {
+          $set: { lastMessage: newMessage._id, lastActivity: newMessage.createdAt || new Date() },
+          // A new message brings the chat back for anyone who deleted it.
+          $unset: { hiddenFor: '' }
+        }
       );
     } catch (error) {
       console.error('Send message error:', error);
@@ -198,6 +195,12 @@ class MessageController {
         });
       }
 
+      // A reply must point at a message of this chat that still exists.
+      const replyTarget = await findReplyTarget(replyTo, chat._id);
+      if (replyTarget?.invalid) {
+        return res.status(400).json({ status: 'failed', message: 'Invalid message to reply to' });
+      }
+
       // Process file attachments (handling both local and S3)
       const attachments = files.map(file => {
         return {
@@ -222,7 +225,7 @@ class MessageController {
         content: content || '',
         type: messageType,
         attachments,
-        replyTo: replyTo || undefined
+        replyTo: replyTarget ? replyTarget.message._id : undefined
       });
 
       await newMessage.save();
@@ -230,8 +233,8 @@ class MessageController {
       // Build the outgoing message from data we already have
       const message = newMessage.toObject();
       message.sender = senderSummary(req.user);
-      if (replyTo) {
-        message.replyTo = await MessageModel.findById(replyTo).lean();
+      if (replyTarget) {
+        message.replyTo = replyTarget.message;
       }
 
       // Deliver first, then do the bookkeeping
@@ -261,7 +264,10 @@ class MessageController {
 
       await ChatModel.updateOne(
         { _id: actualChatId },
-        { $set: { lastMessage: newMessage._id, lastActivity: newMessage.createdAt || new Date() } }
+        {
+          $set: { lastMessage: newMessage._id, lastActivity: newMessage.createdAt || new Date() },
+          $unset: { hiddenFor: '' }
+        }
       );
     } catch (error) {
       console.error('Send file message error:', error);
@@ -325,6 +331,8 @@ class MessageController {
           .populate('sender', 'name email avatar')
           .populate({
             path: 'replyTo',
+            // Only replies to messages of this chat that still exist
+            match: { chat: chat._id, isDeleted: { $ne: true } },
             populate: {
               path: 'sender',
               select: 'name email avatar'
@@ -361,6 +369,7 @@ class MessageController {
         .populate('sender', 'name email avatar')
         .populate({
           path: 'replyTo',
+          match: { chat: chat._id, isDeleted: { $ne: true } },
           populate: {
             path: 'sender',
             select: 'name email avatar'
@@ -413,14 +422,9 @@ class MessageController {
         });
       }
 
-      if (shouldThrottleRead(chatId, userId.toString())) {
-        return res.status(200).json({
-          status: 'success',
-          message: 'Messages already marked as read',
-          markedCount: 0,
-          throttled: true
-        });
-      }
+      // Every call marks what is unread now (the update only touches unread
+      // messages, so repeating it is cheap). Dropping calls that came within
+      // a short time of the last one left later messages unread.
 
       // Update all unread messages in this chat
       const updateResult = await MessageModel.updateMany(
@@ -496,12 +500,39 @@ class MessageController {
       message.deletedAt = new Date();
       await message.save();
 
+      // If it was the chat's latest message, the inbox preview moves to the
+      // latest message that still exists (or to none).
+      let lastMessage;
+      const chat = await ChatModel.findOne({ _id: message.chat, lastMessage: message._id })
+        .select('_id participants')
+        .lean();
+      if (chat) {
+        const previous = await MessageModel.findOne({ chat: message.chat, isDeleted: { $ne: true } })
+          .sort({ createdAt: -1 })
+          .populate('sender', 'name email avatar')
+          .lean();
+        await ChatModel.updateOne(
+          { _id: chat._id, lastMessage: message._id },
+          previous ? { $set: { lastMessage: previous._id } } : { $unset: { lastMessage: '' } }
+        );
+        lastMessage = previous || null;
+      }
+
       // Notify via Socket.IO
       if (socketManager) {
         socketManager.sendToChat(message.chat.toString(), 'message_deleted', {
           messageId: messageId,
-          chatId: message.chat.toString()
+          chatId: message.chat.toString(),
+          ...(lastMessage !== undefined ? { lastMessage } : {})
         });
+        if (chat) {
+          (chat.participants || []).forEach((participant) =>
+            socketManager.emitToUser(String(participant.user), 'chat_updated', {
+              chatId: message.chat.toString(),
+              type: 'message_deleted'
+            })
+          );
+        }
       }
 
       res.status(200).json({

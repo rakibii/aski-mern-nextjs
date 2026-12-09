@@ -10,6 +10,8 @@ export interface ApiResponse<T> {
   message?: string;
   data: T;
   pagination?: Pagination;
+  /** Set on exports when more rows matched than one export returns. */
+  truncated?: boolean;
 }
 
 export interface DashboardStats {
@@ -170,4 +172,18 @@ export interface ReportRecord {
     email?: string;
   };
   reportedEntity?: Record<string, unknown> | null;
+}
+
+// Finance charts, grouped on the server over every completed transaction.
+export interface FinanceAnalytics {
+  timezone: string;
+  monthly: {
+    month: string; // YYYY-MM in the requested time zone
+    platformFee: number;
+    escrowHold: number;
+    escrowRelease: number;
+    refund: number;
+  }[];
+  byType: { type: string; amount: number; count: number }[];
+  topTutors: { userId: string; name: string; amount: number }[];
 }

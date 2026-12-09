@@ -3,6 +3,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { adminApi } from '@/lib/adminApi';
 import { QuizQuestion } from '@/types/admin';
+import { useFilterState } from '@/lib/useFilterState';
 
 export type EditorState = {
   question: string;
@@ -25,10 +26,10 @@ export const createEmptyQuestion = (): EditorState => ({
 });
 
 export const useAdminQuizLogic = () => {
-  const [search, setSearch] = useState('');
-  const [difficulty, setDifficulty] = useState('all');
-  const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useFilterState('', setPage);
+  const [difficulty, setDifficulty] = useFilterState('all', setPage);
+  const [status, setStatus] = useFilterState('all', setPage);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<QuizQuestion | null>(null);
   const [form, setForm] = useState<EditorState>(createEmptyQuestion());
