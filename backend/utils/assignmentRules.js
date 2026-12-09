@@ -66,12 +66,15 @@ const toNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : NaN;
 };
 
-/** Gateway amounts are compared to the paisa. */
+/**
+ * Gateway amounts are compared to the paisa, in whole paisa, so floating
+ * point error (1000 - 999.99 is 0.00999...) cannot make them match.
+ */
 export const amountsMatch = (paid, expected) => {
   const a = toNumber(paid);
   const b = toNumber(expected);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
-  return Math.abs(a - b) < 0.01;
+  return Math.round(a * 100) === Math.round(b * 100);
 };
 
 /**
