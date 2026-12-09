@@ -29,8 +29,14 @@ try {
     const child = spawn(process.execPath, ["--test", ...testFiles], {
       cwd: root,
       stdio: "inherit",
-      // Overrides any DATABASE_URL from .env, so tests never reach a real database.
-      env: { ...process.env, DATABASE_URL: replSet.getUri() },
+      env: {
+        // Test-only signing keys, used when none are set (as in CI).
+        JWT_ACCESS_TOKEN_SECRET_KEY: "test-access-token-secret",
+        JWT_REFRESH_TOKEN_SECRET_KEY: "test-refresh-token-secret",
+        ...process.env,
+        // Overrides any DATABASE_URL from .env, so tests never reach a real database.
+        DATABASE_URL: replSet.getUri(),
+      },
     });
     child.on("exit", (code, signal) => resolve(code ?? (signal ? 1 : 0)));
   });
