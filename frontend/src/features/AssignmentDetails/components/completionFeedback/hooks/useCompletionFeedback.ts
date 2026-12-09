@@ -18,7 +18,8 @@ export function useCompletionFeedback(assignment: any, onCompleted?: any) {
     if (
       assignment.submissionDetails?.submissionFiles?.length ||
       assignment.submissionDetails?.submissionLinks?.length ||
-      assignment.submissionDetails?.submissionNotes
+      assignment.submissionDetails?.submissionNotes ||
+      assignment.submissionDetails?.videoExplanationLink
     ) {
       return assignment.submissionDetails;
     }

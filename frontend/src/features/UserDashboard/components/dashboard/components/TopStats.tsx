@@ -1,17 +1,27 @@
 import { Assignment } from '@/types/assignment';
 import Image from 'next/image';
 import { useMemo } from 'react';
-export default function TopStats({ assignments }: { assignments: Assignment[] }) {
-  const completedCount = assignments.filter((a) => a.status === 'completed').length;
-  const pendingCount = assignments.filter((a) =>
-    ['pending', 'draft', 'created', 'proposal_received', 'proposal_accepted'].includes(a.status)
-  ).length;
-  const overdueCount = assignments.filter((a) => a.status === 'overdue').length;
-  const activeCount = assignments.filter((a) =>
-    ['assigned', 'in_progress', 'submission_pending', 'revision_requested', 'submitted'].includes(
-      a.status
-    )
-  ).length;
+const PENDING_STATUSES = ['pending', 'draft', 'created', 'proposal_received', 'proposal_accepted'];
+const ACTIVE_STATUSES = ['assigned', 'in_progress', 'submission_pending', 'revision_requested', 'submitted'];
+
+// Counts come from the server's per-status totals when available, so they
+// cover every assignment rather than only the ones loaded on this page.
+export default function TopStats({
+  assignments,
+  statusCounts,
+}: {
+  assignments: Assignment[];
+  statusCounts?: Record<string, number>;
+}) {
+  const countOf = (statuses: string[]) =>
+    statusCounts
+      ? statuses.reduce((total, status) => total + (statusCounts[status] || 0), 0)
+      : assignments.filter((a) => statuses.includes(a.status)).length;
+
+  const completedCount = countOf(['completed']);
+  const pendingCount = countOf(PENDING_STATUSES);
+  const overdueCount = countOf(['overdue']);
+  const activeCount = countOf(ACTIVE_STATUSES);
 
   const stats = [
     {

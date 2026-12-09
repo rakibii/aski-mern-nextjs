@@ -4,24 +4,9 @@ export interface User {
   is_verified: boolean;
 }
 
-export interface QuizQuestion {
-  id: number;
-  question: string;
-  options: string[];
-  correctAnswer: number;
-  explanation: string;
-  topic: string;
-}
-
-export interface QuizSummary {
-  score: number;
-  totalQuestions: number;
-  correctAnswers: number;
-  incorrectAnswers: number;
-  timeSpent: number;
-  topicPerformance: Record<string, unknown>;
-  answers?: unknown[];
-}
+// The quiz is graded on the server; see '@/types/quiz'.
+export type { QuizQuestion, QuizSummary } from './quiz';
+import type { QuizSummary } from './quiz';
 
 export interface OnboardingFormData {
   name: string;

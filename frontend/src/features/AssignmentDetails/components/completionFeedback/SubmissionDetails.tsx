@@ -1,4 +1,4 @@
-import { FileText, Link as LinkIcon } from 'lucide-react';
+import { FileText, Link as LinkIcon, Video } from 'lucide-react';
 
 export default function SubmissionDetails({ submission }: any) {
   if (!submission) {
@@ -9,7 +9,16 @@ export default function SubmissionDetails({ submission }: any) {
     );
   }
 
-  const { submissionFiles = [], submissionLinks = [], submissionNotes } = submission;
+  const {
+    submissionFiles = [],
+    submissionLinks = [],
+    submissionNotes,
+    videoExplanationLink,
+  } = submission;
+  const videoUrl =
+    typeof videoExplanationLink === 'string' && /^https?:\/\//i.test(videoExplanationLink)
+      ? videoExplanationLink
+      : '';
 
   return (
     <div className="space-y-4">
@@ -54,6 +63,22 @@ export default function SubmissionDetails({ submission }: any) {
           </a>
         ))}
       </div>
+
+      {/* The student sees the tutor's video before approving the work. */}
+      {videoUrl && (
+        <div>
+          <p className="text-sm font-medium text-gray-700 mb-2">Video explanation</p>
+          <a
+            href={videoUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2 text-sm text-primary-600 hover:underline break-all"
+          >
+            <Video className="h-4 w-4 shrink-0" />
+            Watch the video explanation
+          </a>
+        </div>
+      )}
 
       {submissionNotes && (
         <div>

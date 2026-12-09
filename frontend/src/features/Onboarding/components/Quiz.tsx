@@ -2,19 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Clock, Check } from 'lucide-react';
+import type { QuizQuestion, QuizSummary } from '@/types/quiz';
 
 interface QuizProps {
   subject: string;
   topics: string[];
-  questions: {
-    id: number;
-    question: string;
-    options: string[];
-    correctAnswer: number;
-    topic: string;
-  }[];
+  questions: QuizQuestion[];
   isSubmitting?: boolean;
-  onComplete: (quizSummary: any) => void;
+  onComplete: (quizSummary: QuizSummary) => void;
 }
 
 export default function Quiz({
@@ -42,52 +37,17 @@ export default function Quiz({
 
     setHasSubmitted(true);
 
-    // Calculate score
-    const score = answers.reduce((acc, answer, index) => {
-      return acc + (answer === questions[index].correctAnswer ? 1 : 0);
-    }, 0);
-
-    // Calculate topic performance
-    const topicPerformance: Record<string, { total: number; correct: number }> = {};
-
-    questions.forEach((question, index) => {
-      const topic = question.topic;
-      if (!topicPerformance[topic]) {
-        topicPerformance[topic] = { total: 0, correct: 0 };
-      }
-
-      topicPerformance[topic].total += 1;
-
-      if (answers[index] !== undefined && answers[index] === question.correctAnswer) {
-        topicPerformance[topic].correct += 1;
-      }
-    });
-
-    // Generate detailed answers array with questions and options
-    const detailedAnswers = questions.map((question, index) => ({
-      questionId: question.id,
-      question: question.question,
-      options: question.options,
-      selectedAnswer: answers[index] !== undefined ? answers[index] : null,
-      correctAnswer: question.correctAnswer,
-      topic: question.topic,
-    }));
-
-    // Generate summary
-    const summary = {
-      score,
+    // Only the chosen options are sent: the quiz is graded on the server,
+    // which keeps the correct answers.
+    const summary: QuizSummary = {
       totalQuestions: questions.length,
       answeredQuestions: answers.filter((a) => a !== undefined).length,
-      correctAnswers: score,
-      incorrectAnswers: answers.filter(
-        (a, i) => a !== undefined && a !== questions[i].correctAnswer
-      ).length,
-      topicPerformance,
       timeSpent: 3600 - timeLeft,
-      answers: detailedAnswers,
+      answers: questions.map((question, index) => ({
+        questionId: question.id,
+        selectedAnswer: answers[index] !== undefined ? answers[index] : null,
+      })),
     };
-
-    console.log('Generated quiz summary:', summary);
 
     // Call the onComplete callback with the summary object directly
     onComplete(summary);

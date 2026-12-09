@@ -91,6 +91,7 @@ export function useFileUpload() {
   const openFilePicker = () => fileInputRef.current?.click();
 
   return {
+    addFiles: handleFilesSelect,
     files,
     previewUrls,
     isDragging,

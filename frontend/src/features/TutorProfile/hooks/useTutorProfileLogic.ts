@@ -84,7 +84,9 @@ export const useTutorProfileLogic = () => {
       }).unwrap();
 
       if (response.status === 'success') {
-        router.push('/user/messages');
+        // Open this tutor's chat, not whichever chat is first in the list.
+        const chatId = response?.chat?._id;
+        router.push(chatId ? `/user/messages?chatId=${encodeURIComponent(chatId)}` : '/user/messages');
       }
     } catch {
       // Error toast handled by centralized middleware

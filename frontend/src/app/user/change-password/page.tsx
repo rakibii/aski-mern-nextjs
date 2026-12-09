@@ -5,6 +5,7 @@ import { useChangePasswordMutation } from '@/lib/services/auth';
 import { useState } from 'react';
 
 const initialValues = {
+  current_password: '',
   password: '',
   password_confirmation: '',
 };
@@ -19,15 +20,20 @@ const ChangePassword = () => {
     onSubmit: async (values, action) => {
       setLoading(true);
       try {
-        const response: any = await changePassword(values);
+        const payload = values.current_password
+          ? values
+          : { password: values.password, password_confirmation: values.password_confirmation };
+        const response: any = await changePassword(payload);
         if (response.data && response.data.status === 'success') {
           setServerSuccessMessage(response.data.message);
           setServerErrorMessage('');
           action.resetForm();
           setLoading(false);
         }
-        if (response.error && response.error.data.status === 'failed') {
-          setServerErrorMessage(response.error.data.message);
+        if (response.error) {
+          setServerErrorMessage(
+            response.error?.data?.message || 'Unable to change password. Please try again.'
+          );
           setServerSuccessMessage('');
           setLoading(false);
         }
@@ -44,13 +50,36 @@ const ChangePassword = () => {
         <h2 className="text-2xl font-bold mb-6 text-center">Change Password</h2>
         <form onSubmit={handleSubmit}>
           <div className="mb-4">
-            <label htmlFor="newPassword" className="block font-medium mb-2">
+            <label htmlFor="current_password" className="block font-medium mb-2">
+              Current Password
+            </label>
+            <input
+              type="password"
+              id="current_password"
+              name="current_password"
+              autoComplete="current-password"
+              value={values.current_password}
+              onChange={handleChange}
+              className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2"
+              placeholder="Enter your current password"
+            />
+            <p className="text-xs text-gray-500 px-2 mt-1">
+              Signed up with Google? Leave this empty, sign out and sign in again with Google, then
+              change your password within 10 minutes.
+            </p>
+            {errors.current_password && (
+              <div className="text-sm text-red-500 px-2">{errors.current_password}</div>
+            )}
+          </div>
+          <div className="mb-4">
+            <label htmlFor="password" className="block font-medium mb-2">
               New Password
             </label>
             <input
               type="password"
               id="password"
               name="password"
+              autoComplete="new-password"
               value={values.password}
               onChange={handleChange}
               className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2"
@@ -59,13 +88,14 @@ const ChangePassword = () => {
             {errors.password && <div className="text-sm text-red-500 px-2">{errors.password}</div>}
           </div>
           <div className="mb-6">
-            <label htmlFor="confirmPassword" className="block font-medium mb-2">
+            <label htmlFor="password_confirmation" className="block font-medium mb-2">
               Confirm New Password
             </label>
             <input
               type="password"
               id="password_confirmation"
               name="password_confirmation"
+              autoComplete="new-password"
               value={values.password_confirmation}
               onChange={handleChange}
               className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2"

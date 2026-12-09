@@ -15,6 +15,7 @@ import {
 import SendProposalModal from '@/components/common/SendProposalModal';
 import ProposalsList from '../ProposalsList';
 import { Assignment } from '@/types/assignment';
+import { MatchedUserCard } from './MatchedUserCard';
 
 interface BiddingPhaseViewProps {
   assignment: Assignment;
@@ -60,6 +61,8 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
     ? assignment.assignedTutor
     : assignment.student;
   const matchedRoleLabel = isAssignmentStudent ? 'Assigned Tutor' : 'Student Client';
+  // A budget of 0 is "no budget": `0 && ...` would render a literal 0.
+  const hasBudget = Number(assignment.budget || assignment.estimatedCost || 0) > 0;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
@@ -69,7 +72,7 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
           <>
             {/* Description & Budget/Priority */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className={`bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 ${(assignment.budget || assignment.estimatedCost) ? 'md:col-span-2' : 'md:col-span-3'}`}>
+              <div className={`bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 ${hasBudget ? 'md:col-span-2' : 'md:col-span-3'}`}>
                 <h3 className="text-base font-bold text-gray-900 mb-4">Description</h3>
                 <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">{assignment.description}</p>
                 {assignment.topics && assignment.topics.length > 0 && (
@@ -83,7 +86,7 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
                 )}
               </div>
 
-              {(assignment.budget || assignment.estimatedCost) && (
+              {hasBudget && (
                 <div className="md:col-span-1 flex flex-col gap-6">
                   <div className="bg-black text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between flex-1 min-h-[160px]">
                     <div className="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center">
@@ -165,37 +168,17 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
       <div className="space-y-6">
         {/* Matched User Card */}
         {matchedUser && (
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
-            <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-3 relative">
-              <UserIcon size={28} className="text-gray-900" />
-              <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-emerald-400 border-2 border-white rounded-full flex items-center justify-center">
-                <CheckCircle size={10} className="text-white" />
-              </span>
-            </div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1">{matchedRoleLabel}</p>
-            <h4 className="text-base font-bold text-gray-900">{matchedUser.name}</h4>
-            <p className="text-xs text-gray-400 mb-4 truncate">{matchedUser.email}</p>
-            <div className="flex gap-2">
-              <button className="flex-1 bg-black hover:bg-gray-900 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors">
-                View Profile
-              </button>
-              {isTutorRole ? (
-                <button
-                  onClick={() => setReportStudentOpen(true)}
-                  className="w-10 bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center transition-colors"
-                >
-                  <MessageSquare size={14} />
-                </button>
-              ) : (
-                <button
-                  onClick={() => setReportOpen && setReportOpen(true)}
-                  className="w-10 bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center transition-colors"
-                >
-                  <MessageSquare size={14} />
-                </button>
-              )}
-            </div>
-          </div>
+          <MatchedUserCard
+            user={matchedUser}
+            roleLabel={matchedRoleLabel}
+            profileHref={
+              isAssignmentStudent && matchedUser._id
+                ? `/user/tutors/tutor-profile/${matchedUser._id}`
+                : undefined
+            }
+            chatId={assignment.chatId}
+            onReport={() => (isTutorRole ? setReportStudentOpen(true) : setReportOpen && setReportOpen(true))}
+          />
         )}
 
         {/* Deliverables */}
@@ -261,20 +244,18 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
             </div>
           )}
 
-          {mode === 'proposals' && (
-            <>
-              {isTutorRole && canTutorSubmitProposal && (
-                <button onClick={handleSendProposal} className="mt-4 w-full bg-black hover:bg-gray-900 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors shadow-sm">
-                  <Send size={14} />
-                  <span>Send Proposal</span>
-                </button>
-              )}
-              {isTutorRole && !canTutorSubmitProposal && (
-                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700 font-medium">
-                  This assignment is not accepting proposals right now.
-                </div>
-              )}
-            </>
+          {/* Tutors can send a proposal from the details page too (a new
+              assignment opens on details, where the button used to be missing). */}
+          {isTutorRole && !isAssignmentStudent && canTutorSubmitProposal && (
+            <button onClick={handleSendProposal} className="mt-4 w-full bg-black hover:bg-gray-900 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors shadow-sm">
+              <Send size={14} />
+              <span>Send Proposal</span>
+            </button>
+          )}
+          {mode === 'proposals' && isTutorRole && !isAssignmentStudent && !canTutorSubmitProposal && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700 font-medium">
+              This assignment is not accepting proposals right now.
+            </div>
           )}
 
           {isTutorRole && assignment.student?._id && (

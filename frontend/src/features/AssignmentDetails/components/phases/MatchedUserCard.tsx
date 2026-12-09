@@ -1,0 +1,77 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { CheckCircle, Flag, MessageSquare, User as UserIcon } from 'lucide-react';
+
+interface MatchedUserCardProps {
+  user: { _id?: string; name?: string; email?: string };
+  roleLabel: string;
+  /** Public profile page of the other person, when there is one (tutors). */
+  profileHref?: string;
+  /** The assignment's conversation, opened by the message button. */
+  chatId?: string;
+  onReport?: () => void;
+}
+
+// The other person on an assignment: "View Profile" opens their profile, the
+// message button opens the conversation, and reporting is its own button
+// (the message icon used to open the report form).
+export const MatchedUserCard: React.FC<MatchedUserCardProps> = ({
+  user,
+  roleLabel,
+  profileHref,
+  chatId,
+  onReport,
+}) => {
+  const messagesHref = chatId
+    ? `/user/messages?chatId=${encodeURIComponent(chatId)}`
+    : '/user/messages';
+
+  return (
+    <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
+      <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-3 relative">
+        <UserIcon size={28} className="text-gray-900" />
+        <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-emerald-400 border-2 border-white rounded-full flex items-center justify-center">
+          <CheckCircle size={10} className="text-white" />
+        </span>
+      </div>
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+        {roleLabel}
+      </p>
+      <h4 className="text-base font-bold text-gray-900">{user.name}</h4>
+      <p className="text-xs text-gray-400 mb-4 truncate">{user.email}</p>
+      <div className="flex gap-2">
+        {profileHref && (
+          <Link
+            href={profileHref}
+            className="flex-1 bg-black hover:bg-gray-900 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors"
+          >
+            View Profile
+          </Link>
+        )}
+        <Link
+          href={messagesHref}
+          aria-label="Open conversation"
+          title="Open conversation"
+          className={`${profileHref ? 'w-10' : 'flex-1 gap-2 text-xs font-semibold'} bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center py-2.5 transition-colors`}
+        >
+          <MessageSquare size={14} />
+          {!profileHref && <span>Message</span>}
+        </Link>
+      </div>
+      {onReport && (
+        <button
+          type="button"
+          onClick={onReport}
+          className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-600 hover:underline"
+        >
+          <Flag size={12} />
+          Report
+        </button>
+      )}
+    </div>
+  );
+};
+
+export default MatchedUserCard;

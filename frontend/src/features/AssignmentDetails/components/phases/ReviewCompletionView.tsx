@@ -11,6 +11,7 @@ import {
 import CompletionFeedback from '../completionFeedback/CompletionFeedback';
 import SubmissionReviewSummary from '../SubmissionReviewSummary';
 import { Assignment } from '@/types/assignment';
+import { MatchedUserCard } from './MatchedUserCard';
 
 interface ReviewCompletionViewProps {
   assignment: Assignment;
@@ -96,37 +97,17 @@ export const ReviewCompletionView: React.FC<ReviewCompletionViewProps> = ({
       <div className="space-y-6">
         {/* Matched User Card */}
         {matchedUser && (
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
-            <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-3 relative">
-              <UserIcon size={28} className="text-gray-900" />
-              <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-emerald-400 border-2 border-white rounded-full flex items-center justify-center">
-                <CheckCircle size={10} className="text-white" />
-              </span>
-            </div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1">{matchedRoleLabel}</p>
-            <h4 className="text-base font-bold text-gray-900">{matchedUser.name}</h4>
-            <p className="text-xs text-gray-400 mb-4 truncate">{matchedUser.email}</p>
-            <div className="flex gap-2">
-              <button className="flex-1 bg-black hover:bg-gray-900 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors">
-                View Profile
-              </button>
-              {isTutorRole ? (
-                <button
-                  onClick={() => setReportStudentOpen(true)}
-                  className="w-10 bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center transition-colors"
-                >
-                  <MessageSquare size={14} />
-                </button>
-              ) : (
-                <button
-                  onClick={() => setReportOpen(true)}
-                  className="w-10 bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center transition-colors"
-                >
-                  <MessageSquare size={14} />
-                </button>
-              )}
-            </div>
-          </div>
+          <MatchedUserCard
+            user={matchedUser}
+            roleLabel={matchedRoleLabel}
+            profileHref={
+              isAssignmentStudent && matchedUser._id
+                ? `/user/tutors/tutor-profile/${matchedUser._id}`
+                : undefined
+            }
+            chatId={assignment.chatId}
+            onReport={() => (isTutorRole ? setReportStudentOpen(true) : setReportOpen(true))}
+          />
         )}
 
         {/* Required Deliverables */}

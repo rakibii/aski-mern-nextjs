@@ -255,7 +255,7 @@ class ChatController {
       console.log('Fetching chats for user:', userId.toString());
 
       const pageNumber = Math.max(1, Number(page) || 1);
-      const limitNumber = Math.min(Math.max(1, Number(limit) || 20), 100);
+      const limitNumber = Math.min(Math.max(1, Number(limit) || 20), 500);
 
       // A chat lock that has ended is cleared, so the chat window stops
       // treating the chat as locked.

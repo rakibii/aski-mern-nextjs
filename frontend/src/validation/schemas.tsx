@@ -26,6 +26,9 @@ export const verifyEmailSchema = Yup.object({
 });
 
 export const changePasswordSchema = Yup.object({
+  // Optional only for accounts created with Google, which have no password
+  // the person knows; the server then asks for a recent sign-in instead.
+  current_password: Yup.string(),
   password: Yup.string().required('Password is required').min(8, 'Password must be at least 8 characters'),
   password_confirmation: Yup.string()
     .required('Confirm password is required')

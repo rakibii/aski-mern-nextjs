@@ -93,6 +93,14 @@ export const useViewDetailsLogic = () => {
       return;
     }
 
+    if (paymentStateFromUrl === 'amount_mismatch') {
+      toast.error(
+        'The amount paid did not match the agreed price, so the payment was not applied. It will be refunded.'
+      );
+      refetch();
+      return;
+    }
+
     if (paymentStateFromUrl === 'failed') {
       toast.error('Payment verification failed');
     }

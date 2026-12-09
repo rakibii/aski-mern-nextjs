@@ -259,13 +259,20 @@ const ProposalsList = ({
                     >
                       Review
                     </Button>
-                  ) : (
+                  ) : proposal.status === 'pending' &&
+                    String(proposal.tutor?._id || proposal.tutor || '') === String(currentUserId || '') ? (
+                    // Only the tutor's own proposal, while still pending, can be
+                    // edited (the server refuses anything else).
                     <Button
                       onClick={() => setEditingProposal(proposal)}
                       className="bg-black hover:bg-gray-900 text-white font-bold rounded-xl px-4 py-2 sm:px-5 h-9 sm:h-10 shadow-sm text-[11px] sm:text-xs shrink-0"
                     >
                       Edit Proposal
                     </Button>
+                  ) : (
+                    <span className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-[11px] sm:text-xs font-semibold capitalize text-gray-600 shrink-0">
+                      {String(proposal.status || '').replace('_', ' ') || 'Sent'}
+                    </span>
                   )}
                 </div>
               </div>

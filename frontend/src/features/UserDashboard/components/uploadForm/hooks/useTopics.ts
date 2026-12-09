@@ -36,7 +36,14 @@ export function useTopics() {
     setNewTopic('');
   };
 
+  // Replaces the topic list (used to restore a saved guest form).
+  const replaceTopics = (next: string[]) => {
+    const unique = Array.from(new Set(next.map((topic) => topic.trim()).filter(Boolean)));
+    setTopics(unique.slice(0, MAX_TOPICS));
+  };
+
   return {
+    replaceTopics,
     topics,
     newTopic,
     setNewTopic,

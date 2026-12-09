@@ -37,7 +37,8 @@ export const useProjectsLogic = () => {
     data: proposalsData,
     isLoading: isProposalsLoading,
     error: proposalsError,
-  } = useGetProposalsByTutorQuery(isTutor ? {} : skipToken);
+  // All of the tutor's proposals, not only the first page of 10.
+  } = useGetProposalsByTutorQuery(isTutor ? { limit: 500 } : skipToken);
 
   const assignments = useMemo(() => assignmentsData?.data || [], [assignmentsData?.data]);
   const proposals = useMemo(() => proposalsData?.data?.proposals || [], [proposalsData?.data?.proposals]);

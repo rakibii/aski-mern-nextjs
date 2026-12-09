@@ -87,6 +87,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
     refreshChats,
     refreshMessages,
     clearSelectedChat,
+    removeChatLocally,
     isConnected,
     messagesLoading,
     messagesError,
@@ -97,7 +98,6 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
   const { data: userData } = useGetUserQuery();
   const currentUser = userData?.user;
   const isTutor = currentUser?.roles?.includes('tutor');
-  const isStudent = currentUser?.roles?.includes('student') || currentUser?.roles?.includes('user');
   const currency = currentUser?.wallet?.currency || DEFAULT_CURRENCY;
   const formatAmount = (value?: number) => formatCurrency(value, currency);
 
@@ -109,28 +109,46 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
   // Real-time chat lock countdown timer
   const [lockTimeRemaining, setLockTimeRemaining] = useState<number>(0);
 
+  // Refresh the chat list once when the lock ends, then stop. Refreshing on
+  // every tick after the lock passed sent a request per second and hit the
+  // rate limit for everyone on the same network.
+  const lockRefreshedForRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!selectedChat?.isLockedUntil) {
       setLockTimeRemaining(0);
       return;
     }
 
+    const lockKey = `${selectedChat._id}:${selectedChat.isLockedUntil}`;
     const lockDate = new Date(selectedChat.isLockedUntil);
+    let interval: ReturnType<typeof setInterval> | null = null;
+
     const updateTimer = () => {
-      const now = new Date();
-      const diff = lockDate.getTime() - now.getTime();
-      if (diff <= 0) {
-        setLockTimeRemaining(0);
-        refreshChats();
-      } else {
+      const diff = lockDate.getTime() - Date.now();
+      if (diff > 0) {
         setLockTimeRemaining(diff);
+        return;
+      }
+      setLockTimeRemaining(0);
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+      if (lockRefreshedForRef.current !== lockKey) {
+        lockRefreshedForRef.current = lockKey;
+        refreshChats();
       }
     };
 
     updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [selectedChat?.isLockedUntil, refreshChats]);
+    if (lockDate.getTime() > Date.now()) {
+      interval = setInterval(updateTimer, 1000);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [selectedChat?._id, selectedChat?.isLockedUntil, refreshChats]);
 
 
 
@@ -425,6 +443,18 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
       })
     : true;
   const tutorBlocked = Boolean(isTutor && selectedChat.type === 'direct' && !studentHasMessaged);
+
+  // Accept and Decline are only for the student the offer was sent to. Every
+  // account has the "user" role, so the role alone said yes for tutors too.
+  const isOfferRecipient = (offerId: string) => {
+    if (!activeOffer || String(activeOffer._id) !== String(offerId)) return false;
+    const offerStudent = activeOffer.student as unknown;
+    const offerStudentId =
+      typeof offerStudent === 'string'
+        ? offerStudent
+        : (offerStudent as { _id?: string } | null)?._id;
+    return Boolean(offerStudentId) && String(offerStudentId) === String(currentUserId);
+  };
   const typingList = typingUsers[selectedChat._id] || [];
 
   const getChatName = () => {
@@ -530,10 +560,15 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
   const handleDeleteChat = async () => {
     if (!selectedChat?._id) return;
     try {
-      await leaveChat(selectedChat._id).unwrap();
+      const deletedChatId = selectedChat._id;
+      await leaveChat(deletedChatId).unwrap();
+      // Take it out of the list at once, so it is not opened again before
+      // the list reloads.
+      removeChatLocally(deletedChatId);
       clearSelectedChat();
       refreshChats();
       setChatDeleteOpen(false);
+      onBackToList?.();
     } catch {
       // Error toast handled by centralized middleware
     }
@@ -861,7 +896,9 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
                           </div>
                         )}
                       </div>
-                      {isStudent && msg.meta?.status === 'pending' && offerId && (
+                      {msg.meta?.status === 'pending' &&
+                        offerId &&
+                        isOfferRecipient(offerId) && (
                         <div className="mt-4 flex gap-2">
                           <Button
                             size="sm"
@@ -1364,7 +1401,8 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete chat?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will remove the conversation from your inbox.
+              This will remove the conversation from your inbox only. The other person keeps it,
+              and it comes back if a new message arrives.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

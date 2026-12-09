@@ -32,7 +32,12 @@ export const useMessagesLogic = () => {
       // now and open the linked one as soon as it appears.
     }
 
-    if (!selectedChat) {
+    // Open the first chat only where the chat window is on screen next to
+    // the list (wide screens). On phones the list shows alone, and opening a
+    // chat there marked it read without the person seeing it.
+    const chatWindowVisible =
+      typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches;
+    if (!selectedChat && chatWindowVisible) {
       selectChat(chats[0]);
     }
   }, [chats, searchParams, selectChat, selectedChat]);

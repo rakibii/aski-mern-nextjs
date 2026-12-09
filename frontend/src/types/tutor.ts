@@ -1,3 +1,5 @@
+import type { QuizSummary } from './quiz';
+
 export interface TutorApplicationData {
   personalInfo: {
     name: string;
@@ -12,15 +14,8 @@ export interface TutorApplicationData {
     subject: string;
     topics: string[];
   };
-  quizSummary: {
-    score: number;
-    totalQuestions: number;
-    correctAnswers: number;
-    incorrectAnswers: number;
-    timeSpent: number;
-    topicPerformance: Record<string, any>;
-    answers?: any[];
-  } | null; // null when the tutor quiz is switched off
+  // The chosen answers and the server-side quiz ID; the server grades them.
+  quizSummary: QuizSummary | null; // null when the tutor quiz is switched off
   documents?: {
     certificate?: File;
     profilePicture?: File;

@@ -91,6 +91,8 @@ export interface Assignment {
   };
   paymentStatus?: 'pending' | 'paid' | 'refunded' | 'disputed' | string;
   paymentAmount?: number;
+  /** Price locked when a tutor is chosen; the server charges this amount. */
+  agreedPrice?: number;
   requestOneToOneSession?: boolean;
   videoExplanation?: boolean;
   paymentGateway?: {

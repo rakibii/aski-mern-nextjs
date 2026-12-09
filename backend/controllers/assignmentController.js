@@ -1678,12 +1678,18 @@ class AssignmentController {
       const normalizedLinks = normalizeSubmissionLinks(parsedLinks);
       const sanitizedNotes = sanitizeText(submissionNotes);
 
-      // A video explanation (uploaded or linked) counts as submitted work too.
+      // A video explanation (uploaded or linked), or a completed 1:1 session
+      // the student asked for, counts as submitted work too (the form allows
+      // them on their own).
+      const sessionDone =
+        Boolean(assignment.requestOneToOneSession) &&
+        (oneToOneSessionCompleted === 'true' || oneToOneSessionCompleted === true);
       if (
         submissionFiles.length === 0 &&
         normalizedLinks.length === 0 &&
         !sanitizedNotes &&
-        !finalVideoLink
+        !finalVideoLink &&
+        !sessionDone
       ) {
         return res.status(400).json({
           status: 'failed',

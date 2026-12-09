@@ -4,7 +4,6 @@ import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'nextjs-toploader/app';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLoginUserMutation } from '@/lib/services/auth';
-import { useConvertFormToAssignmentMutation } from '@/lib/services/student';
 import { useAppDispatch } from '@/lib/hooks';
 import { setCredentials } from '@/lib/features/auth/authSlice';
 import axiosInstance from '@/lib/axiosInstance';
@@ -26,6 +25,18 @@ export const normalizeRole = (value: string | null): LoginRole | null => {
   return null;
 };
 
+// A same-site path to return to after signing in (the ?next= the website adds
+// when a signed-out visitor opens a page that needs a login, e.g. from an
+// email link). Anything else is ignored, so the link cannot send people to
+// another site.
+export const safeNextPath = (value: string | null): string | null => {
+  if (!value) return null;
+  const path = value.trim();
+  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return null;
+  if (path.startsWith('/account/login')) return null;
+  return path;
+};
+
 export const useLoginLogic = () => {
   const [serverErrorMessage, setServerErrorMessage] = useState('');
   const [serverSuccessMessage, setServerSuccessMessage] = useState('');
@@ -35,7 +46,6 @@ export const useLoginLogic = () => {
   const dispatch = useAppDispatch();
   const [loginUser] = useLoginUserMutation();
   const [pendingSessionId, setPendingSessionId] = useState<string>('');
-  const [convertForm] = useConvertFormToAssignmentMutation();
 
   const loginRole = useMemo<LoginRole | null>(
     // No role in the address means the student sign-in, the most common one.
@@ -43,6 +53,7 @@ export const useLoginLogic = () => {
     [searchParams]
   );
   const redirect = searchParams.get('redirect');
+  const nextPath = safeNextPath(searchParams.get('next'));
   const authError = searchParams.get('error');
   const oauthStatus = searchParams.get('oauth');
   const authErrorMessage = useMemo(() => {
@@ -171,14 +182,11 @@ export const useLoginLogic = () => {
     }
   }, [loginRole]);
 
+  // A form saved before signing in is restored on the dashboard, which opens
+  // it pre-filled (useUserDashboardLogic). Converting it here as well used up
+  // the saved form and removed its key before the dashboard could read it.
   const handleFormConversion = async () => {
     if (!pendingSessionId || loginRole === 'admin') return;
-    try {
-      await convertForm({ sessionId: pendingSessionId }).unwrap();
-      localStorage.removeItem('pendingFormSessionId');
-    } catch (error) {
-      console.error('Failed to convert form:', error);
-    }
   };
 
   const formik = useFormik({
@@ -248,7 +256,8 @@ export const useLoginLogic = () => {
               return;
             }
 
-            router.push('/user/dashboard');
+            // Back to the page that asked for a sign-in (deep links from emails).
+            router.push(nextPath || '/user/dashboard');
           }, 1000);
           return;
         }

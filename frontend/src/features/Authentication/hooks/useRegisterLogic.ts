@@ -4,7 +4,7 @@ import { registerSchema } from '@/validation/schemas';
 import { useCreateUserMutation } from '@/lib/services/auth';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'nextjs-toploader/app';
-import { useGetStudentFormQuery, useConvertFormToAssignmentMutation } from '@/lib/services/student';
+import { useGetStudentFormQuery } from '@/lib/services/student';
 
 const initialValues = {
   name: '',
@@ -27,25 +27,15 @@ export const useRegisterLogic = () => {
   const [pendingSessionId, setPendingSessionId] = useState<string>('');
   const [showFormNotification, setShowFormNotification] = useState(false);
   const [createUser] = useCreateUserMutation();
-  const [convertForm] = useConvertFormToAssignmentMutation();
 
   // Check for pending form data
   const { data: formData } = useGetStudentFormQuery(pendingSessionId, {
     skip: !pendingSessionId,
   });
 
-  // Handle form conversion after successful registration
-  const handleFormConversion = async () => {
-    if (pendingSessionId) {
-      try {
-        await convertForm({ sessionId: pendingSessionId }).unwrap();
-        localStorage.removeItem('pendingFormSessionId');
-        console.log('Form converted successfully');
-      } catch (error) {
-        console.error('Failed to convert form:', error);
-      }
-    }
-  };
+  // A form saved before signing up is restored on the dashboard after the
+  // email is verified (useUserDashboardLogic), so it is not converted here.
+  const handleFormConversion = async () => {};
 
   const formik = useFormik({
     initialValues,
@@ -67,13 +57,15 @@ export const useRegisterLogic = () => {
           action.resetForm();
           setLoading(false);
 
-          // Redirect based on role
+          // Redirect based on role. The email is URL-encoded, so addresses
+          // with "+" (which would otherwise turn into a space) can be verified.
+          const encodedEmail = encodeURIComponent(values.email);
           if (userRole === 'tutor') {
-            router.push(`/account/verify-email?email=${values.email}&role=tutor`);
+            router.push(`/account/verify-email?email=${encodedEmail}&role=tutor`);
           } else {
             // Convert pending form if exists
             await handleFormConversion();
-            router.push(`/account/verify-email?email=${values.email}`);
+            router.push(`/account/verify-email?email=${encodedEmail}`);
           }
         }
 
@@ -86,7 +78,8 @@ export const useRegisterLogic = () => {
             // Convert pending form if exists
             await handleFormConversion();
             // Pass email to verify page through router state
-            router.push(`/account/verify-email?email=${values.email}`);
+            const roleParam = userRole === 'tutor' ? '&role=tutor' : '';
+            router.push(`/account/verify-email?email=${encodeURIComponent(values.email)}${roleParam}`);
           } else {
             // Handle other errors
             setServerErrorMessage(response.error.data.message);

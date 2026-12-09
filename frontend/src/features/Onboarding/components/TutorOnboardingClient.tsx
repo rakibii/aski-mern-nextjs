@@ -54,6 +54,7 @@ export const TutorOnboardingClient = () => {
     errorMessage,
     setErrorMessage,
     existingApplication,
+    previousApplication,
     isFlowReady,
     logoutAndGoHome,
     handleFinalSubmit,
@@ -680,6 +681,15 @@ export const TutorOnboardingClient = () => {
                 <h2 className="text-xl sm:text-2xl font-bold mb-5 sm:mb-6">
                   {steps[currentStep - 1]?.title}
                 </h2>
+                {currentStep === 1 && previousApplication?.applicationStatus === 'rejected' && (
+                  <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    <p className="font-medium">Your last application was not approved.</p>
+                    {previousApplication.reviewNotes && (
+                      <p className="mt-1">Reason: {previousApplication.reviewNotes}</p>
+                    )}
+                    <p className="mt-1">You can update your details and apply again below.</p>
+                  </div>
+                )}
                 {renderStepContent()}
                 {!existingApplication && (
                   <div className="mt-6 sticky bottom-0 bg-white py-4">
