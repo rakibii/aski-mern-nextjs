@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import { useGetUserQuery, useLogoutUserMutation } from '@/lib/services/auth';
 import { useAppDispatch } from '@/lib/hooks';
@@ -14,18 +14,30 @@ const errorStatus = (error: unknown) => (error as FetchBaseQueryError | undefine
 
 const useAdminAuth = () => {
   const dispatch = useAppDispatch();
-  const { data, isLoading, isFetching, isError, error, refetch } = useGetUserQuery();
+  // Check the session again whenever the dashboard opens. The login page also
+  // asks for the profile, so right after signing in the cache can still hold
+  // the 401 it got before the admin signed in.
+  const { data, isLoading, isFetching, isError, error, refetch, requestId } = useGetUserQuery(
+    undefined,
+    { refetchOnMountOrArgChange: true }
+  );
+  // The request whose answer was already cached when the dashboard opened.
+  // That answer says nothing about the current session, so it is ignored
+  // until the fresh check comes back. Acting on it signed the admin out
+  // straight after a successful login.
+  const [cachedRequestId] = useState(() => (isFetching ? undefined : requestId));
+  const isCachedAnswer = cachedRequestId !== undefined && requestId === cachedRequestId;
   const [logoutUser] = useLogoutUserMutation();
   const signingOutRef = useRef(false);
 
-  const user = data?.user;
+  const user = isCachedAnswer ? undefined : data?.user;
   const isAdmin = Array.isArray(user?.roles) && user.roles.includes('admin');
-  const isChecking = isLoading || isFetching;
+  const isChecking = isLoading || isFetching || isCachedAnswer;
   const status = errorStatus(error);
-  const sessionRejected = isError && (status === 401 || status === 403);
+  const sessionRejected = !isCachedAnswer && isError && (status === 401 || status === 403);
   // A server or network error is not a reason to sign out: the admin gets a
   // message with Retry and Sign out instead of a blank page.
-  const loadFailed = isError && !sessionRejected;
+  const loadFailed = !isCachedAnswer && isError && !sessionRejected;
 
   const signOut = useCallback(async () => {
     if (signingOutRef.current) return;
