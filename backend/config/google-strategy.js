@@ -7,6 +7,7 @@ import crypto from "crypto";
 import { isAccountActive } from "../utils/accountStatus.js";
 import {
   dropUnfinishedTeacherApplication,
+  ensureStudentRole,
   hasTeacherApplicationUnderReview,
   normalizeUserRoles,
   resolveGoogleLoginRole,
@@ -54,7 +55,9 @@ passport.use(
           const salt = await bcrypt.genSalt(Number(process.env.SALT));
           const hashedPassword = await bcrypt.hash(newPass, salt);
 
-          const roles = role === "tutor" ? ["tutor"] : ["user"];
+          // Every account can use the student side, so teachers get "user"
+          // too (["tutor"] alone could not sign in as a student).
+          const roles = role === "tutor" ? ["user", "tutor"] : ["user"];
           const onboardingStatus = role === "tutor" ? "pending" : "completed";
 
           user = await UserModel.create({
@@ -69,15 +72,23 @@ passport.use(
           if (role === "tutor") {
             isNewTutor = true;
           }
-        } else if (role === "tutor") {
-          if (startTeacherApplication(user)) {
-            await user.save();
-            isNewTutor = true;
+        } else {
+          // Older teacher accounts made with Google lack the "user" role.
+          const studentRoleAdded = ensureStudentRole(user);
+          let changed = studentRoleAdded;
+          if (role === "tutor") {
+            if (startTeacherApplication(user)) {
+              changed = true;
+              isNewTutor = true;
+            }
+          } else if (dropUnfinishedTeacherApplication(user)) {
+            // Signed in as a student: an unfinished teacher application no
+            // longer sends them to the teacher application form.
+            changed = true;
           }
-        } else if (dropUnfinishedTeacherApplication(user)) {
-          // Signed in as a student: an unfinished teacher application no
-          // longer sends them to the teacher application form.
-          await user.save();
+          if (changed) {
+            await user.save();
+          }
         }
 
         // Sign in on the side that was chosen, as with email sign-in. While a

@@ -4,6 +4,7 @@ import ChatModel from "../models/Chat.js";
 import TransactionModel from "../models/Transaction.js";
 import mongoose from "mongoose";
 import { initiateSessionCheckout } from "./sessionPaymentController.js";
+import { slotTakenFilter } from "../utils/sessionSlots.js";
 
 const isTutorApproved = (tutor) => {
   if (!tutor) return false;
@@ -202,12 +203,13 @@ class SessionController {
         });
       }
 
-      // Check if slot already booked
+      // Check if slot already booked (an abandoned unpaid booking no longer
+      // holds it once the hold time has passed)
       const existingSession = await SessionModel.findOne({
         tutor: tutorId,
         slot: slot,
         scheduledTime: scheduledTime,
-        status: { $ne: "cancelled" },
+        ...slotTakenFilter(),
       });
 
       if (existingSession) {
@@ -328,9 +330,30 @@ class SessionController {
       const { id } = req.params;
       const { date, slot } = req.body;
 
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, error: "Invalid session ID" });
+      }
+
       const session = await SessionModel.findOne({ _id: id, student: studentId });
       if (!session) {
         return res.status(404).json({ success: false, error: "Session not found" });
+      }
+
+      // Only a future session that has not started can be moved. Moving an
+      // ended session to a future time used to allow a full refund on cancel.
+      if (
+        !["pending_payment", "scheduled"].includes(session.status) ||
+        !session.scheduledTime ||
+        new Date(session.scheduledTime).getTime() <= Date.now()
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: "Only a session that has not started yet can be rescheduled",
+        });
+      }
+
+      if (typeof date !== "string" || typeof slot !== "string") {
+        return res.status(400).json({ success: false, error: "Valid date and slot are required" });
       }
 
       if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -360,6 +383,15 @@ class SessionController {
       const duration = (endTime - scheduledTime) / (60 * 1000);
       if (duration <= 0) {
         return res.status(400).json({ success: false, error: "Invalid slot time range" });
+      }
+
+      // The price was set for the booked length (a 30-minute price must not
+      // cover a 60-minute slot), so the new slot must be the same length.
+      if (duration !== session.duration) {
+        return res.status(400).json({
+          success: false,
+          error: `Please pick a ${session.duration}-minute slot. To change the length, cancel and book again.`,
+        });
       }
 
       const tutorId = session.tutor;
@@ -395,7 +427,7 @@ class SessionController {
         tutor: tutorId,
         slot: slot,
         scheduledTime: scheduledTime,
-        status: { $ne: "cancelled" },
+        ...slotTakenFilter(),
       });
 
       if (existingSession) {
@@ -407,9 +439,17 @@ class SessionController {
       session.slot = slot;
       session.duration = duration;
       
-      await session.save();
+      try {
+        await session.save();
+      } catch (saveError) {
+        if (saveError?.code === 11000) {
+          return res.status(409).json({ success: false, error: "This slot has already been booked by another student" });
+        }
+        throw saveError;
+      }
 
-      if (session.chat) {
+      // Only a paid session locks the chat until it starts.
+      if (session.chat && session.paymentStatus === "paid") {
         await ChatModel.updateOne({ _id: session.chat }, { $set: { isLockedUntil: scheduledTime } });
       }
 

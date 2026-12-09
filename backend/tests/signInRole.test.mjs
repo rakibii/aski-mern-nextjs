@@ -15,6 +15,17 @@ import {
   switchToStudent,
 } from "../utils/authRole.js";
 
+// A stand-in for a Mongoose query: chainable, and awaitable to `value`.
+const queryOf = (value) => {
+  const query = {
+    select: () => query,
+    lean: () => query,
+    then: (resolve, reject) => Promise.resolve(value).then(resolve, reject),
+  };
+  return query;
+};
+
+
 process.env.JWT_ACCESS_TOKEN_SECRET_KEY ||= "test-access-secret";
 process.env.JWT_REFRESH_TOKEN_SECRET_KEY ||= "test-refresh-secret";
 
@@ -77,7 +88,8 @@ const makeRes = () => {
 };
 
 const signIn = async (t, user, role) => {
-  t.mock.method(UserModel, "findOne", async () => user);
+  // userLogin loads the password hash with .select("+password").
+  t.mock.method(UserModel, "findOne", () => queryOf(user));
   t.mock.method(PlatformSettingsModel, "findOne", () => ({ lean: async () => null }));
   t.mock.method(userRefreshTokenModel, "deleteMany", async () => ({}));
   t.mock.method(userRefreshTokenModel.prototype, "save", async function () {
@@ -183,14 +195,27 @@ test("continuing as a student switches unfinished and waiting applications only"
   assert.equal(switchToStudent({ roles: ["user"], onboardingStatus: "completed" }), false);
 });
 
-test("email sign-in as a student with a submitted application signs in without changing it", async (t) => {
-  // Teacher-only account (made by "Apply as a teacher"): still allowed in, so the site can ask.
+test("email sign-in as a student with a submitted application keeps the application", async (t) => {
+  // Teacher-only account (made by "Apply as a teacher" with Google before the
+  // fix): still allowed in, so the site can ask. It gains the "user" role that
+  // every account has, and the application is left as it is.
   const user = await makeUser(["tutor"], "under_review");
   const res = await signIn(t, user, "user");
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.user.roles, ["tutor"]);
+  assert.deepEqual(user.roles, ["tutor", "user"]);
   assert.equal(res.body.user.onboardingStatus, "under_review");
-  assert.equal(user.saved, 0);
+  assert.equal(user.saved, 1);
+});
+
+test("email sign-in as a student with an approved teacher-only account adds the student role", async (t) => {
+  // H13: Google teacher accounts used to get ["tutor"] only and could not
+  // use the student side.
+  const user = await makeUser(["tutor"], "approved");
+  const res = await signIn(t, user, "user");
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(user.roles, ["tutor", "user"]);
+  assert.equal(res.body.user.side, "student");
+  assert.equal(user.onboardingStatus, "approved");
 });
 
 const continueAsStudent = async (t, user) => {

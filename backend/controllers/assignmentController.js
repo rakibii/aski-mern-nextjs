@@ -5,7 +5,19 @@ import ProposalModel from '../models/Proposal.js';
 import NotificationModel from '../models/Notification.js';
 import TransactionModel from "../models/Transaction.js";
 import PlatformSettingsModel from "../models/PlatformSettings.js";
+import PaymentInvoiceModel from "../models/PaymentInvoice.js";
 import { safeSearchRegex } from "../utils/escapeRegex.js";
+import {
+  OPEN_STATUSES,
+  PAYABLE_STATUSES,
+  PAYMENT_START_STATUSES,
+  amountsMatch,
+  computeGracePeriodEnd,
+  getAgreedPrice,
+  isBeforePayment,
+} from "../utils/assignmentRules.js";
+import { isApprovedTutor } from "../utils/authRole.js";
+import { createCancelToken, cancelTokenMatches } from "../utils/paymentCancelToken.js";
 import mongoose from 'mongoose';
 import { recalculateTutorDeliveryRate } from '../utils/overdueCron.js';
 import {
@@ -272,6 +284,34 @@ const emitPaymentNotification = async ({ assignment, app }) => {
   }
 };
 
+// A payment the gateway completed but the assignment could not take (wrong
+// amount, already paid, or no longer payable). The ledger row is flagged
+// refundRequired for the admins; the student is told it will be refunded.
+const notifyUnappliedPayment = async ({ assignment, reason, app }) => {
+  if (!assignment?.student) return;
+  const reasonText =
+    reason === "amount_mismatch"
+      ? "the amount paid did not match the agreed price"
+      : reason === "already_paid"
+      ? "this assignment was already paid"
+      : "this assignment can no longer be paid";
+
+  const notification = await NotificationModel.create({
+    user: assignment.student,
+    side: "student",
+    type: "payment_not_applied",
+    title: "Payment could not be applied",
+    message: `Your payment for "${assignment.title}" was received, but ${reasonText}. Our team will refund it.`,
+    link: `/user/assignments/view-details/${assignment._id}`,
+    data: { assignmentId: assignment._id },
+  });
+
+  const socketManager = app?.get?.("socketManager");
+  if (socketManager) {
+    socketManager.emitToUser(String(assignment.student), "notification", { notification });
+  }
+};
+
 const verifyAndApplyAssignmentPayment = async ({
   invoiceId,
   source,
@@ -287,6 +327,7 @@ const verifyAndApplyAssignmentPayment = async ({
   const AssignmentRepo = deps.AssignmentModel || AssignmentModel;
   const UserRepo = deps.UserModel || UserModel;
   const TransactionRepo = deps.TransactionModel || TransactionModel;
+  const InvoiceRepo = deps.PaymentInvoiceModel || PaymentInvoiceModel;
   const mongooseRepo = deps.mongoose || mongoose;
   const findAssignmentIdByInvoiceIdFn =
     deps.findAssignmentIdByInvoiceIdFn || findAssignmentIdByInvoiceId;
@@ -320,55 +361,85 @@ const verifyAndApplyAssignmentPayment = async ({
       }
 
       const verifySnapshot = sanitizePaymentSnapshot(verifyData);
-      const amount = parseNumber(
-        verifySnapshot.amount,
-        currentAssignment.paymentAmount ??
-          currentAssignment.budget ??
-          currentAssignment.estimatedCost ??
-          0
-      );
+      const paidAmount = parseNumber(verifySnapshot.amount, 0);
+      // The amount to charge comes from the server (the accepted proposal or
+      // offer), never from the gateway response or the browser.
+      const expectedAmount = getAgreedPrice(currentAssignment);
       const isCompleted = paymentState === "completed";
-      const existingGateway = currentAssignment.paymentGateway || {};
+      const amountMatches = expectedAmount > 0 && amountsMatch(paidAmount, expectedAmount);
+
+      // Each gateway invoice can credit escrow once. A used invoice (for
+      // example one whose payment was later refunded) changes nothing.
+      const usedInvoice = await InvoiceRepo.findOne({ invoiceId: cleanInvoiceId })
+        .session(session)
+        .lean();
+
+      if (usedInvoice) {
+        result = {
+          assignmentId: String(currentAssignment._id),
+          paymentState,
+          isCompleted,
+          didTransitionToPaid: false,
+          invoiceAlreadyUsed: true,
+          wasAlreadyPaid: currentAssignment.paymentStatus === "paid",
+          assignment: currentAssignment.toObject(),
+        };
+        return;
+      }
+
+      const existingGateway = currentAssignment.paymentGateway?.toObject
+        ? currentAssignment.paymentGateway.toObject()
+        : currentAssignment.paymentGateway || {};
+      const gatewayStatus = isCompleted && !amountMatches ? "amount_mismatch" : paymentState;
       const gatewayUpdate = {
         ...existingGateway,
         provider: "uddoktapay",
         invoiceId: cleanInvoiceId,
         transactionId: verifySnapshot.transactionId || existingGateway.transactionId,
         paymentMethod: verifySnapshot.paymentMethod || existingGateway.paymentMethod,
-        status: paymentState,
+        status: gatewayStatus,
         initiatedAt: existingGateway.initiatedAt || new Date(),
         verifiedAt: new Date(),
         metadata: {
           ...(existingGateway.metadata || {}),
           source,
           latest: verifySnapshot,
+          ...(isCompleted && !amountMatches
+            ? { amountMismatch: { paid: paidAmount, expected: expectedAmount } }
+            : {}),
         },
       };
-      const completionEligibleStatuses = [
-        "proposal_accepted",
-        "assigned",
-        "pending",
-        "created",
-        "proposal_received",
-      ];
 
       let assignmentAfterUpdate = currentAssignment;
       let didTransitionToPaid = false;
+      // A completed payment that this assignment cannot take (wrong amount,
+      // already paid with another invoice, or cancelled meanwhile) is kept on
+      // record and flagged for a manual refund.
+      let unappliedReason = "";
 
-      if (isCompleted && amount > 0) {
-        const shouldMoveToInProgress = completionEligibleStatuses.includes(
-          currentAssignment.status
-        );
+      if (isCompleted && amountMatches) {
+        const shouldMoveToInProgress =
+          currentAssignment.isActive !== false &&
+          PAYMENT_START_STATUSES.includes(currentAssignment.status);
         const transitionUpdate = {
-          paymentAmount: amount,
+          paymentAmount: expectedAmount,
           paymentStatus: "paid",
           paymentGateway: gatewayUpdate,
+          ...(currentAssignment.agreedPrice ? {} : { agreedPrice: expectedAmount }),
           ...(shouldMoveToInProgress ? { status: "in_progress" } : {}),
         };
 
-        // Atomic guard: only one concurrent request can move paymentStatus -> paid.
+        // Atomic guard: only a payment that is still pending, on work that is
+        // still open for payment, can become paid. A refunded or disputed
+        // payment is never paid again, and a payment that arrives after the
+        // job was cancelled is flagged for a refund instead.
         const transitionedAssignment = await AssignmentRepo.findOneAndUpdate(
-          { _id: currentAssignment._id, paymentStatus: { $ne: "paid" } },
+          {
+            _id: currentAssignment._id,
+            paymentStatus: "pending",
+            isActive: { $ne: false },
+            status: { $in: [...PAYMENT_START_STATUSES, "overdue"] },
+          },
           { $set: transitionUpdate },
           { new: true, session }
         );
@@ -377,34 +448,31 @@ const verifyAndApplyAssignmentPayment = async ({
           assignmentAfterUpdate = transitionedAssignment;
           didTransitionToPaid = true;
         } else {
-          await AssignmentRepo.updateOne(
-            { _id: currentAssignment._id },
-            { $set: { paymentGateway: gatewayUpdate } },
-            { session }
-          );
-          assignmentAfterUpdate = await AssignmentRepo.findById(
-            currentAssignment._id
-          ).session(session);
+          unappliedReason =
+            currentAssignment.paymentStatus === "paid" ? "already_paid" : "not_payable";
         }
-      } else {
+      } else if (isCompleted) {
+        unappliedReason = "amount_mismatch";
         await AssignmentRepo.updateOne(
-          { _id: currentAssignment._id },
+          { _id: currentAssignment._id, paymentStatus: "pending" },
           { $set: { paymentGateway: gatewayUpdate } },
           { session }
         );
-        assignmentAfterUpdate = await AssignmentRepo.findById(
-          currentAssignment._id
-        ).session(session);
-      }
-
-      if (!assignmentAfterUpdate) {
-        throw new Error("Assignment state update failed");
+      } else {
+        // Pending, failed or cancelled at the gateway: record it while the
+        // assignment is still waiting for payment, without touching a paid or
+        // refunded assignment's payment record.
+        await AssignmentRepo.updateOne(
+          { _id: currentAssignment._id, paymentStatus: "pending" },
+          { $set: { paymentGateway: gatewayUpdate } },
+          { session }
+        );
       }
 
       if (didTransitionToPaid) {
         const walletUpdate = await UserRepo.updateOne(
           { _id: assignmentAfterUpdate.student },
-          { $inc: { "wallet.escrowBalance": amount } },
+          { $inc: { "wallet.escrowBalance": expectedAmount } },
           { session }
         );
         if (!walletUpdate?.matchedCount) {
@@ -412,12 +480,32 @@ const verifyAndApplyAssignmentPayment = async ({
         }
       }
 
+      if (didTransitionToPaid || unappliedReason) {
+        // Completed invoices are stored once, whether or not they were applied,
+        // so they are never processed again.
+        await InvoiceRepo.create(
+          [
+            {
+              invoiceId: cleanInvoiceId,
+              provider: "uddoktapay",
+              relatedTo: { model: "Assignment", id: currentAssignment._id },
+              userId: currentAssignment.student,
+              amount: paidAmount,
+              source: unappliedReason ? `${source}:${unappliedReason}` : source,
+            },
+          ],
+          { session }
+        );
+      }
+
       const transactionFilter = {
         type: "escrow_hold",
         "relatedTo.model": "Assignment",
-        "relatedTo.id": assignmentAfterUpdate._id,
+        "relatedTo.id": currentAssignment._id,
       };
 
+      // Only the ledger row of this invoice is updated. A row created before
+      // its invoice ID was known may be used, but never another invoice's row.
       let escrowTransaction = await TransactionRepo.findOne({
         ...transactionFilter,
         $or: [{ gatewayId: cleanInvoiceId }, { "metadata.invoiceId": cleanInvoiceId }],
@@ -426,76 +514,126 @@ const verifyAndApplyAssignmentPayment = async ({
       if (!escrowTransaction) {
         escrowTransaction = await TransactionRepo.findOne({
           ...transactionFilter,
+          status: "pending",
+          $and: [
+            { $or: [{ gatewayId: null }, { gatewayId: "" }] },
+            { $or: [{ "metadata.invoiceId": null }, { "metadata.invoiceId": "" }] },
+          ],
         })
           .sort({ createdAt: -1 })
           .session(session);
       }
 
-      const transactionStatus = isCompleted
+      const transactionStatus = didTransitionToPaid
         ? "completed"
+        : unappliedReason
+        ? "failed"
         : paymentState === "failed"
         ? "failed"
         : paymentState === "cancelled"
         ? "cancelled"
         : "pending";
 
+      const ledgerMetadata = {
+        provider: "uddoktapay",
+        invoiceId: cleanInvoiceId,
+        paymentMethod: verifySnapshot.paymentMethod,
+        providerTransactionId: verifySnapshot.transactionId,
+        verificationStatus: sanitizeText(verifyData?.status),
+        verificationSource: source,
+        ...(unappliedReason
+          ? {
+              refundRequired: true,
+              unappliedReason,
+              paidAmount,
+              expectedAmount,
+            }
+          : {}),
+      };
+
       if (escrowTransaction) {
         escrowTransaction.gatewayId = cleanInvoiceId;
         escrowTransaction.status = transactionStatus;
-        if (amount > 0) {
-          escrowTransaction.amount = amount;
+        if (didTransitionToPaid) {
+          escrowTransaction.amount = expectedAmount;
+        } else if (unappliedReason && paidAmount > 0) {
+          escrowTransaction.amount = paidAmount;
         }
         escrowTransaction.metadata = {
           ...(escrowTransaction.metadata || {}),
-          provider: "uddoktapay",
-          invoiceId: cleanInvoiceId,
-          paymentMethod: verifySnapshot.paymentMethod || escrowTransaction.metadata?.paymentMethod,
+          ...ledgerMetadata,
+          paymentMethod:
+            verifySnapshot.paymentMethod || escrowTransaction.metadata?.paymentMethod,
           providerTransactionId:
             verifySnapshot.transactionId || escrowTransaction.metadata?.providerTransactionId,
-          verificationStatus: sanitizeText(verifyData?.status),
-          verificationSource: source,
         };
         await escrowTransaction.save({ session });
-      } else if (didTransitionToPaid && amount > 0) {
+      } else if (didTransitionToPaid || (unappliedReason && paidAmount > 0)) {
         await TransactionRepo.create(
           [
             {
-              userId: assignmentAfterUpdate.student,
+              userId: currentAssignment.student,
               type: "escrow_hold",
-              amount,
+              amount: didTransitionToPaid ? expectedAmount : paidAmount,
               status: transactionStatus,
               gatewayId: cleanInvoiceId,
-              relatedTo: { model: "Assignment", id: assignmentAfterUpdate._id },
-              metadata: {
-                provider: "uddoktapay",
-                invoiceId: cleanInvoiceId,
-                paymentMethod: verifySnapshot.paymentMethod,
-                providerTransactionId: verifySnapshot.transactionId,
-                verificationStatus: sanitizeText(verifyData?.status),
-                verificationSource: source,
-              },
+              relatedTo: { model: "Assignment", id: currentAssignment._id },
+              metadata: ledgerMetadata,
             },
           ],
           { session }
         );
       }
 
+      if (!didTransitionToPaid) {
+        assignmentAfterUpdate = await AssignmentRepo.findById(currentAssignment._id).session(
+          session
+        );
+      }
+
+      if (!assignmentAfterUpdate) {
+        throw new Error("Assignment state update failed");
+      }
+
       result = {
         assignmentId: String(assignmentAfterUpdate._id),
-        paymentState,
+        paymentState: unappliedReason === "amount_mismatch" ? "amount_mismatch" : paymentState,
         isCompleted,
         didTransitionToPaid,
+        unappliedReason: unappliedReason || undefined,
         wasAlreadyPaid:
           !didTransitionToPaid && assignmentAfterUpdate.paymentStatus === "paid",
         assignment: assignmentAfterUpdate.toObject(),
       };
     });
+  } catch (error) {
+    // Two requests verifying the same invoice at once: the other one stored
+    // it first, so this one has nothing left to do.
+    if (error?.code === 11000 && /invoiceId/.test(String(error?.message || ""))) {
+      return {
+        assignmentId: String(assignmentId),
+        paymentState,
+        isCompleted: paymentState === "completed",
+        didTransitionToPaid: false,
+        invoiceAlreadyUsed: true,
+        wasAlreadyPaid: false,
+        assignment: null,
+      };
+    }
+    throw error;
   } finally {
     session.endSession();
   }
 
   if (result?.didTransitionToPaid) {
     await emitPaymentNotificationFn({ assignment: result.assignment, app });
+  }
+
+  if (result?.unappliedReason && result?.assignment) {
+    const notifyFn = deps.notifyUnappliedPaymentFn || notifyUnappliedPayment;
+    await notifyFn({ assignment: result.assignment, reason: result.unappliedReason, app }).catch(
+      (error) => console.error("Unapplied payment notification error:", error?.message || error)
+    );
   }
 
   return result;
@@ -1065,7 +1203,7 @@ class AssignmentController {
     try {
       const { id } = req.params;
       const userId = req.user._id;
-      const updateData = req.body;
+      const body = req.body || {};
 
       if (!mongoose.Types.ObjectId.isValid(id)) {
         return res.status(400).json({
@@ -1093,6 +1231,42 @@ class AssignmentController {
         });
       }
 
+      // Only the assignment's own content can be edited here. Status,
+      // payment, tutor and other workflow fields are changed by their own
+      // actions, never by this request.
+      const updateData = {};
+      const textFields = ['title', 'description', 'subject'];
+      for (const field of textFields) {
+        if (body[field] === undefined) continue;
+        const value = sanitizeText(body[field]);
+        if (!value) {
+          return res.status(400).json({
+            status: 'failed',
+            message: `${field.charAt(0).toUpperCase()}${field.slice(1)} cannot be empty`
+          });
+        }
+        updateData[field] = value;
+      }
+
+      if (body.topics !== undefined) {
+        const topicList = Array.isArray(body.topics) ? body.topics : [body.topics];
+        updateData.topics = topicList
+          .filter((topic) => typeof topic === 'string')
+          .map((topic) => topic.trim())
+          .filter(Boolean);
+      }
+
+      if (body.deadline !== undefined) {
+        const deadlineValue = new Date(body.deadline);
+        if (typeof body.deadline !== 'string' && typeof body.deadline !== 'number') {
+          return res.status(400).json({ status: 'failed', message: 'Invalid deadline' });
+        }
+        if (!Number.isFinite(deadlineValue.getTime())) {
+          return res.status(400).json({ status: 'failed', message: 'Invalid deadline' });
+        }
+        updateData.deadline = deadlineValue;
+      }
+
       // Process new attachments if provided
       if (req.files && req.files.length > 0) {
         const newAttachments = req.files.map(file => ({
@@ -1105,30 +1279,48 @@ class AssignmentController {
         updateData.attachments = [...(assignment.attachments || []), ...newAttachments];
       }
 
-      if (updateData.budget !== undefined) {
-        const budgetValue = Number(updateData.budget);
+      if (body.budget !== undefined) {
+        const budgetValue = Number(body.budget);
         if (!Number.isFinite(budgetValue) || budgetValue <= 0) {
           return res.status(400).json({
             status: 'failed',
             message: 'Budget must be a positive number'
           });
         }
+        updateData.budget = budgetValue;
         updateData.estimatedCost = budgetValue;
-      } else if (updateData.estimatedCost !== undefined) {
-        const costValue = Number(updateData.estimatedCost);
+      } else if (body.estimatedCost !== undefined) {
+        const costValue = Number(body.estimatedCost);
         if (!Number.isFinite(costValue) || costValue < 0) {
           return res.status(400).json({
             status: 'failed',
             message: 'Estimated cost must be a valid number'
           });
         }
+        updateData.estimatedCost = costValue;
         updateData.budget = costValue;
+      }
+
+      // The agreed price is locked once a tutor has been chosen.
+      if (
+        (updateData.budget !== undefined || updateData.estimatedCost !== undefined) &&
+        (assignment.assignedTutor || assignment.paymentStatus === 'paid')
+      ) {
+        delete updateData.budget;
+        delete updateData.estimatedCost;
+      }
+
+      if (Object.keys(updateData).length === 0) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'Nothing to update'
+        });
       }
 
       // Update assignment
       const updatedAssignment = await AssignmentModel.findByIdAndUpdate(
         id,
-        { ...updateData, updatedAt: new Date() },
+        { $set: { ...updateData, updatedAt: new Date() } },
         { new: true, runValidators: true }
       ).populate('student', 'name email profileImage')
         .populate('assignedTutor', 'name email profileImage');
@@ -1182,10 +1374,33 @@ class AssignmentController {
         });
       }
 
-      // Soft delete
-      assignment.isActive = false;
-      assignment.status = 'cancelled';
-      await assignment.save();
+      // Once paid, deleting would leave the escrow held with no way to pay
+      // the tutor or refund the student. Paid work is cancelled with a refund
+      // by an admin, or contested through a dispute.
+      if (!isBeforePayment(assignment)) {
+        return res.status(409).json({
+          status: 'failed',
+          message:
+            'This assignment has been paid or started, so it cannot be deleted. Ask an admin to cancel it with a refund, or open a dispute.'
+        });
+      }
+
+      // Soft delete, only if nothing was paid in the meantime
+      const deleted = await AssignmentModel.findOneAndUpdate(
+        {
+          _id: assignment._id,
+          paymentStatus: { $nin: ['paid', 'disputed'] },
+          status: { $in: [...OPEN_STATUSES, 'proposal_accepted', 'assigned'] },
+        },
+        { $set: { isActive: false, status: 'cancelled' } },
+        { new: true }
+      );
+      if (!deleted) {
+        return res.status(409).json({
+          status: 'failed',
+          message: 'This assignment changed while you were deleting it. Please reload and try again.'
+        });
+      }
 
       // Find all pending proposals for this assignment and mark them withdrawn
       const pendingProposals = await ProposalModel.find({
@@ -1252,7 +1467,9 @@ class AssignmentController {
         });
       }
 
-      const existingAssignment = await AssignmentModel.findById(id).select('student');
+      const existingAssignment = await AssignmentModel.findById(id).select(
+        'student status paymentStatus isActive budget estimatedCost'
+      );
       if (!existingAssignment) {
         return res.status(404).json({
           status: 'failed',
@@ -1269,24 +1486,72 @@ class AssignmentController {
         });
       }
 
-      const tutor = await UserModel.findById(tutorId);
-      if (!tutor || !tutor.roles.includes('tutor')) {
+      if (String(tutorId) === existingAssignment.student.toString()) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'The student cannot be assigned as the tutor'
+        });
+      }
+
+      const tutor = await UserModel.findById(tutorId).select('roles onboardingStatus status');
+      if (!isApprovedTutor(tutor)) {
         return res.status(400).json({
           status: 'failed',
           message: 'Invalid tutor'
         });
       }
 
-      const assignment = await AssignmentModel.findByIdAndUpdate(
-        id,
+      // The price is the new tutor's own proposal if they sent one, otherwise
+      // the budget the student set.
+      const tutorProposal = await ProposalModel.findOne({
+        assignment: id,
+        tutor: tutorId,
+        isActive: true,
+        status: { $in: ['pending', 'accepted'] },
+      })
+        .select('proposedPrice')
+        .lean();
+      const proposalPrice = Number(tutorProposal?.proposedPrice);
+      const budgetPrice = Number(existingAssignment.budget || existingAssignment.estimatedCost || 0);
+      const agreedPrice =
+        Number.isFinite(proposalPrice) && proposalPrice > 0
+          ? proposalPrice
+          : Number.isFinite(budgetPrice) && budgetPrice > 0
+            ? budgetPrice
+            : 0;
+
+      // The tutor can only be changed before any payment: afterwards the
+      // first tutor would lose the job and the payment would be stranded.
+      const assignment = await AssignmentModel.findOneAndUpdate(
         {
-          assignedTutor: tutorId,
-          status: 'proposal_accepted',
-          paymentStatus: 'pending'
+          _id: id,
+          isActive: { $ne: false },
+          paymentStatus: 'pending',
+          status: { $in: [...OPEN_STATUSES, 'proposal_accepted', 'assigned'] },
         },
+        agreedPrice > 0
+          ? {
+              $set: {
+                assignedTutor: tutorId,
+                status: 'proposal_accepted',
+                agreedPrice,
+                paymentAmount: agreedPrice,
+              }
+            }
+          : {
+              $set: { assignedTutor: tutorId, status: 'proposal_accepted' },
+              $unset: { agreedPrice: '', paymentAmount: '' }
+            },
         { new: true }
       ).populate('student', 'name email')
         .populate('assignedTutor', 'name email profileImage');
+
+      if (!assignment) {
+        return res.status(409).json({
+          status: 'failed',
+          message: 'The tutor can only be changed before the assignment is paid'
+        });
+      }
 
       res.status(200).json({
         status: 'success',
@@ -1413,10 +1678,16 @@ class AssignmentController {
       const normalizedLinks = normalizeSubmissionLinks(parsedLinks);
       const sanitizedNotes = sanitizeText(submissionNotes);
 
-      if (submissionFiles.length === 0 && normalizedLinks.length === 0 && !sanitizedNotes) {
+      // A video explanation (uploaded or linked) counts as submitted work too.
+      if (
+        submissionFiles.length === 0 &&
+        normalizedLinks.length === 0 &&
+        !sanitizedNotes &&
+        !finalVideoLink
+      ) {
         return res.status(400).json({
           status: 'failed',
-          message: 'Please include submission files, links, or notes'
+          message: 'Please include submission files, links, notes, or a video'
         });
       }
 
@@ -1519,7 +1790,9 @@ class AssignmentController {
       }
 
       const { id } = req.params;
-      const { amount, method } = req.body || {};
+      // The amount is never read from the request: the student pays the price
+      // agreed when the proposal or offer was accepted.
+      const { method } = req.body || {};
       const userId = req.user._id;
 
       if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -1558,17 +1831,25 @@ class AssignmentController {
         });
       }
 
-      const paymentAmount = parseNumber(
-        amount,
-        assignment.paymentAmount ?? assignment.budget ?? assignment.estimatedCost ?? 0
-      );
+      if (
+        assignment.isActive === false ||
+        assignment.paymentStatus !== "pending" ||
+        !PAYABLE_STATUSES.includes(assignment.status)
+      ) {
+        return res.status(409).json({
+          status: "failed",
+          message: "This assignment can no longer be paid",
+        });
+      }
+
+      const paymentAmount = Number(getAgreedPrice(assignment).toFixed(2));
       const checkoutCurrency = getConfiguredPaymentCurrency(
         req.user?.wallet?.currency
       );
       if (!paymentAmount || paymentAmount <= 0) {
         return res.status(400).json({
           status: "failed",
-          message: "Payment amount must be greater than 0",
+          message: "This assignment has no agreed price yet. Accept a proposal or offer first.",
         });
       }
 
@@ -1579,8 +1860,10 @@ class AssignmentController {
       const callbackUrl = new URL(`${backendBaseUrl}/api/assignments/payment/callback`);
       callbackUrl.searchParams.set("assignment_id", String(assignment._id));
 
+      const cancelToken = createCancelToken();
       const cancelUrl = new URL(`${backendBaseUrl}/api/assignments/payment/cancel`);
       cancelUrl.searchParams.set("assignment_id", String(assignment._id));
+      cancelUrl.searchParams.set("token", cancelToken);
 
       const webhookUrl = new URL(`${backendBaseUrl}/api/assignments/payment/webhook`);
 
@@ -1629,35 +1912,59 @@ class AssignmentController {
           extractInvoiceIdFromValue(checkoutUrl);
       }
 
-      assignment.paymentAmount = paymentAmount;
-      assignment.paymentStatus = "pending";
-      assignment.paymentGateway = {
-        ...(assignment.paymentGateway || {}),
-        provider: "uddoktapay",
-        invoiceId: invoiceId || assignment.paymentGateway?.invoiceId,
-        checkoutUrl,
-        status: "pending",
-        initiatedAt: new Date(),
-        metadata: {
-          ...(assignment.paymentGateway?.metadata || {}),
-          initSource: "assignment_payment",
-          currency: checkoutCurrency,
-          mode: isMockMode ? "mock" : "live",
+      // Lock the agreed price on the assignment (older assignments only had
+      // paymentAmount) and record this checkout. The update only applies while
+      // the payment is still pending.
+      const previousGateway = assignment.paymentGateway?.toObject
+        ? assignment.paymentGateway.toObject()
+        : assignment.paymentGateway || {};
+      const checkoutUpdate = {
+        paymentAmount,
+        ...(assignment.agreedPrice ? {} : { agreedPrice: paymentAmount }),
+        paymentGateway: {
+          ...previousGateway,
+          provider: "uddoktapay",
+          invoiceId: invoiceId || previousGateway.invoiceId,
+          checkoutUrl,
+          status: "pending",
+          initiatedAt: new Date(),
+          metadata: {
+            ...(previousGateway.metadata || {}),
+            initSource: "assignment_payment",
+            currency: checkoutCurrency,
+            mode: isMockMode ? "mock" : "live",
+            cancelToken,
+          },
         },
       };
-      await assignment.save();
+      const recorded = await AssignmentModel.updateOne(
+        { _id: assignment._id, paymentStatus: "pending" },
+        { $set: checkoutUpdate }
+      );
+      if (!recorded.matchedCount) {
+        return res.status(409).json({
+          status: "failed",
+          message: "This assignment can no longer be paid",
+        });
+      }
+      assignment.paymentAmount = paymentAmount;
 
+      // One ledger row per checkout. A row whose invoice ID was never known
+      // is reused; rows of earlier checkouts keep their own invoice IDs.
       const existingPendingTransaction = await TransactionModel.findOne({
         type: "escrow_hold",
         "relatedTo.model": "Assignment",
         "relatedTo.id": assignment._id,
         status: "pending",
+        $and: [
+          { $or: [{ gatewayId: null }, { gatewayId: "" }] },
+          { $or: [{ "metadata.invoiceId": null }, { "metadata.invoiceId": "" }] },
+        ],
       });
 
       if (existingPendingTransaction) {
         existingPendingTransaction.amount = paymentAmount;
-        existingPendingTransaction.gatewayId =
-          invoiceId || existingPendingTransaction.gatewayId;
+        existingPendingTransaction.gatewayId = invoiceId || undefined;
         existingPendingTransaction.metadata = {
           ...(existingPendingTransaction.metadata || {}),
           provider: "uddoktapay",
@@ -1749,6 +2056,13 @@ class AssignmentController {
     const cancelUrl = new URL(`${backendBaseUrl}/api/assignments/payment/cancel`);
     cancelUrl.searchParams.set("assignment_id", assignmentId);
     cancelUrl.searchParams.set("invoice_id", invoiceId);
+    if (mongoose.Types.ObjectId.isValid(assignmentId)) {
+      const pendingAssignment = await AssignmentModel.findById(assignmentId)
+        .select("paymentGateway.metadata")
+        .lean();
+      const token = pendingAssignment?.paymentGateway?.metadata?.cancelToken;
+      if (token) cancelUrl.searchParams.set("token", token);
+    }
 
     const html = `<!doctype html>
 <html lang="en">
@@ -1808,13 +2122,13 @@ class AssignmentController {
         throw new Error("assignment_id and invoice_id are required");
       }
 
+      if (!mongoose.Types.ObjectId.isValid(assignmentId)) {
+        throw new Error("Invalid assignment ID");
+      }
       const assignment = await AssignmentModel.findById(assignmentId)
-        .select("paymentAmount budget estimatedCost")
+        .select("agreedPrice paymentAmount")
         .lean();
-      const amount = parseNumber(
-        assignment?.paymentAmount ?? assignment?.budget ?? assignment?.estimatedCost ?? 0,
-        0
-      );
+      const amount = getAgreedPrice(assignment);
 
       const result = await verifyAndApplyAssignmentPayment({
         invoiceId,
@@ -1923,58 +2237,69 @@ class AssignmentController {
   };
 
   // Gateway cancel redirect
+  // This URL is public: only the link handed to the gateway for the current
+  // checkout (it carries that checkout's token) can mark it cancelled, and only
+  // while the payment is still pending. Anything else just redirects.
   static handlePaymentCancel = async (req, res) => {
     const invoiceId =
       extractInvoiceIdFromValue(req.query?.invoice_id) ||
       extractInvoiceIdFromValue(req.query?.invoiceId) ||
       "";
+    const token = sanitizeText(req.query?.token);
+    const requestedId = sanitizeText(req.query?.assignment_id);
+    let assignmentId = mongoose.Types.ObjectId.isValid(requestedId) ? requestedId : "";
 
-    let assignmentId = sanitizeText(req.query?.assignment_id);
+    try {
+      if (!assignmentId && invoiceId) {
+        assignmentId = await findAssignmentIdByInvoiceId(invoiceId);
+      }
 
-    if (!assignmentId && invoiceId) {
-      assignmentId = await findAssignmentIdByInvoiceId(invoiceId);
-    }
+      const assignment =
+        assignmentId && mongoose.Types.ObjectId.isValid(assignmentId)
+          ? await AssignmentModel.findById(assignmentId).select("paymentStatus paymentGateway")
+          : null;
+      const expectedToken = assignment?.paymentGateway?.metadata?.cancelToken;
 
-    if (assignmentId || invoiceId) {
-      const assignment = assignmentId
-        ? await AssignmentModel.findById(assignmentId)
-        : null;
+      if (
+        assignment &&
+        assignment.paymentStatus === "pending" &&
+        cancelTokenMatches(expectedToken, token)
+      ) {
+        await AssignmentModel.updateOne(
+          { _id: assignment._id, paymentStatus: "pending" },
+          {
+            $set: {
+              "paymentGateway.status": "cancelled",
+              "paymentGateway.verifiedAt": new Date(),
+              "paymentGateway.metadata.cancelSource": "gateway_redirect",
+            },
+            $unset: { "paymentGateway.metadata.cancelToken": "" },
+          }
+        );
 
-      if (assignment) {
-        assignment.paymentGateway = {
-          ...(assignment.paymentGateway || {}),
-          provider: "uddoktapay",
-          invoiceId: invoiceId || assignment.paymentGateway?.invoiceId,
-          status: "cancelled",
-          verifiedAt: new Date(),
-          metadata: {
-            ...(assignment.paymentGateway?.metadata || {}),
-            cancelSource: "gateway_redirect",
-          },
+        const transactionFilter = {
+          type: "escrow_hold",
+          "relatedTo.model": "Assignment",
+          "relatedTo.id": assignment._id,
+          status: "pending",
         };
-        await assignment.save();
-      }
+        if (invoiceId) {
+          transactionFilter.$or = [
+            { gatewayId: invoiceId },
+            { "metadata.invoiceId": invoiceId },
+          ];
+        }
 
-      const transactionFilter = {
-        type: "escrow_hold",
-        "relatedTo.model": "Assignment",
-        ...(assignmentId ? { "relatedTo.id": assignmentId } : {}),
-        status: "pending",
-      };
-      if (invoiceId) {
-        transactionFilter.$or = [
-          { gatewayId: invoiceId },
-          { "metadata.invoiceId": invoiceId },
-        ];
+        await TransactionModel.updateMany(transactionFilter, {
+          $set: {
+            status: "cancelled",
+            "metadata.cancelledAt": new Date().toISOString(),
+            "metadata.cancellationSource": "gateway_redirect",
+          },
+        });
       }
-
-      await TransactionModel.updateMany(transactionFilter, {
-        $set: {
-          status: "cancelled",
-          "metadata.cancelledAt": new Date().toISOString(),
-          "metadata.cancellationSource": "gateway_redirect",
-        },
-      });
+    } catch (error) {
+      console.error("Payment cancel error:", error?.message || error);
     }
 
     return res.redirect(
@@ -2591,10 +2916,14 @@ class AssignmentController {
         });
       }
 
-      // Check grace period — student must wait until grace period ends
+      // Check grace period — student must wait until grace period ends.
+      // Assignments marked overdue without one get the standard grace period
+      // counted from the deadline.
       const now = new Date();
-      if (assignment.gracePeriodEndsAt && now < assignment.gracePeriodEndsAt) {
-        const remainingMs = assignment.gracePeriodEndsAt.getTime() - now.getTime();
+      const gracePeriodEndsAt =
+        assignment.gracePeriodEndsAt || computeGracePeriodEnd(assignment.deadline);
+      if (now < gracePeriodEndsAt) {
+        const remainingMs = gracePeriodEndsAt.getTime() - now.getTime();
         const remainingHours = Math.ceil(remainingMs / (60 * 60 * 1000));
         return res.status(400).json({
           status: 'failed',

@@ -6,6 +6,7 @@ import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import { isUddoktaMockModeEnabled } from '../utils/uddoktaPay.js';
 import { requireFeature } from '../utils/featureFlags.js';
+import sanitizeInput from '../middlewares/sanitizeInput.js';
 
 const router = express.Router();
 
@@ -28,7 +29,7 @@ router.use(checkUserAuth);
 // Assignment CRUD Routes
 
 // Create new assignment
-router.post('/', uploadAssignment.array('attachments', 10), AssignmentController.createAssignment);
+router.post('/', uploadAssignment.array('attachments', 10), sanitizeInput, AssignmentController.createAssignment);
 
 // Get all assignments (with filtering and pagination)
 router.get('/', AssignmentController.getAllAssignments);
@@ -46,7 +47,7 @@ router.get('/user/:userId', AssignmentController.getAssignmentsByUserId);
 router.get('/:id', AssignmentController.getAssignment);
 
 // Update assignment
-router.put('/:id', uploadAssignment.array('attachments', 10), AssignmentController.updateAssignment);
+router.put('/:id', uploadAssignment.array('attachments', 10), sanitizeInput, AssignmentController.updateAssignment);
 
 // Delete assignment (soft delete)
 router.delete('/:id', AssignmentController.deleteAssignment);
@@ -60,7 +61,7 @@ router.patch('/:id/assign-tutor', AssignmentController.assignTutor);
 router.post('/:id/payment', AssignmentController.processPayment);
 
 // Submit work (by tutor)
-router.post('/:id/submit', uploadAssignment.fields([{ name: 'submissionFiles', maxCount: 10 }, { name: 'videoExplanationFile', maxCount: 1 }]), AssignmentController.submitWork);
+router.post('/:id/submit', uploadAssignment.fields([{ name: 'submissionFiles', maxCount: 10 }, { name: 'videoExplanationFile', maxCount: 1 }]), sanitizeInput, AssignmentController.submitWork);
 
 // Request revision (student)
 router.post('/:id/request-revision', AssignmentController.requestRevision);

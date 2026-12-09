@@ -5,6 +5,7 @@ import UserModel from '../models/User.js';
 import ChatModel from '../models/Chat.js';
 import MessageModel from '../models/Message.js';
 import { canTutorSendMessage as checkTutorCanSend } from '../utils/chatGate.js';
+import { findReplyTarget } from '../utils/chatReply.js';
 import { notifyNewChatMessage, markChatNotificationsRead } from '../utils/chatNotifications.js';
 import logger from '../utils/logger.js';
 import { verifySocketToken } from '../utils/socketToken.js';
@@ -74,6 +75,7 @@ export class SocketManager {
     this.typingUsers = new Map(); // chatId -> Set of userIds
     this.chatRooms = new Map(); // chatId -> Set of socketIds
     this.readThrottle = new Map(); // `${chatId}:${userId}` -> last timestamp
+    this.readTrailing = new Map(); // `${chatId}:${userId}` -> pending timer
   }
 
   async canTutorSendMessage(chat, socketUser, roles) {
@@ -370,68 +372,29 @@ export class SocketManager {
           return;
         }
 
+        // At most one update per chat and reader every 1.5 seconds. A call
+        // inside that window is not dropped: it runs once when the window
+        // ends, so messages that arrive close together are all marked read.
         const throttleKey = `${chatId}:${userId}`;
         const now = Date.now();
         const lastReadAt = this.readThrottle.get(throttleKey) || 0;
-        if (now - lastReadAt < 1500) {
-          return;
-        }
-        // Drop old entries now and then so this map doesn't grow forever
-        if (this.readThrottle.size > 10000) {
-          this.readThrottle.forEach((time, key) => {
-            if (now - time > 60000) this.readThrottle.delete(key);
-          });
-        }
-        this.readThrottle.set(throttleKey, now);
-
-        // Verify user is participant
-        const chat = await ChatModel.findOne({
-          _id: chatId,
-          'participants.user': userId,
-          isActive: true
-        });
-
-        if (!chat) {
-          socket.emit('error', { message: 'Chat not found or access denied' });
-          return;
-        }
-
-        // Update messages as read
-        const updateResult = await MessageModel.updateMany(
-          {
-            chat: chatId,
-            'readBy.user': { $ne: userId },
-            sender: { $ne: userId }, // Don't mark own messages as read
-            isDeleted: false
-          },
-          {
-            $push: {
-              readBy: {
-                user: userId,
-                readAt: new Date()
+        const waitMs = 1500 - (now - lastReadAt);
+        if (waitMs > 0) {
+          if (!this.readTrailing.has(throttleKey)) {
+            const timer = setTimeout(() => {
+              this.readTrailing.delete(throttleKey);
+              if (socket.connected) {
+                this.markMessagesRead(socket, chatId).catch((error) =>
+                  logger.error('Mark messages read error:', error)
+                );
               }
-            }
+            }, waitMs);
+            if (typeof timer.unref === 'function') timer.unref();
+            this.readTrailing.set(throttleKey, timer);
           }
-        );
-
-        if (updateResult.modifiedCount > 0) {
-          logger.info(`Marked ${updateResult.modifiedCount} messages as read for user ${userName}`);
-
-          // Notify other participants about read status
-          socket.to(chatId).emit('messages_read', {
-            chatId,
-            userId: userId,
-            readAt: new Date()
-          });
+          return;
         }
-
-        // Their message notifications for this chat are now read too. Tell all
-        // of the reader's open tabs, so unread badges update everywhere.
-        const clearedNotifications = await markChatNotificationsRead(userId, chatId);
-        if (updateResult.modifiedCount > 0 || clearedNotifications > 0) {
-          this.emitToUser(userId, 'unread_changed', { chatId: String(chatId) });
-        }
-
+        await this.markMessagesRead(socket, chatId);
       } catch (error) {
         logger.error('Mark messages read error:', error);
         socket.emit('error', { message: 'Failed to mark messages as read' });
@@ -452,6 +415,70 @@ export class SocketManager {
         logger.error('Update presence error:', error);
       }
     });
+  }
+
+  // Marks the chat's unread messages as read for this socket's user and tells
+  // the other people in the chat.
+  async markMessagesRead(socket, chatId) {
+    const userId = socket.userId;
+    const userName = socket.user?.name;
+    const now = Date.now();
+    const throttleKey = `${chatId}:${userId}`;
+    // Drop old entries now and then so this map doesn't grow forever
+    if (this.readThrottle.size > 10000) {
+      this.readThrottle.forEach((time, key) => {
+        if (now - time > 60000) this.readThrottle.delete(key);
+      });
+    }
+    this.readThrottle.set(throttleKey, now);
+
+    // Verify user is participant
+    const chat = await ChatModel.findOne({
+      _id: chatId,
+      'participants.user': userId,
+      isActive: true
+    });
+
+    if (!chat) {
+      socket.emit('error', { message: 'Chat not found or access denied' });
+      return;
+    }
+
+    // Update messages as read
+    const updateResult = await MessageModel.updateMany(
+      {
+        chat: chatId,
+        'readBy.user': { $ne: userId },
+        sender: { $ne: userId }, // Don't mark own messages as read
+        isDeleted: false
+      },
+      {
+        $push: {
+          readBy: {
+            user: userId,
+            readAt: new Date()
+          }
+        }
+      }
+    );
+
+    if (updateResult.modifiedCount > 0) {
+      logger.info(`Marked ${updateResult.modifiedCount} messages as read for user ${userName}`);
+
+      // Notify other participants about read status
+      socket.to(chatId).emit('messages_read', {
+        chatId,
+        userId: userId,
+        readAt: new Date()
+      });
+    }
+
+    // Their message notifications for this chat are now read too. Tell all
+    // of the reader's open tabs, so unread badges update everywhere.
+    const clearedNotifications = await markChatNotificationsRead(userId, chatId);
+    if (updateResult.modifiedCount > 0 || clearedNotifications > 0) {
+      this.emitToUser(userId, 'unread_changed', { chatId: String(chatId) });
+    }
   }
 
   async handleSendMessage(socket, data = {}, ack) {
@@ -489,7 +516,7 @@ export class SocketManager {
         _id: chatId,
         'participants.user': userId,
         isActive: true
-      }).select('_id type participants isLockedUntil').lean();
+      }).select('_id type participants isLockedUntil assignment').lean();
 
       if (!chat) {
         return fail('Chat not found or access denied');
@@ -505,13 +532,20 @@ export class SocketManager {
         return fail(gate.reason || 'Message not allowed', 'NOT_ALLOWED');
       }
 
+      // A reply must point at a message of this chat that still exists:
+      // otherwise any message ID would show that message's text to this chat.
+      const replyTarget = await findReplyTarget(replyTo, chat._id);
+      if (replyTarget?.invalid) {
+        return fail('Invalid message to reply to');
+      }
+
       // Socket messages are always text; files and offers have their own routes
       const newMessage = new MessageModel({
         chat: chatId,
         sender: userId,
         content: text,
         type: 'text',
-        replyTo: replyTo || undefined
+        replyTo: replyTarget ? replyTarget.message._id : undefined
       });
       await newMessage.save();
 
@@ -524,8 +558,8 @@ export class SocketManager {
         email: socket.user.email,
         avatar: socket.user.avatar
       };
-      if (replyTo) {
-        message.replyTo = await MessageModel.findById(replyTo).lean();
+      if (replyTarget) {
+        message.replyTo = replyTarget.message;
       }
 
       // Deliver first, then do the bookkeeping
@@ -544,7 +578,7 @@ export class SocketManager {
           _id: chatId,
           $or: [{ lastActivity: { $lte: sentAt } }, { lastActivity: null }, { lastActivity: { $exists: false } }]
         },
-        { $set: { lastMessage: newMessage._id, lastActivity: sentAt } }
+        { $set: { lastMessage: newMessage._id, lastActivity: sentAt }, $unset: { hiddenFor: '' } }
       ).catch((error) => logger.error('Chat preview update error:', error));
 
       // Notify the other people in the chat (bell + email), without waiting

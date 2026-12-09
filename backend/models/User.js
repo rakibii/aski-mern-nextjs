@@ -73,7 +73,9 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
     },
-    password: { type: String, required: true },
+    // Never returned by queries unless one asks for it with .select("+password"),
+    // so the hash cannot leak through an API response.
+    password: { type: String, required: true, select: false },
     is_verified: { type: Boolean, default: false },
 
     // Roles

@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import multer from "multer";
 import { uploadProfile } from "../config/s3Config.js";
 import path from "path";
@@ -10,6 +11,7 @@ import TutorsController from "../controllers/tutorsController.js";
 import AccessTokenAutoRefresh from "../middlewares/setAuthHeader.js";
 import checkUserAuth from "../middlewares/auth-middleware.js";
 import verifyAdmin from "../middlewares/admin-middleware.js";
+import sanitizeInput from "../middlewares/sanitizeInput.js";
 
 const router = express.Router();
 
@@ -26,7 +28,8 @@ const protectedRoutes = [AccessTokenAutoRefresh, checkUserAuth];
  * GET /api/profile/tutor/:tutorId
  * Get public tutor profile (viewable by anyone)
  */
-router.get("/tutor/public/:tutorId", TutorsController.getPublicTutorProfile);
+// The handler reads req.params.identifier (an ID or a username).
+router.get("/tutor/public/:identifier", TutorsController.getPublicTutorProfile);
 
 /**
  * GET /api/profile/tutors/verified
@@ -97,6 +100,7 @@ router.post(
     { name: "profileImage", maxCount: 1 },
     { name: "documents", maxCount: 5 },
   ]),
+  sanitizeInput,
   async (req, res, next) => {
     const { userId } = req.params;
     const requestingUserId = req.user._id.toString();
@@ -139,6 +143,13 @@ router.put(
       const { userId } = req.params;
       const { verificationStatus, reason } = req.body;
 
+      if (!mongoose.Types.ObjectId.isValid(userId)) {
+        return res.status(400).json({
+          status: "failed",
+          message: "Invalid user ID",
+        });
+      }
+
       if (!["Verified", "Rejected", "Pending"].includes(verificationStatus)) {
         return res.status(400).json({
           status: "failed",
@@ -154,7 +165,9 @@ router.put(
             verificationStatus === "Verified" ? "approved" : "rejected",
         },
         { new: true }
-      ).lean();
+      )
+        .select("-password")
+        .lean();
 
       if (!updated) {
         return res.status(404).json({

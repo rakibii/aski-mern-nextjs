@@ -8,6 +8,17 @@ import UserController from "../controllers/userController.js";
 import { SocketManager, userRoom } from "../config/socket.js";
 import { ACCOUNT_SUSPENDED_MESSAGE, isAccountActive } from "../utils/accountStatus.js";
 
+// A stand-in for a Mongoose query: chainable, and awaitable to `value`.
+const queryOf = (value) => {
+  const query = {
+    select: () => query,
+    lean: () => query,
+    then: (resolve, reject) => Promise.resolve(value).then(resolve, reject),
+  };
+  return query;
+};
+
+
 const makeRes = () => {
   const res = { statusCode: 200, body: null, cookies: [] };
   res.status = (code) => {
@@ -42,7 +53,8 @@ test("a banned account cannot sign in with email and password", async (t) => {
     status: "banned",
     roles: ["user"],
   };
-  t.mock.method(UserModel, "findOne", async () => bannedUser);
+  // userLogin loads the password hash with .select("+password").
+  t.mock.method(UserModel, "findOne", () => queryOf(bannedUser));
   t.mock.method(PlatformSettingsModel, "findOne", () => ({ lean: async () => null }));
 
   const res = makeRes();

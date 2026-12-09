@@ -4,6 +4,7 @@ import AssignmentModel from "../models/Assignment.js";
 import UserModel from "../models/User.js";
 import AdminLogModel from "../models/AdminLog.js";
 import { effectiveRoles } from '../utils/authSide.js';
+import { isBeforePayment } from "../utils/assignmentRules.js";
 
 const sanitizeText = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -246,25 +247,71 @@ class ReportController {
         });
       }
 
+      // The account a report is about: the assignment's owner for an
+      // assignment report, otherwise the reported profile.
+      const resolveTargetUserId = async () => {
+        if (report.reportedType !== "assignment") return report.reportedId;
+        const reported = await AssignmentModel.findById(report.reportedId).select("student").lean();
+        return reported?.student || null;
+      };
+
+      // Suspends an account, never an admin's (an admin could otherwise lock
+      // out another admin, including the super admin), as banUser does.
+      const suspendTarget = async () => {
+        const targetId = await resolveTargetUserId();
+        if (!targetId) {
+          return { error: [404, "The reported account no longer exists"] };
+        }
+        const target = await UserModel.findById(targetId).select("roles").lean();
+        if (!target) {
+          return { error: [404, "The reported account no longer exists"] };
+        }
+        if (Array.isArray(target.roles) && target.roles.includes("admin")) {
+          return { error: [400, "Admin accounts can't be blocked. Remove their admin access first."] };
+        }
+        await UserModel.updateOne({ _id: targetId }, { $set: { status: "suspended" } });
+        try {
+          req.app.get("socketManager")?.disconnectUser(targetId);
+        } catch {
+          // The suspension is saved; their connection closes on its next check.
+        }
+        return { targetId };
+      };
+
       if (normalizedAction === "delete_content") {
         if (report.reportedType === "assignment") {
-          await AssignmentModel.findByIdAndUpdate(report.reportedId, {
-            isActive: false,
-            status: "cancelled",
-          });
+          const reported = await AssignmentModel.findById(report.reportedId);
+          if (!reported) {
+            return res.status(404).json({ status: "failed", message: "The reported assignment no longer exists" });
+          }
+          // Deleting paid work would leave its escrow held with no payout or
+          // refund: use Force cancel on the assignment instead.
+          if (!isBeforePayment(reported)) {
+            return res.status(409).json({
+              status: "failed",
+              message:
+                "This assignment has been paid or started, so it cannot be deleted from a report. Use Force cancel on the assignment to refund the student.",
+            });
+          }
+          await AssignmentModel.updateOne(
+            { _id: reported._id, paymentStatus: { $nin: ["paid", "disputed"] } },
+            { $set: { isActive: false, status: "cancelled" } }
+          );
         } else {
-          await UserModel.findByIdAndUpdate(report.reportedId, {
-            status: "suspended",
-          });
+          const outcome = await suspendTarget();
+          if (outcome.error) {
+            return res.status(outcome.error[0]).json({ status: "failed", message: outcome.error[1] });
+          }
         }
         report.status = "actioned";
         report.adminAction = "delete_content";
       }
 
       if (normalizedAction === "block_user") {
-        await UserModel.findByIdAndUpdate(report.reportedId, {
-          status: "suspended",
-        });
+        const outcome = await suspendTarget();
+        if (outcome.error) {
+          return res.status(outcome.error[0]).json({ status: "failed", message: outcome.error[1] });
+        }
         report.status = "actioned";
         report.adminAction = "block_user";
       }

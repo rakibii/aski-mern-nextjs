@@ -5,6 +5,9 @@ import ChatModel from "../models/Chat.js";
 import TransactionModel from "../models/Transaction.js";
 import NotificationModel from "../models/Notification.js";
 import PlatformSettingsModel from "../models/PlatformSettings.js";
+import PaymentInvoiceModel from "../models/PaymentInvoice.js";
+import { amountsMatch } from "../utils/assignmentRules.js";
+import { createCancelToken, cancelTokenMatches } from "../utils/paymentCancelToken.js";
 import {
   createUddoktaCheckout,
   verifyUddoktaPayment,
@@ -93,7 +96,26 @@ const sanitizePaymentSnapshot = (verifyData = {}) => ({
   date: sanitizeText(verifyData.date),
 });
 
-const handleSessionSlotConflict = async ({ SessionRepo, TransactionRepo, sessionId, invoiceId }) => {
+const handleSessionSlotConflict = async ({ SessionRepo, TransactionRepo, InvoiceRepo, sessionId, invoiceId }) => {
+  // Store the invoice so a later verify of the same payment does not repeat
+  // this (or notify the student again).
+  if (InvoiceRepo && invoiceId) {
+    const inserted = await InvoiceRepo.updateOne(
+      { invoiceId },
+      {
+        $setOnInsert: {
+          invoiceId,
+          provider: "uddoktapay",
+          relatedTo: { model: "Session", id: sessionId },
+          source: "slot_conflict",
+          appliedAt: new Date(),
+        },
+      },
+      { upsert: true }
+    ).catch(() => null);
+    if (inserted && !inserted.upsertedCount) return;
+  }
+
   await SessionRepo.updateOne(
     { _id: sessionId, paymentStatus: { $ne: "paid" } },
     {
@@ -234,8 +256,10 @@ export const initiateSessionCheckout = async (sessionDoc, req) => {
 
   const callbackUrl = new URL(`${backendBaseUrl}/api/sessions/payment/callback`);
   callbackUrl.searchParams.set("session_id", String(sessionDoc._id));
+  const cancelToken = createCancelToken();
   const cancelUrl = new URL(`${backendBaseUrl}/api/sessions/payment/cancel`);
   cancelUrl.searchParams.set("session_id", String(sessionDoc._id));
+  cancelUrl.searchParams.set("token", cancelToken);
   const webhookUrl = new URL(`${backendBaseUrl}/api/sessions/payment/webhook`);
 
   let checkoutUrl = "";
@@ -284,7 +308,7 @@ export const initiateSessionCheckout = async (sessionDoc, req) => {
     checkoutUrl,
     status: "pending",
     initiatedAt: new Date(),
-    metadata: { currency: checkoutCurrency, mode: isMockMode ? "mock" : "live" },
+    metadata: { currency: checkoutCurrency, mode: isMockMode ? "mock" : "live", cancelToken },
   };
   await sessionDoc.save();
 
@@ -316,6 +340,7 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
   const SessionRepo = deps.SessionModel || SessionModel;
   const UserRepo = deps.UserModel || UserModel;
   const TransactionRepo = deps.TransactionModel || TransactionModel;
+  const InvoiceRepo = deps.PaymentInvoiceModel || PaymentInvoiceModel;
   const ChatRepo = deps.ChatModel || ChatModel;
   const mongooseRepo = deps.mongoose || mongoose;
   const findSessionIdFn = deps.findSessionIdByInvoiceIdFn || findSessionIdByInvoiceId;
@@ -343,8 +368,30 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
       if (!current) throw new Error("Session not found");
 
       const snapshot = sanitizePaymentSnapshot(verifyData);
-      const amount = parseNumber(snapshot.amount, parseNumber(current.price, 0));
+      const paidAmount = parseNumber(snapshot.amount, 0);
+      // The session price is set by the server when the session is booked.
+      const expectedAmount = parseNumber(current.price, 0);
       const isCompleted = paymentState === "completed";
+      const amountMatches = expectedAmount > 0 && amountsMatch(paidAmount, expectedAmount);
+
+      // Each gateway invoice can credit escrow once. A used invoice (for
+      // example one whose payment was later refunded) changes nothing.
+      const usedInvoice = await InvoiceRepo.findOne({ invoiceId: cleanInvoiceId })
+        .session(txnSession)
+        .lean();
+      if (usedInvoice) {
+        result = {
+          sessionId: String(current._id),
+          paymentState,
+          isCompleted,
+          didTransitionToPaid: false,
+          invoiceAlreadyUsed: true,
+          wasAlreadyPaid: current.paymentStatus === "paid",
+          session: current.toObject(),
+        };
+        return;
+      }
+
       const existingGateway = current.paymentGateway || {};
       const gatewayUpdate = {
         ...existingGateway,
@@ -352,19 +399,29 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
         invoiceId: cleanInvoiceId,
         transactionId: snapshot.transactionId || existingGateway.transactionId,
         paymentMethod: snapshot.paymentMethod || existingGateway.paymentMethod,
-        status: paymentState,
+        status: isCompleted && !amountMatches ? "amount_mismatch" : paymentState,
         verifiedAt: new Date(),
         metadata: { ...(existingGateway.metadata || {}), source, latest: snapshot },
       };
 
       let after = current;
       let didTransitionToPaid = false;
+      let unappliedReason = "";
 
-      if (isCompleted && amount > 0) {
+      if (isCompleted && amountMatches) {
         let transitioned;
         try {
+          // Only a session still waiting for payment (or one whose unpaid
+          // booking expired) can become paid; a refunded one never can.
           transitioned = await SessionRepo.findOneAndUpdate(
-            { _id: current._id, paymentStatus: { $ne: "paid" } },
+            {
+              _id: current._id,
+              paymentStatus: "pending",
+              $or: [
+                { status: "pending_payment" },
+                { status: "cancelled", "paymentGateway.status": "expired" },
+              ],
+            },
             { $set: { paymentStatus: "paid", status: "scheduled", paymentGateway: gatewayUpdate } },
             { new: true, session: txnSession }
           );
@@ -378,26 +435,27 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
           after = transitioned;
           didTransitionToPaid = true;
         } else {
-          await SessionRepo.updateOne(
-            { _id: current._id },
-            { $set: { paymentGateway: gatewayUpdate } },
-            { session: txnSession }
-          );
-          after = await SessionRepo.findById(current._id).session(txnSession);
+          unappliedReason = current.paymentStatus === "paid" ? "already_paid" : "not_payable";
         }
-      } else {
+      } else if (isCompleted) {
+        unappliedReason = "amount_mismatch";
         await SessionRepo.updateOne(
-          { _id: current._id },
+          { _id: current._id, paymentStatus: "pending" },
           { $set: { paymentGateway: gatewayUpdate } },
           { session: txnSession }
         );
-        after = await SessionRepo.findById(current._id).session(txnSession);
+      } else {
+        await SessionRepo.updateOne(
+          { _id: current._id, paymentStatus: "pending" },
+          { $set: { paymentGateway: gatewayUpdate } },
+          { session: txnSession }
+        );
       }
 
       if (didTransitionToPaid) {
         const walletUpdate = await UserRepo.updateOne(
           { _id: after.student },
-          { $inc: { "wallet.escrowBalance": amount } },
+          { $inc: { "wallet.escrowBalance": expectedAmount } },
           { session: txnSession }
         );
         if (!walletUpdate?.matchedCount) throw new Error("Student wallet update failed");
@@ -411,79 +469,124 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
         }
       }
 
-      const txFilter = {
-        type: "escrow_hold",
-        "relatedTo.model": "Session",
-        "relatedTo.id": after._id,
-      };
-      let escrowTransaction = await TransactionRepo.findOne({
-        ...txFilter,
-        $or: [{ gatewayId: cleanInvoiceId }, { "metadata.invoiceId": cleanInvoiceId }],
-      }).session(txnSession);
-      if (!escrowTransaction) {
-        escrowTransaction = await TransactionRepo.findOne(txFilter)
-          .sort({ createdAt: -1 })
-          .session(txnSession);
-      }
-
-      const transactionStatus = isCompleted
-        ? "completed"
-        : paymentState === "failed"
-        ? "failed"
-        : paymentState === "cancelled"
-        ? "cancelled"
-        : "pending";
-
-      if (escrowTransaction) {
-        escrowTransaction.gatewayId = cleanInvoiceId;
-        escrowTransaction.status = transactionStatus;
-        if (amount > 0) escrowTransaction.amount = amount;
-        escrowTransaction.metadata = {
-          ...(escrowTransaction.metadata || {}),
-          provider: "uddoktapay",
-          invoiceId: cleanInvoiceId,
-          paymentMethod: snapshot.paymentMethod || escrowTransaction.metadata?.paymentMethod,
-          verificationStatus: sanitizeText(verifyData?.status),
-          verificationSource: source,
-        };
-        await escrowTransaction.save({ session: txnSession });
-      } else if (didTransitionToPaid && amount > 0) {
-        await TransactionRepo.create(
+      if (didTransitionToPaid || unappliedReason) {
+        await InvoiceRepo.create(
           [
             {
-              userId: after.student,
-              type: "escrow_hold",
-              amount,
-              status: transactionStatus,
-              gatewayId: cleanInvoiceId,
-              relatedTo: { model: "Session", id: after._id },
-              metadata: {
-                provider: "uddoktapay",
-                invoiceId: cleanInvoiceId,
-                paymentMethod: snapshot.paymentMethod,
-                verificationStatus: sanitizeText(verifyData?.status),
-                verificationSource: source,
-              },
+              invoiceId: cleanInvoiceId,
+              provider: "uddoktapay",
+              relatedTo: { model: "Session", id: current._id },
+              userId: current.student,
+              amount: paidAmount,
+              source: unappliedReason ? `${source}:${unappliedReason}` : source,
             },
           ],
           { session: txnSession }
         );
       }
 
+      const txFilter = {
+        type: "escrow_hold",
+        "relatedTo.model": "Session",
+        "relatedTo.id": current._id,
+      };
+      // Only this invoice's ledger row is updated, never another invoice's.
+      let escrowTransaction = await TransactionRepo.findOne({
+        ...txFilter,
+        $or: [{ gatewayId: cleanInvoiceId }, { "metadata.invoiceId": cleanInvoiceId }],
+      }).session(txnSession);
+      if (!escrowTransaction) {
+        escrowTransaction = await TransactionRepo.findOne({
+          ...txFilter,
+          status: "pending",
+          $and: [
+            { $or: [{ gatewayId: null }, { gatewayId: "" }] },
+            { $or: [{ "metadata.invoiceId": null }, { "metadata.invoiceId": "" }] },
+          ],
+        })
+          .sort({ createdAt: -1 })
+          .session(txnSession);
+      }
+
+      const transactionStatus = didTransitionToPaid
+        ? "completed"
+        : unappliedReason
+        ? "failed"
+        : paymentState === "failed"
+        ? "failed"
+        : paymentState === "cancelled"
+        ? "cancelled"
+        : "pending";
+
+      const ledgerMetadata = {
+        provider: "uddoktapay",
+        invoiceId: cleanInvoiceId,
+        paymentMethod: snapshot.paymentMethod,
+        verificationStatus: sanitizeText(verifyData?.status),
+        verificationSource: source,
+        ...(unappliedReason
+          ? { refundRequired: true, unappliedReason, paidAmount, expectedAmount }
+          : {}),
+      };
+
+      if (escrowTransaction) {
+        escrowTransaction.gatewayId = cleanInvoiceId;
+        escrowTransaction.status = transactionStatus;
+        if (didTransitionToPaid) escrowTransaction.amount = expectedAmount;
+        else if (unappliedReason && paidAmount > 0) escrowTransaction.amount = paidAmount;
+        escrowTransaction.metadata = {
+          ...(escrowTransaction.metadata || {}),
+          ...ledgerMetadata,
+          paymentMethod: snapshot.paymentMethod || escrowTransaction.metadata?.paymentMethod,
+        };
+        await escrowTransaction.save({ session: txnSession });
+      } else if (didTransitionToPaid || (unappliedReason && paidAmount > 0)) {
+        await TransactionRepo.create(
+          [
+            {
+              userId: current.student,
+              type: "escrow_hold",
+              amount: didTransitionToPaid ? expectedAmount : paidAmount,
+              status: transactionStatus,
+              gatewayId: cleanInvoiceId,
+              relatedTo: { model: "Session", id: current._id },
+              metadata: ledgerMetadata,
+            },
+          ],
+          { session: txnSession }
+        );
+      }
+
+      if (!didTransitionToPaid) {
+        after = await SessionRepo.findById(current._id).session(txnSession);
+      }
+
       result = {
         sessionId: String(after._id),
-        paymentState,
+        paymentState: unappliedReason === "amount_mismatch" ? "amount_mismatch" : paymentState,
         isCompleted,
         didTransitionToPaid,
+        unappliedReason: unappliedReason || undefined,
         wasAlreadyPaid: !didTransitionToPaid && after.paymentStatus === "paid",
         session: after.toObject(),
       };
     });
   } catch (txnError) {
-    if (txnError?.message === "SESSION_SLOT_CONFLICT") {
+    if (txnError?.code === 11000 && /invoiceId/.test(String(txnError?.message || ""))) {
+      // Another request stored this invoice first.
+      result = {
+        sessionId: String(sessionId),
+        paymentState,
+        isCompleted: paymentState === "completed",
+        didTransitionToPaid: false,
+        invoiceAlreadyUsed: true,
+        session: null,
+      };
+    } else if (txnError?.message === "SESSION_SLOT_CONFLICT") {
       await handleSessionSlotConflict({
         SessionRepo,
         TransactionRepo,
+        InvoiceRepo,
         sessionId,
         invoiceId: cleanInvoiceId,
       });
@@ -504,6 +607,20 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
 
   if (result?.didTransitionToPaid) {
     await emitNotificationFn({ session: result.session, app });
+  }
+  if (result?.unappliedReason && result?.session?.student) {
+    await NotificationModel.create({
+      user: result.session.student,
+      side: "student",
+      type: "payment_not_applied",
+      title: "Payment could not be applied",
+      message:
+        result.unappliedReason === "amount_mismatch"
+          ? "Your session payment was received, but the amount did not match the session price. Our team will refund it."
+          : "Your session payment was received, but this booking can no longer be paid. Our team will refund it.",
+      link: "/user/calendar",
+      data: { sessionId: String(result.session._id) },
+    }).catch((error) => console.error("Unapplied session payment notification error:", error?.message || error));
   }
   return result;
 };
@@ -817,31 +934,51 @@ class SessionPaymentController {
     return res.redirect(buildSessionRedirectUrl({ sessionId, paymentState, invoiceId }));
   };
 
+  // Public URL: only the link handed to the gateway for this checkout (it
+  // carries the checkout's token) can cancel the booking, and only while it is
+  // still unpaid. Anything else just redirects.
   static handleSessionPaymentCancel = async (req, res) => {
     const invoiceId =
       extractInvoiceIdFromValue(req.query?.invoice_id) ||
       extractInvoiceIdFromValue(req.query?.invoiceId) ||
       "";
-    let sessionId = sanitizeText(req.query?.session_id);
-    if (!sessionId && invoiceId) sessionId = await findSessionIdByInvoiceId(invoiceId);
+    const token = sanitizeText(req.query?.token);
+    const requestedId = sanitizeText(req.query?.session_id);
+    let sessionId = mongoose.Types.ObjectId.isValid(requestedId) ? requestedId : "";
 
-    if (sessionId) {
-      await SessionModel.updateOne(
-        { _id: sessionId, status: "pending_payment" },
-        { $set: { status: "cancelled", "paymentGateway.status": "cancelled" } }
-      );
-      const txFilter = {
-        type: "escrow_hold",
-        "relatedTo.model": "Session",
-        "relatedTo.id": sessionId,
-        status: "pending",
-      };
-      if (invoiceId) {
-        txFilter.$or = [{ gatewayId: invoiceId }, { "metadata.invoiceId": invoiceId }];
+    try {
+      if (!sessionId && invoiceId) sessionId = await findSessionIdByInvoiceId(invoiceId);
+
+      const session =
+        sessionId && mongoose.Types.ObjectId.isValid(sessionId)
+          ? await SessionModel.findById(sessionId).select("status paymentStatus paymentGateway").lean()
+          : null;
+
+      if (
+        session &&
+        session.status === "pending_payment" &&
+        session.paymentStatus === "pending" &&
+        cancelTokenMatches(session.paymentGateway?.metadata?.cancelToken, token)
+      ) {
+        await SessionModel.updateOne(
+          { _id: session._id, status: "pending_payment", paymentStatus: "pending" },
+          { $set: { status: "cancelled", "paymentGateway.status": "cancelled" } }
+        );
+        const txFilter = {
+          type: "escrow_hold",
+          "relatedTo.model": "Session",
+          "relatedTo.id": session._id,
+          status: "pending",
+        };
+        if (invoiceId) {
+          txFilter.$or = [{ gatewayId: invoiceId }, { "metadata.invoiceId": invoiceId }];
+        }
+        await TransactionModel.updateMany(txFilter, {
+          $set: { status: "cancelled", "metadata.cancellationSource": "gateway_redirect" },
+        });
       }
-      await TransactionModel.updateMany(txFilter, {
-        $set: { status: "cancelled", "metadata.cancellationSource": "gateway_redirect" },
-      });
+    } catch (error) {
+      console.error("Session payment cancel error:", error?.message || error);
     }
     return res.redirect(buildSessionRedirectUrl({ sessionId, paymentState: "cancelled", invoiceId }));
   };
@@ -892,6 +1029,11 @@ class SessionPaymentController {
     const cancelUrl = new URL(`${backendBaseUrl}/api/sessions/payment/cancel`);
     cancelUrl.searchParams.set("session_id", sessionId);
     cancelUrl.searchParams.set("invoice_id", invoiceId);
+    if (mongoose.Types.ObjectId.isValid(sessionId)) {
+      const pendingSession = await SessionModel.findById(sessionId).select("paymentGateway.metadata").lean();
+      const token = pendingSession?.paymentGateway?.metadata?.cancelToken;
+      if (token) cancelUrl.searchParams.set("token", token);
+    }
 
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Mock UddoktaPay (Session)</title><style>body{font-family:Arial,sans-serif;background:#f5f7fb;padding:24px;color:#1f2937}.card{max-width:560px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:20px}.row{display:flex;gap:10px;flex-wrap:wrap}a.btn{display:inline-block;padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:600}.ok{background:#16a34a;color:#fff}.fl{background:#dc2626;color:#fff}.cl{background:#6b7280;color:#fff}code{background:#f3f4f6;padding:2px 6px;border-radius:6px}</style></head><body><div class="card"><h2>Mock UddoktaPay Checkout (Session)</h2><p>Method: <code>${method}</code> | Invoice: <code>${invoiceId}</code></p><div class="row"><a class="btn ok" href="${successUrl}">Success</a><a class="btn fl" href="${failedUrl}">Failed</a><a class="btn cl" href="${cancelUrl.toString()}">Cancel</a></div></div></body></html>`;
     return res.status(200).send(html);
@@ -913,6 +1055,7 @@ class SessionPaymentController {
 
     try {
       if (!invoiceId || !sessionId) throw new Error("session_id and invoice_id are required");
+      if (!mongoose.Types.ObjectId.isValid(sessionId)) throw new Error("Invalid session ID");
       const session = await SessionModel.findById(sessionId).select("price").lean();
       const amount = parseNumber(session?.price, 0);
       const result = await verifyAndApplySessionPayment({

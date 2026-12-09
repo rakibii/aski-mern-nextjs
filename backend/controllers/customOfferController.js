@@ -5,6 +5,8 @@ import AssignmentModel from "../models/Assignment.js";
 import ProposalModel from "../models/Proposal.js";
 import MessageModel from "../models/Message.js";
 import { effectiveRoles } from '../utils/authSide.js';
+import { isApprovedTutor } from '../utils/authRole.js';
+import { isBeforePayment } from '../utils/assignmentRules.js';
 
 const CUSTOM_OFFER_EXPIRY_DAYS = Number(process.env.CUSTOM_OFFER_EXPIRY_DAYS || 3);
 
@@ -83,17 +85,24 @@ class CustomOfferController {
       const userId = req.user._id;
       const roles = effectiveRoles(req);
 
-      if (!roles.includes("tutor")) {
+      if (!roles.includes("tutor") || !isApprovedTutor(req.user)) {
         return res.status(403).json({
           status: "failed",
-          message: "Only tutors can send custom offers",
+          message: "Only approved tutors can send custom offers",
         });
       }
 
-      if (!conversationId) {
+      if (!conversationId || !mongoose.Types.ObjectId.isValid(conversationId)) {
         return res.status(400).json({
           status: "failed",
           message: "Conversation is required",
+        });
+      }
+
+      if (assignmentId && !mongoose.Types.ObjectId.isValid(assignmentId)) {
+        return res.status(400).json({
+          status: "failed",
+          message: "Invalid assignment",
         });
       }
 
@@ -145,6 +154,31 @@ class CustomOfferController {
           status: "failed",
           message: "Unable to identify student for this conversation",
         });
+      }
+
+      const studentId = String(studentParticipant.user?._id || studentParticipant.user);
+
+      if (assignment) {
+        // The offer must be for this chat's student's own assignment, still
+        // before payment, and not already given to another tutor.
+        if (String(assignment.student) !== studentId) {
+          return res.status(403).json({
+            status: "failed",
+            message: "You can only send an offer for this student's own assignment",
+          });
+        }
+        if (!isBeforePayment(assignment) || assignment.isActive === false) {
+          return res.status(409).json({
+            status: "failed",
+            message: "This assignment is already paid or closed, so it cannot get a new offer",
+          });
+        }
+        if (assignment.assignedTutor && String(assignment.assignedTutor) !== String(userId)) {
+          return res.status(409).json({
+            status: "failed",
+            message: "This assignment already has a tutor",
+          });
+        }
       }
 
       if (!assignment) {
@@ -238,6 +272,7 @@ class CustomOfferController {
 
       chat.lastMessage = offerMessage._id;
       chat.lastActivity = new Date();
+      chat.hiddenFor = [];
       await chat.save();
 
       const socketManager = req.app.get("socketManager");
@@ -315,19 +350,42 @@ class CustomOfferController {
           throw new Error("Assignment not found");
         }
 
+        // An offer only applies to the student's own assignment, before any
+        // payment, and never takes the job from another tutor: accepting one
+        // on paid work used to make it unpaid again and strand the payment.
+        if (String(assignment.student) !== String(offer.student)) {
+          throw new Error("Not authorized to accept this offer");
+        }
+        if (!isBeforePayment(assignment) || assignment.isActive === false) {
+          throw new Error("OFFER_ASSIGNMENT_NOT_OPEN");
+        }
+        if (assignment.assignedTutor && String(assignment.assignedTutor) !== String(offer.tutor)) {
+          throw new Error("OFFER_ASSIGNMENT_HAS_TUTOR");
+        }
+
         assignment.title = offer.title || assignment.title;
         assignment.description = offer.description || assignment.description;
         assignment.budget = offer.proposedBudget;
         assignment.estimatedCost = offer.proposedBudget;
         assignment.deadline = offer.proposedDeadline;
-        if (["pending", "created", "proposal_received", "assigned"].includes(assignment.status)) {
+        // Offer-created assignments start in draft; accepting the offer moves
+        // them on like any other, so the tutor can submit after payment.
+        if (["draft", "pending", "created", "proposal_received", "assigned"].includes(assignment.status)) {
           assignment.status = "proposal_accepted";
         }
-        assignment.assignedTutor = assignment.assignedTutor || offer.tutor;
+        assignment.assignedTutor = offer.tutor;
         assignment.paymentStatus = "pending";
         assignment.paymentAmount = offer.proposedBudget;
+        assignment.agreedPrice = offer.proposedBudget;
         assignment.chatId = assignment.chatId || offer.conversation;
         await assignment.save(activeSession ? { session: activeSession } : undefined);
+
+        // Other open proposals on this assignment are closed.
+        await ProposalModel.updateMany(
+          { assignment: assignment._id, status: "pending", tutor: { $ne: offer.tutor } },
+          { $set: { status: "rejected", rejectedAt: new Date() } },
+          activeSession ? { session: activeSession } : undefined
+        );
 
         await ProposalModel.updateOne(
           { conversation: offer.conversation, status: "pending" },
@@ -355,7 +413,7 @@ class CustomOfferController {
 
         await ChatModel.updateOne(
           { _id: offer.conversation },
-          { $set: { lastMessage: confirmation[0]._id, lastActivity: new Date() } },
+          { $set: { lastMessage: confirmation[0]._id, lastActivity: new Date() }, $unset: { hiddenFor: "" } },
           activeSession ? { session: activeSession } : undefined
         );
 
@@ -406,6 +464,14 @@ class CustomOfferController {
         data: responsePayload,
       });
     } catch (error) {
+      const offerErrors = {
+        OFFER_ASSIGNMENT_NOT_OPEN: [409, "This assignment is already paid or closed, so the offer can no longer be accepted"],
+        OFFER_ASSIGNMENT_HAS_TUTOR: [409, "This assignment already has another tutor"],
+      };
+      if (offerErrors[error.message]) {
+        const [code, text] = offerErrors[error.message];
+        return res.status(code).json({ status: "failed", message: text });
+      }
       const message =
         error.message === "Offer not found"
           ? "Offer not found"
@@ -485,7 +551,7 @@ class CustomOfferController {
 
         await ChatModel.updateOne(
           { _id: offer.conversation },
-          { $set: { lastMessage: decline[0]._id, lastActivity: new Date() } },
+          { $set: { lastMessage: decline[0]._id, lastActivity: new Date() }, $unset: { hiddenFor: "" } },
           activeSession ? { session: activeSession } : undefined
         );
 

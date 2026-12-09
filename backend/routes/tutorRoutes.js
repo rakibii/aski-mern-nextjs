@@ -5,6 +5,7 @@ import { saveQuizResult, getQuizHistory } from '../controllers/quizController.js
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import verifyAdmin from '../middlewares/admin-middleware.js';
+import sanitizeInput from '../middlewares/sanitizeInput.js';
 
 const router = express.Router();
 
@@ -23,6 +24,7 @@ router.post('/application/submit',
     { name: 'certificate', maxCount: 1 },
     { name: 'profilePicture', maxCount: 1 }
   ]), 
+  sanitizeInput,
   TutorController.submitApplication
 );
 

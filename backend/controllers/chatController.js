@@ -1,8 +1,17 @@
+import mongoose from 'mongoose';
 import ChatModel from '../models/Chat.js';
 import UserModel from '../models/User.js';
 import MessageModel from '../models/Message.js';
 import ProposalModel from '../models/Proposal.js';
 import AssignmentModel from '../models/Assignment.js';
+import { effectiveRoles } from '../utils/authSide.js';
+import { normalizeUserRoles } from '../utils/authRole.js';
+
+const isPlatformAdmin = (req) => normalizeUserRoles(req.user?.roles).includes('admin');
+
+// The people who belong to an assignment: its student and its assigned tutor.
+const assignmentMemberIds = (assignment) =>
+  [assignment?.student, assignment?.assignedTutor].filter(Boolean).map((id) => String(id));
 
 // Keep the live chat in step with who is in a chat: put new members' open
 // connections in the chat room (so its messages reach them without a page
@@ -46,14 +55,24 @@ class ChatController {
       let assignment = null;
 
       if (type === 'direct' && tutorId) {
+        // Every account has the "user" role, so the side of this sign-in
+        // decides: only someone on the student side starts a direct chat.
+        const sideRoles = normalizeUserRoles(effectiveRoles(req));
         const isStudent =
-          Array.isArray(req.user.roles) &&
-          (req.user.roles.includes('student') || req.user.roles.includes('user'));
+          !sideRoles.includes('tutor') &&
+          (sideRoles.includes('student') || sideRoles.includes('user'));
 
         if (!isStudent) {
           return res.status(403).json({
             status: 'failed',
             message: 'Only students can initiate direct chats'
+          });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(tutorId) || String(tutorId) === String(userId)) {
+          return res.status(400).json({
+            status: 'failed',
+            message: 'Invalid tutor'
           });
         }
 
@@ -71,8 +90,8 @@ class ChatController {
         
         // No longer returning 403 if proposal is missing, allowing direct contact.
 
-        const tutor = await UserModel.findById(tutorId).select('name email avatar');
-        if (!tutor) {
+        const tutor = await UserModel.findById(tutorId).select('name email avatar roles');
+        if (!tutor || !normalizeUserRoles(tutor.roles).includes('tutor')) {
           return res.status(404).json({
             status: 'failed',
             message: 'Tutor not found'
@@ -95,6 +114,10 @@ class ChatController {
         }).populate('participants.user', 'name email avatar roles');
 
         if (existingChat) {
+          // Opening it again brings it back if this person had deleted it.
+          if ((existingChat.hiddenFor || []).some((id) => String(id) === String(userId))) {
+            await ChatModel.updateOne({ _id: existingChat._id }, { $pull: { hiddenFor: userId } });
+          }
           return res.status(200).json({
             status: 'success',
             message: 'Direct chat already exists',
@@ -120,11 +143,41 @@ class ChatController {
 
       } else if (type === 'group') {
         // For group chats
-        if (!participants || participants.length === 0) {
+        if (!Array.isArray(participants) || participants.length === 0) {
           return res.status(400).json({
             status: 'failed',
             message: 'Group chat must have at least one participant'
           });
+        }
+
+        if (!participants.every((id) => mongoose.Types.ObjectId.isValid(id))) {
+          return res.status(400).json({
+            status: 'failed',
+            message: 'Some participants not found'
+          });
+        }
+
+        // Group chats are for admins, or for the members of one assignment
+        // (its student and its tutor). Otherwise a tutor could put any
+        // student in a group and message them first.
+        if (!isPlatformAdmin(req)) {
+          if (!assignmentId || !mongoose.Types.ObjectId.isValid(assignmentId)) {
+            return res.status(403).json({
+              status: 'failed',
+              message: 'Group chats can only be created for an assignment you belong to'
+            });
+          }
+          assignment = await AssignmentModel.findById(assignmentId).select('title student assignedTutor');
+          const members = assignmentMemberIds(assignment);
+          const everyoneBelongs = [String(userId), ...participants.map(String)].every((id) =>
+            members.includes(id)
+          );
+          if (!assignment || !everyoneBelongs) {
+            return res.status(403).json({
+              status: 'failed',
+              message: 'Group chats can only include the assignment\'s student and tutor'
+            });
+          }
         }
 
         // Validate all participants exist
@@ -132,7 +185,7 @@ class ChatController {
           _id: { $in: participants }
         }).select('_id');
 
-        if (validParticipants.length !== participants.length) {
+        if (validParticipants.length !== new Set(participants.map(String)).size) {
           return res.status(400).json({
             status: 'failed',
             message: 'Some participants not found'
@@ -201,18 +254,26 @@ class ChatController {
 
       console.log('Fetching chats for user:', userId.toString());
 
-      const pageNumber = Number(page) || 1;
-      const limitNumber = Number(limit) || 20;
+      const pageNumber = Math.max(1, Number(page) || 1);
+      const limitNumber = Math.min(Math.max(1, Number(limit) || 20), 100);
+
+      // A chat lock that has ended is cleared, so the chat window stops
+      // treating the chat as locked.
+      await ChatModel.updateMany(
+        { 'participants.user': userId, isLockedUntil: { $lte: new Date() } },
+        { $unset: { isLockedUntil: '' } }
+      );
+
+      // Chats this person deleted from their inbox are left out.
+      const visibleChatsFilter = {
+        'participants.user': userId,
+        isActive: true,
+        hiddenFor: { $ne: userId }
+      };
 
       const [totalChats, chats] = await Promise.all([
-        ChatModel.countDocuments({
-          'participants.user': userId,
-          isActive: true
-        }),
-        ChatModel.find({
-          'participants.user': userId,
-          isActive: true
-        })
+        ChatModel.countDocuments(visibleChatsFilter),
+        ChatModel.find(visibleChatsFilter)
           .populate('participants.user', 'name email avatar roles')
           .populate('createdBy', 'name email avatar')
           .populate('assignment', 'title description deadline estimatedCost budget student')
@@ -331,6 +392,13 @@ class ChatController {
       const { userId: newUserId } = req.body;
       const userId = req.user._id;
 
+      if (!mongoose.Types.ObjectId.isValid(newUserId)) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'Invalid user'
+        });
+      }
+
       const chat = await ChatModel.findOne({
         _id: chatId,
         'participants.user': userId,
@@ -342,6 +410,36 @@ class ChatController {
         return res.status(404).json({
           status: 'failed',
           message: 'Chat not found or access denied'
+        });
+      }
+
+      // Only the chat's admin (its creator) or a platform admin may add
+      // people, and only people who belong to the chat's assignment.
+      const requester = chat.participants.find((p) => String(p.user) === String(userId));
+      const platformAdmin = isPlatformAdmin(req);
+      if (!platformAdmin && requester?.role !== 'admin') {
+        return res.status(403).json({
+          status: 'failed',
+          message: 'Only the chat admin can add people'
+        });
+      }
+      if (!platformAdmin) {
+        const assignment = chat.assignment
+          ? await AssignmentModel.findById(chat.assignment).select('student assignedTutor').lean()
+          : null;
+        if (!assignment || !assignmentMemberIds(assignment).includes(String(newUserId))) {
+          return res.status(403).json({
+            status: 'failed',
+            message: 'Only the assignment\'s student and tutor can be added to this chat'
+          });
+        }
+      }
+
+      const newUser = await UserModel.exists({ _id: newUserId });
+      if (!newUser) {
+        return res.status(404).json({
+          status: 'failed',
+          message: 'User not found'
         });
       }
 
@@ -465,11 +563,11 @@ class ChatController {
 
       const membersBefore = participantIds(chat);
 
-      // For direct chats, deactivate the chat
+      // A direct chat is removed from this person's inbox only; the other
+      // person keeps it, and it comes back if a new message arrives.
       if (chat.type === 'direct') {
-        chat.isActive = false;
-        await chat.save();
-        syncChatMembership(req, chat._id, { remove: membersBefore, notify: membersBefore });
+        await ChatModel.updateOne({ _id: chat._id }, { $addToSet: { hiddenFor: userId } });
+        syncChatMembership(req, chat._id, { notify: [userId.toString()] });
       } else {
         // For group chats, remove the user
         chat.participants = chat.participants.filter(

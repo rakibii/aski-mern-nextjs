@@ -5,6 +5,8 @@ import ChatModel from '../models/Chat.js';
 import NotificationModel from '../models/Notification.js';
 import mongoose from 'mongoose';
 import { effectiveRoles } from '../utils/authSide.js';
+import { isApprovedTutor } from '../utils/authRole.js';
+import { OPEN_STATUSES } from '../utils/assignmentRules.js';
 
 const emitProposalRealtimeUpdate = async ({
   req,
@@ -78,11 +80,35 @@ class ProposalController {
       } = req.body;
       const tutorId = req.user._id;
 
+      // Only approved teachers, signed in on the teacher side, send proposals.
+      if (!effectiveRoles(req).includes('tutor') || !isApprovedTutor(req.user)) {
+        return res.status(403).json({
+          status: 'failed',
+          message: 'Only approved tutors can send proposals'
+        });
+      }
+
       // Validate required fields
       if (!assignmentId || !title || !description || !proposedPrice || !estimatedDeliveryTime) {
         return res.status(400).json({
           status: 'failed',
           message: 'Assignment ID, title, description, proposed price, and estimated delivery time are required'
+        });
+      }
+
+      if (!mongoose.Types.ObjectId.isValid(assignmentId) || typeof title !== 'string' || typeof description !== 'string') {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'Invalid proposal details'
+        });
+      }
+
+      const priceValue = parseFloat(proposedPrice);
+      const deliveryValue = parseInt(estimatedDeliveryTime);
+      if (!Number.isFinite(priceValue) || priceValue <= 0 || !Number.isFinite(deliveryValue) || deliveryValue < 1) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'Proposed price and delivery time must be positive numbers'
         });
       }
 
@@ -111,6 +137,22 @@ class ProposalController {
         });
       }
 
+      // The owner cannot bid on their own job (a teacher's student-side
+      // posting could otherwise hire itself to raise its rating).
+      if (assignment.student.toString() === tutorId.toString()) {
+        return res.status(403).json({
+          status: 'failed',
+          message: 'You cannot send a proposal for your own assignment'
+        });
+      }
+
+      if (assignment.isActive === false) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'This assignment is no longer accepting proposals'
+        });
+      }
+
       if (assignment.requestedTutor && assignment.requestedTutor.toString() !== tutorId.toString()) {
         return res.status(403).json({
           status: 'failed',
@@ -118,14 +160,19 @@ class ProposalController {
         });
       }
 
-      // Check if tutor already submitted a proposal for this assignment
+      // One proposal per tutor per assignment (a unique index). A proposal
+      // the tutor deleted or withdrew is sent again by reusing that record,
+      // instead of failing with a duplicate key error.
       const existingProposal = await ProposalModel.findOne({
         assignment: assignmentId,
-        tutor: tutorId,
-        isActive: true
+        tutor: tutorId
       });
 
-      if (existingProposal) {
+      if (
+        existingProposal &&
+        existingProposal.isActive !== false &&
+        existingProposal.status !== 'withdrawn'
+      ) {
         return res.status(400).json({
           status: 'failed',
           message: 'You have already submitted a proposal for this assignment'
@@ -153,21 +200,39 @@ class ProposalController {
 
       const conversationId = existingChat?._id || undefined;
 
-      const proposal = new ProposalModel({
+      const proposalFields = {
         assignment: assignmentId,
         tutor: tutorId,
         student: assignment.student,
         title: title.trim(),
         description: description.trim(),
-        proposedPrice: parseFloat(proposedPrice),
-        estimatedDeliveryTime: parseInt(estimatedDeliveryTime),
-        coverLetter: coverLetter?.trim(),
-        relevantExperience: relevantExperience?.trim(),
+        proposedPrice: priceValue,
+        estimatedDeliveryTime: deliveryValue,
+        coverLetter: typeof coverLetter === 'string' ? coverLetter.trim() : undefined,
+        relevantExperience: typeof relevantExperience === 'string' ? relevantExperience.trim() : undefined,
         attachments,
         conversation: conversationId
-      });
+      };
 
-      await proposal.save();
+      let proposal;
+      if (existingProposal) {
+        existingProposal.set({
+          ...proposalFields,
+          status: 'pending',
+          isActive: true,
+          submittedAt: new Date(),
+          studentResponse: undefined,
+          acceptedAt: undefined,
+          rejectedAt: undefined,
+          withdrawnAt: undefined,
+          viewedByStudent: false,
+          viewedAt: undefined
+        });
+        proposal = await existingProposal.save();
+      } else {
+        proposal = new ProposalModel(proposalFields);
+        await proposal.save();
+      }
 
       if (['pending', 'created'].includes(assignment.status)) {
         assignment.status = 'proposal_received';
@@ -542,11 +607,67 @@ class ProposalController {
         });
       }
 
-      // Check if user can respond to this proposal
-      if (!proposal.canRespond(userId)) {
+      // Check if user can respond to this proposal (a deleted proposal can
+      // no longer be accepted)
+      if (!proposal.canRespond(userId) || proposal.isActive === false) {
         return res.status(403).json({
           status: 'failed',
           message: 'You cannot respond to this proposal'
+        });
+      }
+
+      // Take the assignment first, and only while it is still open: a
+      // leftover pending proposal must not replace a tutor who was already
+      // chosen (or paid), which stranded the first payment.
+      const takenAssignment = await AssignmentModel.findOneAndUpdate(
+        {
+          _id: proposal.assignment,
+          student: userId,
+          isActive: { $ne: false },
+          status: { $in: OPEN_STATUSES },
+          paymentStatus: 'pending',
+          $or: [{ assignedTutor: null }, { assignedTutor: proposal.tutor }]
+        },
+        {
+          $set: {
+            status: 'proposal_accepted',
+            assignedTutor: proposal.tutor,
+            paymentStatus: 'pending',
+            agreedPrice: proposal.proposedPrice,
+            paymentAmount: proposal.proposedPrice,
+            budget: proposal.proposedPrice,
+            estimatedCost: proposal.proposedPrice
+          }
+        },
+        { new: true }
+      );
+
+      if (!takenAssignment) {
+        const current = await AssignmentModel.findById(proposal.assignment)
+          .select('assignedTutor')
+          .lean();
+        const sameTutor =
+          current?.assignedTutor && String(current.assignedTutor) === String(proposal.tutor);
+        // Close the leftover proposal, unless this tutor was just chosen
+        // (a second click on Accept).
+        if (!sameTutor) {
+          await ProposalModel.updateOne(
+            { _id: proposal._id, status: 'pending' },
+            {
+              $set: {
+                status: 'rejected',
+                rejectedAt: new Date(),
+                studentResponse: {
+                  message: 'This assignment is no longer open.',
+                  respondedAt: new Date()
+                }
+              }
+            }
+          );
+        }
+        return res.status(409).json({
+          status: 'failed',
+          message: 'This assignment already has a tutor or is no longer open'
         });
       }
 
@@ -599,16 +720,13 @@ class ProposalController {
 
       await proposal.save();
 
-      // Update assignment status and assign tutor
-      await AssignmentModel.findByIdAndUpdate(proposal.assignment, {
-        status: 'proposal_accepted',
-        assignedTutor: proposal.tutor,
-        chatId: proposal.conversation || undefined,
-        paymentStatus: 'pending',
-        paymentAmount: proposal.proposedPrice,
-        budget: proposal.proposedPrice,
-        estimatedCost: proposal.proposedPrice
-      });
+      // Link the chat to the assignment
+      if (proposal.conversation) {
+        await AssignmentModel.updateOne(
+          { _id: proposal.assignment },
+          { $set: { chatId: proposal.conversation } }
+        );
+      }
 
       // Reject all other proposals for this assignment and notify other tutors
       const otherPendingProposals = await ProposalModel.find({
@@ -851,8 +969,12 @@ class ProposalController {
         });
       }
 
-      // Soft delete
+      // Soft delete. A pending proposal is withdrawn too, so it can no
+      // longer be accepted.
       proposal.isActive = false;
+      if (proposal.status === 'pending') {
+        proposal.status = 'withdrawn';
+      }
       await proposal.save();
 
       res.status(200).json({

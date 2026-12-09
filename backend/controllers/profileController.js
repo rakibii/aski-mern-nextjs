@@ -179,9 +179,16 @@ class ProfileController {
       }
 
       if (tutorProfile) {
-        // Validate tutor profile
+        // Validate tutor profile. The verification status is never taken
+        // from the request: only the admin verify action sets it, so the
+        // current value is kept.
         const validatedTutor =
           ProfileController.validateTutorProfile(tutorProfile);
+        const existing = await UserModel.findById(userId)
+          .select("tutorProfile.verificationStatus")
+          .lean();
+        validatedTutor.verificationStatus =
+          existing?.tutorProfile?.verificationStatus || "Pending";
         update.tutorProfile = validatedTutor;
       }
 
@@ -311,7 +318,6 @@ class ProfileController {
         achievements: data.achievements?.trim() || undefined,
         bio: data.bio?.trim() || undefined,
         documents: data.documents || [],
-        verificationStatus: data.verificationStatus || "Pending",
       };
   };
 

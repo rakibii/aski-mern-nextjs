@@ -4,6 +4,7 @@ import multer from 'multer';
 import StudentFormController from '../controllers/studentFormController.js';
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
+import sanitizeInput from '../middlewares/sanitizeInput.js';
 
 const router = express.Router();
 
@@ -36,7 +37,7 @@ const upload = multer({
 });
 
 // Public routes (no authentication required)
-router.post('/form/save', upload.array('attachments', 5), StudentFormController.saveStudentForm);
+router.post('/form/save', upload.array('attachments', 5), sanitizeInput, StudentFormController.saveStudentForm);
 router.get('/form/:sessionId', StudentFormController.getStudentForm);
 router.get('/session/generate', StudentFormController.generateSessionId);
 

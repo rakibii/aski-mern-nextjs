@@ -4,7 +4,38 @@ import setTokensCookies from "../utils/setTokensCookies.js";
 import { getCookieClearOptions } from "../utils/cookieOptions.js";
 
 const INVALID_REFRESH_TTL_MS = Number(process.env.INVALID_REFRESH_TTL_MS || 5 * 60 * 1000);
+const INVALID_REFRESH_MAX_ENTRIES = Number(process.env.INVALID_REFRESH_MAX_ENTRIES || 5000);
 const invalidRefreshCache = new Map();
+
+// Remembers refresh tokens that just failed, so repeated requests with the
+// same bad cookie skip the database. Entries expire after the TTL and the map
+// never holds more than INVALID_REFRESH_MAX_ENTRIES (random cookies used to
+// make it grow without limit).
+export const rememberInvalidRefreshToken = (token, now = Date.now()) => {
+    if (!token) return;
+    if (invalidRefreshCache.size >= INVALID_REFRESH_MAX_ENTRIES) {
+        for (const [key, time] of invalidRefreshCache) {
+            if (now - time >= INVALID_REFRESH_TTL_MS) invalidRefreshCache.delete(key);
+        }
+        // Still full: drop the oldest entries (a Map keeps insertion order).
+        while (invalidRefreshCache.size >= INVALID_REFRESH_MAX_ENTRIES) {
+            const oldestKey = invalidRefreshCache.keys().next().value;
+            invalidRefreshCache.delete(oldestKey);
+        }
+    }
+    invalidRefreshCache.delete(token);
+    invalidRefreshCache.set(token, now);
+};
+
+export const isRememberedInvalid = (token, now = Date.now()) => {
+    const cachedAt = invalidRefreshCache.get(token);
+    if (!cachedAt) return false;
+    if (now - cachedAt < INVALID_REFRESH_TTL_MS) return true;
+    invalidRefreshCache.delete(token);
+    return false;
+};
+
+export const invalidRefreshCacheSize = () => invalidRefreshCache.size;
 
 const isTokenExpired = (token) => {
     if (!token) {
@@ -43,8 +74,7 @@ const AccessTokenAutoRefresh = async (req, res, next) => {
                 throw new Error('Refresh token is missing');
             }
 
-            const cachedInvalid = invalidRefreshCache.get(refreshToken);
-            if (cachedInvalid && Date.now() - cachedInvalid < INVALID_REFRESH_TTL_MS) {
+            if (isRememberedInvalid(refreshToken)) {
                 throw new Error('Invalid refresh token');
             }
 
@@ -77,7 +107,7 @@ const AccessTokenAutoRefresh = async (req, res, next) => {
             if (refreshToken && error.message) {
                 const message = error.message.toLowerCase();
                 if (message.includes('refresh') || message.includes('unauthorized') || message.includes('invalid')) {
-                    invalidRefreshCache.set(refreshToken, Date.now());
+                    rememberInvalidRefreshToken(refreshToken);
                 }
             }
 

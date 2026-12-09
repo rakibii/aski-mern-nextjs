@@ -67,7 +67,13 @@ const chatSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: "Session",
     description: "Reference to the tutoring session that triggered this chat"
-  }
+  },
+  // People who deleted this chat from their own inbox. It stays for the
+  // others, and comes back for everyone when a new message arrives.
+  hiddenFor: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'user'
+  }]
 }, {
   timestamps: true
 });

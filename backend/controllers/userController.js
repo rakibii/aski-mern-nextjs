@@ -18,6 +18,7 @@ import {
 import {
     canUserUseLoginRole,
     dropUnfinishedTeacherApplication,
+    ensureStudentRole,
     getRoleMismatchMessage,
     hasTeacherApplicationUnderReview,
     normalizeUserRoles,
@@ -25,6 +26,8 @@ import {
     switchToStudent,
     normalizeLoginRole,
 } from "../utils/authRole.js";
+import crypto from "crypto";
+import mongoose from "mongoose";
 import TutorApplicationModel from "../models/TutorApplication.js";
 import { effectiveRoles, rolesForSide } from "../utils/authSide.js";
 import { getCookieClearOptions } from "../utils/cookieOptions.js";
@@ -54,6 +57,38 @@ const normalizeStringList = (value) => {
     return [];
 };
 
+// Request values used in database lookups must be plain strings: an object
+// such as {"$ne": "0"} would otherwise act as a query operator.
+const asString = (value) => (typeof value === "string" ? value.trim() : "");
+const asEmail = (value) => asString(value).toLowerCase();
+
+// Wrong codes allowed for one email verification code before it is deleted.
+const MAX_OTP_ATTEMPTS = Number(process.env.MAX_OTP_ATTEMPTS || 5);
+
+// How recent a sign-in must be to change the password without the current one
+// (accounts made with Google have a random password nobody knows).
+const RECENT_SIGN_IN_SECONDS = Number(process.env.RECENT_SIGN_IN_SECONDS || 10 * 60);
+
+const otpMatches = (expected, provided) => {
+    const a = Buffer.from(String(expected ?? ""));
+    const b = Buffer.from(String(provided ?? ""));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+// Password reset links are signed with the current password hash, so a link
+// stops working as soon as the password changes (it can be used only once).
+const passwordResetSecret = (user) =>
+    `${user._id}${process.env.JWT_ACCESS_TOKEN_SECRET_KEY}${user.password || ""}`;
+
+// Sign-in time carried in the access token (see utils/generateTokens.js).
+const signInTimeOf = (req) => {
+    const header = req.headers?.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : req.cookies?.accessToken;
+    if (!token) return 0;
+    const decoded = jwt.decode(token);
+    return Number.isFinite(decoded?.authTime) ? decoded.authTime : 0;
+};
+
 const parseOptionalNumber = (value) => {
     if (value === undefined || value === null || value === "") return undefined;
     const parsed = Number(value);
@@ -79,7 +114,14 @@ class UserController {
                 });
             }
 
-            const { name, email, password, password_confirmation } = req.body;
+            const name = asString(req.body?.name);
+            const email = asEmail(req.body?.email);
+            const password = typeof req.body?.password === "string" ? req.body.password : "";
+            const password_confirmation =
+                typeof req.body?.password_confirmation === "string" ? req.body.password_confirmation : "";
+            // "Apply as a teacher" sign-up: the account starts a teacher
+            // application, like signing in as a teacher does.
+            const signUpAsTeacher = normalizeLoginRole(req.body?.role || req.body?.side) === "tutor";
 
             //check if all required field are provided
             if (!name || !email || !password || !password_confirmation) {
@@ -96,6 +138,9 @@ class UserController {
             if (existingUser) {
                 // If user exists but not verified, send new OTP
                 if (!existingUser.is_verified) {
+                    if (signUpAsTeacher && startTeacherApplication(existingUser)) {
+                        await existingUser.save();
+                    }
                     try {
                         await sendEmailVerifyOTP(req, existingUser);
                     } catch (mailError) {
@@ -118,7 +163,11 @@ class UserController {
             const hashedPassword = await bcrypt.hash(password, salt);
 
             //Create new user
-            const newUser = await new UserModel({ name, email, password: hashedPassword }).save();
+            const newUserDoc = new UserModel({ name, email, password: hashedPassword });
+            if (signUpAsTeacher) {
+                startTeacherApplication(newUserDoc);
+            }
+            const newUser = await newUserDoc.save();
 
             try {
                 await sendEmailVerifyOTP(req, newUser);
@@ -146,8 +195,11 @@ class UserController {
     static verifyEmail = async (req, res) => {
         try {
 
-            // Extract request body parameters
-            const { email, otp } = req.body;
+            // Extract request body parameters (plain strings only)
+            const email = asEmail(req.body?.email);
+            const otp = asString(
+                typeof req.body?.otp === "number" ? String(req.body.otp) : req.body?.otp
+            );
 
             if (!email || !otp) {
                 return res.status(400).json({ status: "failed", message: "All field are required" });
@@ -161,38 +213,49 @@ class UserController {
 
             // check if user email already verified
             if (existingUser.is_verified) {
-                return res.status(500).json({ status: "failed", message: "Email is already verified" });
+                return res.status(400).json({ status: "failed", message: "Email is already verified" });
             }
 
-            const emailVerification = await EmailVerificationModel.findOne({ userId: existingUser._id, otp });
+            const emailVerification = await EmailVerificationModel.findOne({ userId: existingUser._id })
+                .sort({ createdAt: -1 });
             if (!emailVerification) {
-                if (!existingUser.is_verified) {
-                    try {
-                        await sendEmailVerifyOTP(req, existingUser);
-                    } catch (mailError) {
-                        return res.status(503).json({
-                            status: "failed",
-                            message: "Invalid OTP and we could not send a new code right now. Please try again shortly.",
-                        });
-                    }
-                    return res.status(400).json({ status: "failed", message: "Invalid OTP,new OTP sent to your email" });
+                return res.status(400).json({
+                    status: "failed",
+                    message: "This code has expired. Please request a new code.",
+                });
+            }
+
+            if (!otpMatches(emailVerification.otp, otp)) {
+                // Count wrong codes; too many deletes the code so it cannot be
+                // guessed. A new code is sent only when the person asks for one.
+                const attempts = (emailVerification.attempts || 0) + 1;
+                if (attempts >= MAX_OTP_ATTEMPTS) {
+                    await EmailVerificationModel.deleteMany({ userId: existingUser._id });
+                    return res.status(429).json({
+                        status: "failed",
+                        message: "Too many wrong codes. Please request a new code.",
+                    });
                 }
-                return res.status(400).json({ status: "failed", message: "Invalid OTP,new OTP sent to your email" });
+                await EmailVerificationModel.updateOne(
+                    { _id: emailVerification._id },
+                    { $set: { attempts } }
+                );
+                const left = MAX_OTP_ATTEMPTS - attempts;
+                return res.status(400).json({
+                    status: "failed",
+                    message: `Invalid code. You have ${left} ${left === 1 ? "try" : "tries"} left.`,
+                });
             }
 
             // Check if OTP is expired
             const currentTime = new Date();
             const expiredTime = new Date(emailVerification.createdAt.getTime() + 15 * 60 * 1000);
             if (currentTime > expiredTime) {
-                try {
-                    await sendEmailVerifyOTP(req, existingUser);
-                } catch (mailError) {
-                    return res.status(503).json({
-                        status: "failed",
-                        message: "OTP expired and we could not send a new code right now. Please try again shortly.",
-                    });
-                }
-                return res.status(400).json({ status: "failed", message: "OTP expired, new OTP sent to your email" });
+                await EmailVerificationModel.deleteMany({ userId: existingUser._id });
+                return res.status(400).json({
+                    status: "failed",
+                    message: "This code has expired. Please request a new code.",
+                });
             }
 
             // OTP is valid and not expired,mark email as verified
@@ -229,12 +292,12 @@ class UserController {
     // Resend email verification OTP
     static resendVerificationOtp = async (req, res) => {
         try {
-            const { email } = req.body;
+            const email = asEmail(req.body?.email);
             if (!email) {
                 return res.status(400).json({ status: "failed", message: "Email is required" });
             }
 
-            const user = await UserModel.findOne({ email: String(email) });
+            const user = await UserModel.findOne({ email });
             if (!user) {
                 return res.status(404).json({ status: "failed", message: "User not Registered" });
             }
@@ -258,8 +321,9 @@ class UserController {
     // User Login
     static userLogin = async (req, res) => {
         try {
-            const { email, password, role } = req.body;
-            const requestedRole = normalizeLoginRole(role || req.query?.role);
+            const email = asEmail(req.body?.email);
+            const password = typeof req.body?.password === "string" ? req.body.password : "";
+            const requestedRole = normalizeLoginRole(req.body?.role || req.query?.role);
 
             if (!email || !password) {
                 return res.status(400).json({ status: "failed", message: "All field are required" });
@@ -272,8 +336,8 @@ class UserController {
                 });
             }
 
-            // Find user by emai;
-            const user = await UserModel.findOne({ email: String(email) });
+            // Find user by email (the password hash is only loaded here)
+            const user = await UserModel.findOne({ email }).select("+password");
 
             // Check if User exists
             if (!user) {
@@ -305,6 +369,10 @@ class UserController {
                 return res.status(403).json({ status: "failed", message: ACCOUNT_SUSPENDED_MESSAGE });
             }
 
+            // Every non-admin account can use the student side; older teacher
+            // accounts made with Google were missing the "user" role.
+            const studentRoleAdded = ensureStudentRole(user);
+
             // The sign-in choice decides whether the account is used as a
             // student or a teacher (the same rules as Google sign-in).
             const roleChanged =
@@ -313,7 +381,7 @@ class UserController {
                     : requestedRole === "tutor"
                         ? startTeacherApplication(user)
                         : false;
-            if (roleChanged) {
+            if (roleChanged || studentRoleAdded) {
                 await user.save();
             }
 
@@ -404,6 +472,8 @@ class UserController {
     static changePassword = async (req,res) => {
         try {
             const {password, password_confirmation} = req.body;
+            const currentPassword =
+                typeof req.body?.current_password === "string" ? req.body.current_password : "";
             if(!password || !password_confirmation){
                 return res.status(400).json({status:"failed", message:"New and Confirm Password are requried!"})
             }
@@ -416,10 +486,41 @@ class UserController {
                 return res.status(400).json({status:"failed", message:"Password must be at least 8 characters."})
             }
 
+            // Someone using a session that was left signed in must not be able
+            // to lock the owner out: the current password is required, or a
+            // sign-in within the last few minutes (Google accounts have a
+            // random password nobody knows, so they sign in again instead).
+            const account = await UserModel.findById(req.user._id).select("+password");
+            if (!account) {
+                return res.status(404).json({status:"failed", message:"User not found"});
+            }
+            if (currentPassword) {
+                const matches = await bcrypt.compare(currentPassword, account.password || "");
+                if (!matches) {
+                    return res.status(400).json({status:"failed", message:"Your current password is not correct."});
+                }
+            } else {
+                const signedInAt = signInTimeOf(req);
+                const recent = signedInAt > 0 && Date.now() / 1000 - signedInAt <= RECENT_SIGN_IN_SECONDS;
+                if (!recent) {
+                    return res.status(400).json({
+                        status:"failed",
+                        message:"Enter your current password. If you signed up with Google, sign out, sign in again with Google and change your password within 10 minutes.",
+                        code: "CURRENT_PASSWORD_REQUIRED",
+                    });
+                }
+            }
+
             const salt = await bcrypt.genSalt(10);
             const  newHashPassword = await bcrypt.hash(password, salt);
 
             await UserModel.findByIdAndUpdate(req.user._id, {$set: { password: newHashPassword }});
+
+            // Sign out every other session and keep this one signed in.
+            const { accessToken, refreshToken, accessTokenExp, refreshTokenExp } =
+                await generateTokens(account, req.authSide);
+            setTokensCookies(res, accessToken, refreshToken, accessTokenExp, refreshTokenExp);
+
             res.status(200).json({status:"success", message:"Password Changed successfully!"});
             
         } catch (error) {
@@ -431,21 +532,21 @@ class UserController {
     // Send Password Reset link via Email
     static sendUserPasswordResetEmail = async (req, res) => {
         try {
-            const {email} = req.body;
+            const email = asEmail(req.body?.email);
             //check if email is provided
             if(!email){
                 return res.status(400).json({status:"failed", message:"Email Field is Required!"});
             }
             
             //find user by email from database
-            const user = await UserModel.findOne({email});
+            const user = await UserModel.findOne({ email }).select("+password");
             if(!user){
                 return res.status(404).json({status:"failed", message:"Email Doesn't Exist!"});
             }
 
-            // Generate token for password reset
-            const secret = user._id + process.env.JWT_ACCESS_TOKEN_SECRET_KEY;
-            const token = jwt.sign({ userID: user._id }, secret, { expiresIn: '1h' });
+            // Generate token for password reset. It is tied to the current
+            // password, so it stops working once the password is changed.
+            const token = jwt.sign({ userID: user._id }, passwordResetSecret(user), { expiresIn: '1h' });
 
             const resetLink = `${process.env.FRONTEND_HOST}/account/reset-password-confirm/${user._id}/${token}`;
 
@@ -468,16 +569,24 @@ class UserController {
         try {
             const { password, password_confirmation} = req.body;
             const { id, token } = req.params;
+
+            if (!mongoose.Types.ObjectId.isValid(id) || typeof token !== "string") {
+                return res.status(400).json({status:"failed", message:"This reset link is not valid. Please request a new one."});
+            }
             
             // Find user by ID
-            const user = await UserModel.findById(id);
+            const user = await UserModel.findById(id).select("+password");
             if(!user) {
                 return res.status(404).json({status:"failed", message:"User Not Found!"})  // Added return
             }
             
-            // Validate Token
-            const new_secret = user._id + process.env.JWT_ACCESS_TOKEN_SECRET_KEY;
-            jwt.verify(token, new_secret);
+            // Validate Token (fails once the password has been changed)
+            try {
+                jwt.verify(token, passwordResetSecret(user));
+            } catch (tokenError) {
+                if (tokenError?.name === "TokenExpiredError") throw tokenError;
+                return res.status(400).json({status:"failed", message:"This reset link has already been used or is not valid. Please request a new one."});
+            }
 
             // check if password and password_confirmation are provided
             if(!password || !password_confirmation){
@@ -496,6 +605,9 @@ class UserController {
             const newHashPassword = await bcrypt.hash(password, salt);
 
             await UserModel.findByIdAndUpdate(user._id, {$set: { password: newHashPassword }});
+
+            // Sign out every session of this account.
+            await userRefreshTokenModel.deleteMany({ userId: user._id });
 
             res.status(200).json({status:"success", message:"Password Changed successfully!"});
 

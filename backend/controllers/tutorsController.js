@@ -3,6 +3,7 @@ import SessionModel from "../models/Session.js";
 import { validateAvailability } from "../utils/tutorAvailability.js";
 import mongoose from "mongoose";
 import { isTeacherSide } from "../utils/authSide.js";
+import { slotTakenFilter } from "../utils/sessionSlots.js";
 
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -757,7 +758,8 @@ class TutorsController {
       const bookedSessions = await SessionModel.find({
         tutor: tutorId,
         scheduledTime: { $gte: startOfDay, $lte: endOfDay },
-        status: { $ne: "cancelled" },
+        // An abandoned unpaid booking frees its slot after the hold time.
+        ...slotTakenFilter(),
       })
         .select("scheduledTime endTime slot")
         .lean();

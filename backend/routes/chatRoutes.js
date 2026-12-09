@@ -5,6 +5,7 @@ import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import { uploadChatFiles } from '../config/s3Config.js';
 import { enforceChatLock } from '../middlewares/chatGatekeeper.js';
+import sanitizeInput from '../middlewares/sanitizeInput.js';
 
 const router = express.Router();
 
@@ -26,7 +27,7 @@ router.post('/:chatId/leave', ChatController.leaveChat);
 
 // Message routes
 router.post('/:chatId/messages', enforceChatLock, MessageController.sendMessage);
-router.post('/:chatId/messages/file', uploadChatFiles.array('files', 5), enforceChatLock, MessageController.sendFileMessage);
+router.post('/:chatId/messages/file', uploadChatFiles.array('files', 5), sanitizeInput, enforceChatLock, MessageController.sendFileMessage);
 router.get('/:chatId/messages', MessageController.getChatMessages);
 router.post('/:chatId/messages/read', MessageController.markMessagesAsRead);
 router.put('/messages/:messageId', MessageController.editMessage);
