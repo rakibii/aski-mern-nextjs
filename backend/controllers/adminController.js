@@ -64,6 +64,31 @@ const parseNumber = (value, fallback) => {
 
 const sanitizeText = (value) => (typeof value === "string" ? value.trim() : "");
 
+// Page and page size from the query string, kept in range so a bad value
+// cannot ask for a negative skip or the whole collection.
+const pageParams = (query, { defaultLimit = 20, maxLimit = 100 } = {}) => {
+  const page = Math.max(1, Math.floor(parseNumber(query?.page, 1)) || 1);
+  const limit = Math.min(maxLimit, Math.max(1, Math.floor(parseNumber(query?.limit, defaultLimit)) || defaultLimit));
+  return { page, limit, skip: (page - 1) * limit };
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// An IANA time zone name from the admin's browser, checked before it reaches
+// a database query; anything else falls back to UTC.
+const safeTimeZone = (value) => {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_+\-\/]{1,64}$/.test(value)) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return value;
+  } catch {
+    return "UTC";
+  }
+};
+
+// The most rows one finance export returns.
+const MAX_EXPORT_ROWS = 5000;
+
 class AdminController {
   static getDashboardStats = async (req, res) => {
     try {
@@ -1259,14 +1284,26 @@ class AdminController {
       if (typeof status === "string") update.status = status;
       if (typeof priority === "string") update.priority = priority;
       if (Array.isArray(tags)) update.tags = tags;
-      if (deadline) update.deadline = new Date(deadline);
-
-      if (budget !== undefined) {
-        const parsedBudget = Number(budget);
-        if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) {
+      if (deadline !== undefined && deadline !== null && deadline !== "") {
+        const parsedDeadline = new Date(deadline);
+        if (Number.isNaN(parsedDeadline.getTime())) {
           return res.status(400).json({
             status: "failed",
-            message: "Budget must be a positive number",
+            message: "Deadline is not a valid date",
+          });
+        }
+        update.deadline = parsedDeadline;
+      }
+
+      // Students may post without a budget, so zero is allowed (M16). The
+      // agreed price, once set, is what is charged; the budget does not
+      // change it.
+      if (budget !== undefined) {
+        const parsedBudget = Number(budget);
+        if (!Number.isFinite(parsedBudget) || parsedBudget < 0) {
+          return res.status(400).json({
+            status: "failed",
+            message: "Budget must be zero or a positive number",
           });
         }
         update.budget = parsedBudget;
@@ -1646,10 +1683,15 @@ class AdminController {
 
   static getTransactions = async (req, res) => {
     try {
-      const page = parseNumber(req.query.page, 1);
-      const limit = parseNumber(req.query.limit, 20);
-      const type = req.query.type;
-      const status = req.query.status;
+      // export=1 returns every matching row (up to MAX_EXPORT_ROWS) for the
+      // CSV and PDF exports, which used to cover only the page on screen (M17).
+      const isExport = req.query.export === "1" || req.query.export === "true";
+      const { page, limit, skip } = isExport
+        ? { page: 1, limit: MAX_EXPORT_ROWS, skip: 0 }
+        : pageParams(req.query);
+      const type = typeof req.query.type === "string" ? req.query.type : "";
+      const status = typeof req.query.status === "string" ? req.query.status : "";
+      const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
       const startDate = req.query.startDate ? new Date(req.query.startDate) : null;
       const endDate = req.query.endDate ? new Date(req.query.endDate) : null;
 
@@ -1660,17 +1702,34 @@ class AdminController {
       if (status && status !== "all") {
         filter.status = status;
       }
-      if (startDate || endDate) {
+      if (
+        (startDate && !Number.isNaN(startDate.getTime())) ||
+        (endDate && !Number.isNaN(endDate.getTime()))
+      ) {
         filter.createdAt = {};
-        if (startDate) {
+        if (startDate && !Number.isNaN(startDate.getTime())) {
           filter.createdAt.$gte = startDate;
         }
-        if (endDate) {
+        if (endDate && !Number.isNaN(endDate.getTime())) {
           filter.createdAt.$lte = endDate;
         }
       }
 
-      const skip = (page - 1) * limit;
+      // Search by the user's name or email, or by the gateway reference,
+      // across all transactions rather than the 20 rows on screen (M17).
+      if (search) {
+        const pattern = new RegExp(escapeRegex(search), "i");
+        const matchingUsers = await UserModel.find({
+          $or: [{ name: pattern }, { email: pattern }],
+        })
+          .select("_id")
+          .limit(1000)
+          .lean();
+        filter.$or = [
+          { userId: { $in: matchingUsers.map((user) => user._id) } },
+          { gatewayId: pattern },
+        ];
+      }
 
       const transactions = await TransactionModel.find(filter)
         .populate("userId", "name email roles")
@@ -1690,6 +1749,7 @@ class AdminController {
           total,
           pages: Math.ceil(total / limit),
         },
+        ...(isExport ? { truncated: total > transactions.length } : {}),
       });
     } catch (error) {
       return res.status(500).json({
@@ -1756,11 +1816,76 @@ class AdminController {
     }
   };
 
+  // Finance charts from every completed transaction, grouped on the server.
+  // The charts used to add up only the newest 200 rows, so they disagreed
+  // with the finance summary (M17).
+  static getFinanceAnalytics = async (req, res) => {
+    try {
+      const timezone = safeTimeZone(req.query.timezone);
+      const completed = { status: "completed" };
+
+      const [monthly, byType, topTutors] = await Promise.all([
+        TransactionModel.aggregate([
+          { $match: { ...completed, type: { $in: ["platform_fee", "escrow_hold", "escrow_release", "refund"] } } },
+          {
+            $group: {
+              _id: {
+                month: { $dateToString: { format: "%Y-%m", date: "$createdAt", timezone } },
+                type: "$type",
+              },
+              amount: { $sum: "$amount" },
+            },
+          },
+          { $sort: { "_id.month": 1 } },
+        ]),
+        TransactionModel.aggregate([
+          { $match: completed },
+          { $group: { _id: "$type", amount: { $sum: "$amount" }, count: { $sum: 1 } } },
+          { $sort: { amount: -1 } },
+        ]),
+        TransactionModel.aggregate([
+          { $match: { ...completed, type: "escrow_release" } },
+          { $group: { _id: "$userId", amount: { $sum: "$amount" } } },
+          { $sort: { amount: -1 } },
+          { $limit: 10 },
+          { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
+          { $project: { amount: 1, name: { $ifNull: [{ $arrayElemAt: ["$user.name", 0] }, "Tutor"] } } },
+        ]),
+      ]);
+
+      const months = new Map();
+      monthly.forEach((row) => {
+        const key = row._id.month;
+        if (!months.has(key)) {
+          months.set(key, { month: key, platformFee: 0, escrowHold: 0, escrowRelease: 0, refund: 0 });
+        }
+        const entry = months.get(key);
+        if (row._id.type === "platform_fee") entry.platformFee += row.amount;
+        if (row._id.type === "escrow_hold") entry.escrowHold += row.amount;
+        if (row._id.type === "escrow_release") entry.escrowRelease += row.amount;
+        if (row._id.type === "refund") entry.refund += row.amount;
+      });
+
+      return res.status(200).json({
+        status: "success",
+        data: {
+          timezone,
+          monthly: Array.from(months.values()),
+          byType: byType.map((row) => ({ type: row._id, amount: row.amount, count: row.count })),
+          topTutors: topTutors.map((row) => ({ userId: row._id, name: row.name, amount: row.amount })),
+        },
+      });
+    } catch (error) {
+      return res.status(500).json({
+        status: "failed",
+        message: "Unable to load finance analytics",
+      });
+    }
+  };
+
   static getWithdrawalRequests = async (req, res) => {
     try {
-      const page = parseNumber(req.query.page, 1);
-      const limit = parseNumber(req.query.limit, 20);
-      const skip = (page - 1) * limit;
+      const { page, limit, skip } = pageParams(req.query);
 
       const pipeline = [
         { $unwind: "$wallet.withdrawalHistory" },
@@ -1775,7 +1900,9 @@ class AdminController {
             withdrawal: "$wallet.withdrawalHistory",
           },
         },
-        { $sort: { "withdrawal.requestedAt": -1 } },
+        // Oldest first, so the requests that have waited longest are at the
+        // top of the queue (M18).
+        { $sort: { "withdrawal.requestedAt": 1, _id: 1 } },
         { $skip: skip },
         { $limit: limit },
       ];

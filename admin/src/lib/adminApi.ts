@@ -9,6 +9,7 @@ import {
   AdminAccount,
   TransactionRecord,
   FinanceSummary,
+  FinanceAnalytics,
   WithdrawalRequest,
   PlatformSettings,
   QuizQuestion,
@@ -172,6 +173,19 @@ export const adminApi = {
     getTransactions: (params?: Record<string, unknown>) =>
       request<TransactionRecord[]>({
         url: '/v1/admin/transactions',
+        method: 'GET',
+        params,
+      }),
+    // Every matching row (up to the server's export cap), for CSV and PDF.
+    exportTransactions: (params?: Record<string, unknown>) =>
+      request<TransactionRecord[]>({
+        url: '/v1/admin/transactions',
+        method: 'GET',
+        params: { ...params, page: undefined, limit: undefined, export: 1 },
+      }),
+    getAnalytics: (params?: { timezone?: string }) =>
+      request<FinanceAnalytics>({
+        url: '/v1/admin/finance/analytics',
         method: 'GET',
         params,
       }),

@@ -6,6 +6,7 @@ import { skipToken } from '@reduxjs/toolkit/query';
 
 import { adminApi } from '@/lib/adminApi';
 import { useGetLatestSubmissionStatusByAssignmentsQuery } from '@/lib/services/submissions';
+import { useFilterState } from '@/lib/useFilterState';
 
 export type AssignmentRow = Record<string, any>;
 
@@ -40,11 +41,11 @@ export const statusTone = (status?: string) => {
 
 export const useAdminAssignmentsLogic = () => {
   const router = useRouter();
-  const [status, setStatus] = useState('all');
-  const [subject, setSubject] = useState('');
-  const [minBudget, setMinBudget] = useState('');
-  const [maxBudget, setMaxBudget] = useState('');
   const [page, setPage] = useState(1);
+  const [status, setStatus] = useFilterState('all', setPage);
+  const [subject, setSubject] = useFilterState('', setPage);
+  const [minBudget, setMinBudget] = useFilterState('', setPage);
+  const [maxBudget, setMaxBudget] = useFilterState('', setPage);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<'delete' | 'force-cancel'>('delete');
   const [selectedAssignment, setSelectedAssignment] = useState<AssignmentRow | null>(null);

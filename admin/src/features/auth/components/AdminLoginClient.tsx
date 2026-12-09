@@ -7,10 +7,26 @@ import { useAppDispatch } from '@/lib/hooks';
 import { setUserProfile } from '@/lib/features/auth/authSlice';
 import { ShieldCheck, Eye, EyeOff, Loader2 } from 'lucide-react';
 
+// Only a path on this site may follow sign-in. "//host", "/\\host" or a full
+// URL would send the admin to another site straight after login (M13).
+const safeNextPath = (value: string | null) => {
+  if (!value || !value.startsWith('/')) return '/';
+  if (value.startsWith('//') || value.startsWith('/\\')) return '/';
+  if (/[\u0000-\u001f]/.test(value)) return '/';
+  try {
+    const url = new URL(value, 'https://admin.invalid');
+    if (url.origin !== 'https://admin.invalid') return '/';
+    if (url.pathname === '/login') return '/';
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return '/';
+  }
+};
+
 export default function AdminLoginClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get('next') || '/';
+  const nextPath = safeNextPath(searchParams.get('next'));
   const dispatch = useAppDispatch();
 
   const [email, setEmail] = useState('');

@@ -54,6 +54,7 @@ router.post("/assignments/:id/force-cancel", requirePrivilege("canManagePayments
 
 // Finance
 router.get("/finance/summary", AdminController.getFinanceSummary);
+router.get("/finance/analytics", AdminController.getFinanceAnalytics);
 router.get("/transactions", AdminController.getTransactions);
 router.get("/withdrawals", AdminController.getWithdrawalRequests);
 // Moving money needs the payments privilege (moderators do not have it).

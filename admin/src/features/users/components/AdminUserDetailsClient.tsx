@@ -28,6 +28,7 @@ export const AdminUserDetailsClient = () => {
     assignments,
     activity,
     isBanned,
+    isSuspended,
     roles,
     roleLabel,
     openModal,
@@ -107,7 +108,7 @@ export const AdminUserDetailsClient = () => {
             }`}
           >
             <Ban className="h-4 w-4" />
-            {isBanned ? 'Unban user' : 'Ban user'}
+            {isBanned ? (isSuspended ? 'Lift suspension' : 'Unban user') : 'Ban user'}
           </button>
         </CardContent>
       </Card>

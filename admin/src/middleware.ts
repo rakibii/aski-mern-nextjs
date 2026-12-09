@@ -115,6 +115,17 @@ export async function middleware(request: NextRequest) {
 
   // Public paths (login) — allow if not authenticated, redirect to dashboard if authenticated
   if (PUBLIC_PATHS.includes(path)) {
+    // The dashboard found the session no longer works (useAdminAuth). Clear
+    // the cookies and show the login form instead of sending the admin back
+    // to a dashboard that cannot load (M19).
+    if (request.nextUrl.searchParams.get('session') === 'expired') {
+      const response = NextResponse.next();
+      if (isAuthenticated) {
+        response.cookies.delete('accessToken');
+        response.cookies.delete('refreshToken');
+      }
+      return response;
+    }
     if (isAuthenticated) {
       const roles = await getUserRoles(request);
       const isAdmin = roles.includes('admin');
@@ -128,7 +139,7 @@ export async function middleware(request: NextRequest) {
   // All other paths require admin authentication
   if (!isAuthenticated) {
     const url = new URL('/login', request.url);
-    url.searchParams.set('next', path);
+    url.searchParams.set('next', `${path}${request.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
 

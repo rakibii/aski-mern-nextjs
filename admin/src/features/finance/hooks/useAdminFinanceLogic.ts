@@ -4,6 +4,9 @@ import { toast } from 'sonner';
 import { jsPDF } from 'jspdf';
 
 import { adminApi } from '@/lib/adminApi';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { useFilterState } from '@/lib/useFilterState';
+import type { TransactionRecord } from '@/types/admin';
 
 export const statusTone = (status?: string) => {
   switch (status) {
@@ -19,20 +22,26 @@ export const statusTone = (status?: string) => {
 };
 
 export const useAdminFinanceLogic = () => {
-  const [type, setType] = useState('all');
-  const [status, setStatus] = useState('all');
-  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [type, setType] = useFilterState('all', setPage);
+  const [status, setStatus] = useFilterState('all', setPage);
+  const [search, setSearch] = useFilterState('', setPage);
 
-  const params = useMemo(
+  // Search runs on the server over every transaction, not just the rows on
+  // screen (M17).
+  const debouncedSearch = useDebouncedValue(search.trim(), 300);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const filterParams = useMemo(
     () => ({
-      page,
-      limit: 20,
       type,
       status,
+      search: debouncedSearch || undefined,
     }),
-    [page, status, type]
+    [debouncedSearch, status, type]
   );
+
+  const params = useMemo(() => ({ ...filterParams, page, limit: 20 }), [filterParams, page]);
 
   const {
     data: summaryResponse,
@@ -52,23 +61,39 @@ export const useAdminFinanceLogic = () => {
   );
   const pagination = transactionsResponse?.pagination;
 
-  const filtered = useMemo(() => {
-    if (!search) return transactions;
-    return transactions.filter((transaction) =>
-      String(transaction.userId?.name || '')
-        .toLowerCase()
-        .includes(search.toLowerCase())
-    );
-  }, [search, transactions]);
+  const filtered = transactions;
 
-  const handleExportCsv = () => {
-    if (filtered.length === 0) {
-      toast.error('No transactions to export');
-      return;
+  // Exports cover every transaction that matches the filters and search,
+  // fetched from the server, not only the 20 rows on screen (M17).
+  const loadExportRows = async (): Promise<TransactionRecord[] | null> => {
+    setIsExporting(true);
+    try {
+      const response = await adminApi.finance.exportTransactions(filterParams);
+      const rows = response?.data ?? [];
+      if (rows.length === 0) {
+        toast.error('No transactions to export');
+        return null;
+      }
+      if (response?.truncated) {
+        toast.warning(
+          `Only the newest ${rows.length} matching transactions were exported. Narrow the filters to export the rest.`
+        );
+      }
+      return rows;
+    } catch (exportError: any) {
+      toast.error(exportError?.message || 'Unable to export transactions');
+      return null;
+    } finally {
+      setIsExporting(false);
     }
+  };
+
+  const handleExportCsv = async () => {
+    const exportRows = await loadExportRows();
+    if (!exportRows) return;
     const rows = [
       ['Date', 'User', 'Type', 'Amount', 'Status', 'Gateway ID'],
-      ...filtered.map((transaction) => [
+      ...exportRows.map((transaction) => [
         new Date(transaction.createdAt).toLocaleString(),
         transaction.userId?.name || 'N/A',
         transaction.type,
@@ -91,11 +116,9 @@ export const useAdminFinanceLogic = () => {
     URL.revokeObjectURL(url);
   };
 
-  const handleExportPdf = () => {
-    if (filtered.length === 0) {
-      toast.error('No transactions to export');
-      return;
-    }
+  const handleExportPdf = async () => {
+    const exportRows = await loadExportRows();
+    if (!exportRows) return;
 
     const doc = new jsPDF();
     const margin = 14;
@@ -119,7 +142,7 @@ export const useAdminFinanceLogic = () => {
     doc.line(margin, y, pageWidth - margin, y);
     y += lineHeight;
 
-    filtered.forEach((transaction) => {
+    exportRows.forEach((transaction) => {
       const line = [
         new Date(transaction.createdAt).toLocaleDateString(),
         transaction.userId?.name || 'N/A',
@@ -160,5 +183,6 @@ export const useAdminFinanceLogic = () => {
     pagination,
     handleExportCsv,
     handleExportPdf,
+    isExporting,
   };
 };

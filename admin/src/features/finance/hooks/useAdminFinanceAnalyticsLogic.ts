@@ -21,79 +21,77 @@ export const monthLabel = (key: string) => {
   return date.toLocaleString('en-US', { month: 'short', year: 'numeric' });
 };
 
+const browserTimeZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
+
+// Charts are built from server totals over every completed transaction; they
+// used to add up only the newest 200 rows and disagreed with the finance
+// summary (M17). Months are grouped in the admin's time zone.
 export const useAdminFinanceAnalyticsLogic = () => {
-  const { data, error, isLoading } = useSWR(['admin-finance-analytics'], () =>
-    adminApi.finance.getTransactions({ page: 1, limit: 200, status: 'completed' })
+  const timezone = useMemo(() => browserTimeZone(), []);
+  const { data, error, isLoading } = useSWR(['admin-finance-analytics', timezone], () =>
+    adminApi.finance.getAnalytics({ timezone })
   );
 
-  const transactions = useMemo(() => data?.data ?? [], [data?.data]);
+  const analytics = data?.data;
+  const monthly = useMemo(() => analytics?.monthly ?? [], [analytics?.monthly]);
 
-  const monthlyRevenue = useMemo(() => {
-    const map = new Map<string, number>();
-    transactions.forEach((transaction) => {
-      if (transaction.type !== 'platform_fee') return;
-      const key = monthKey(new Date(transaction.createdAt));
-      map.set(key, (map.get(key) || 0) + transaction.amount);
-    });
-    const keys = Array.from(map.keys()).sort();
-    return keys.map((key) => ({ month: monthLabel(key), amount: map.get(key) || 0 }));
-  }, [transactions]);
+  const monthlyRevenue = useMemo(
+    () =>
+      monthly
+        .filter((entry) => entry.platformFee > 0)
+        .map((entry) => ({ month: monthLabel(entry.month), amount: entry.platformFee })),
+    [monthly]
+  );
 
-  const typeBreakdown = useMemo(() => {
-    const map = new Map<string, number>();
-    transactions.forEach((transaction) => {
-      map.set(transaction.type, (map.get(transaction.type) || 0) + transaction.amount);
-    });
-    return Array.from(map.entries()).map(([type, amount]) => ({ type, amount }));
-  }, [transactions]);
+  const typeBreakdown = useMemo(
+    () => (analytics?.byType ?? []).map(({ type, amount }) => ({ type, amount })),
+    [analytics?.byType]
+  );
 
   const escrowTrend = useMemo(() => {
     const months = buildMonthSeries(12);
-    const escrowDelta = new Map<string, number>();
-    const revenueDelta = new Map<string, number>();
+    const firstShown = months[0];
+    const byMonth = new Map(monthly.map((entry) => [entry.month, entry]));
 
-    transactions.forEach((transaction) => {
-      const key = monthKey(new Date(transaction.createdAt));
-      if (transaction.type === 'escrow_hold') {
-        escrowDelta.set(key, (escrowDelta.get(key) || 0) + transaction.amount);
-      }
-      if (transaction.type === 'escrow_release' || transaction.type === 'refund') {
-        escrowDelta.set(key, (escrowDelta.get(key) || 0) - transaction.amount);
-      }
-      if (transaction.type === 'platform_fee') {
-        revenueDelta.set(key, (revenueDelta.get(key) || 0) + transaction.amount);
-      }
-    });
-
+    // Start from everything before the 12 months shown, so the line does not
+    // begin at zero when there is older history.
     let escrowBalance = 0;
     let revenueTotal = 0;
+    for (const entry of monthly) {
+      if (entry.month >= firstShown) continue;
+      escrowBalance += entry.escrowHold - entry.escrowRelease - entry.refund;
+      revenueTotal += entry.platformFee;
+    }
 
-    return months.map((key) => {
-      escrowBalance = Math.max(0, escrowBalance + (escrowDelta.get(key) || 0));
-      revenueTotal = Math.max(0, revenueTotal + (revenueDelta.get(key) || 0));
-      return {
+    const points: { month: string; escrow: number; revenue: number }[] = [];
+    for (const key of months) {
+      const entry = byMonth.get(key);
+      if (entry) {
+        escrowBalance += entry.escrowHold - entry.escrowRelease - entry.refund;
+        revenueTotal += entry.platformFee;
+      }
+      points.push({
         month: monthLabel(key),
         // Escrow is student money held for assignments; platform revenue is
         // the fees the platform has earned. They are separate, so neither is
         // taken off the other.
-        escrow: escrowBalance,
-        revenue: revenueTotal,
-      };
-    });
-  }, [transactions]);
+        escrow: Math.max(0, escrowBalance),
+        revenue: Math.max(0, revenueTotal),
+      });
+    }
+    return points;
+  }, [monthly]);
 
-  const topTutors = useMemo(() => {
-    const map = new Map<string, number>();
-    transactions.forEach((transaction) => {
-      if (transaction.type !== 'escrow_release') return;
-      const name = transaction.userId?.name || 'Tutor';
-      map.set(name, (map.get(name) || 0) + transaction.amount);
-    });
-    return Array.from(map.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([name, amount]) => ({ name, amount }));
-  }, [transactions]);
+  const topTutors = useMemo(
+    () => (analytics?.topTutors ?? []).map(({ name, amount }) => ({ name, amount })),
+    [analytics?.topTutors]
+  );
 
   return {
     monthlyRevenue,
