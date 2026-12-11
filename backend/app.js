@@ -362,104 +362,24 @@ const startServer = async () => {
       })
     );
 
-    // Enhanced health check endpoints
+    // Public status endpoints. These are reachable from the internet, so they
+    // say only whether the server is up: no versions, platform, memory,
+    // uptime, process ids or chat statistics. Server details go to the logs.
     app.get("/", (req, res) => {
-      try {
-        const uptime = process.uptime();
-        const uptimeString = `${Math.floor(uptime / 3600)}h ${Math.floor(
-          (uptime % 3600) / 60
-        )}m ${Math.floor(uptime % 60)}s`;
-
-        const socketStats = socketManager ? socketManager.getStats() : null;
-
-        res.json({
-          status: "success",
-          message: "MERN Stack Server is running successfully! 🚀",
-          timestamp: new Date().toISOString(),
-          uptime: uptimeString,
-          environment: process.env.NODE_ENV || "development",
-          version: process.env.npm_package_version || "1.0.0",
-          nodeVersion: process.version,
-          platform: process.platform,
-          architecture: process.arch,
-          restartAttempts,
-          socketIO: {
-            initialized: !!socketManager.io,
-            stats: socketStats,
-          },
-          memoryUsage: {
-            rss: `${Math.round(process.memoryUsage().rss / 1024 / 1024)} MB`,
-            heapTotal: `${Math.round(
-              process.memoryUsage().heapTotal / 1024 / 1024
-            )} MB`,
-            heapUsed: `${Math.round(
-              process.memoryUsage().heapUsed / 1024 / 1024
-            )} MB`,
-            external: `${Math.round(
-              process.memoryUsage().external / 1024 / 1024
-            )} MB`,
-          },
-        });
-      } catch (error) {
-        logger.error("Health check error:", error);
-        res.status(500).json({
-          status: "error",
-          message: "Health check failed",
-          error: error.message,
-        });
-      }
+      res.type("text/plain").send("ok");
     });
 
+    // For uptime monitors and hosting health checks: 200 while the server
+    // can answer requests and real-time chat is running, 503 otherwise.
     app.get("/health", (req, res) => {
-      try {
-        const socketStats = socketManager ? socketManager.getStats() : null;
-
-        res.status(200).json({
-          status: "healthy",
-          timestamp: new Date().toISOString(),
-          uptime: process.uptime(),
-          environment: process.env.NODE_ENV || "development",
-          restartAttempts,
-          pid: process.pid,
-          socketIO: {
-            status: socketManager?.io ? "connected" : "disconnected",
-            stats: socketStats,
-          },
-        });
-      } catch (error) {
-        res.status(500).json({
-          status: "unhealthy",
-          error: error.message,
-        });
-      }
+      const healthy = Boolean(socketManager?.io);
+      res
+        .status(healthy ? 200 : 503)
+        .json({ status: healthy ? "healthy" : "unhealthy" });
     });
 
     app.get("/api", (req, res) => {
-      try {
-        res.json({
-          status: "success",
-          message: "API is working correctly",
-          version: "v1",
-          socketIO: {
-            enabled: !!socketManager.io,
-            endpoint: "/socket.io/",
-          },
-          endpoints: {
-            users: "/api/user",
-            chat: "/api/chat",
-            tutors: "/api/tutor",
-            students: "/api/student",
-            health: "/health",
-            root: "/",
-          },
-        });
-      } catch (error) {
-        res.status(500).json({
-          status: "error",
-          message: "API endpoint error",
-          error: error.message,
-        });
-      }
+      res.type("text/plain").send("ok");
     });
 
     // Load application routes with error boundaries
