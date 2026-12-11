@@ -186,6 +186,15 @@ export const LoginClient = () => {
                 </p>
               </div>
             )}
+            <p className="mt-6 text-center text-xs text-gray-500">
+              <Link href="/terms" className="hover:text-gray-800 underline">
+                Terms of Service
+              </Link>
+              {' · '}
+              <Link href="/privacy" className="hover:text-gray-800 underline">
+                Privacy Policy
+              </Link>
+            </p>
           </div>
 
           <div className="hidden lg:block w-1/2 relative overflow-hidden">

@@ -54,7 +54,7 @@ export const LandingFooter = () => {
               <Link href="#" className="block hover:text-white transition-colors">
                 Contact Us
               </Link>
-              <Link href="#" className="block hover:text-white transition-colors">
+              <Link href="/terms" className="block hover:text-white transition-colors">
                 Terms
               </Link>
             </div>
@@ -76,10 +76,10 @@ export const LandingFooter = () => {
             © {new Date().getFullYear()} Aski Inc. All rights reserved.
           </div>
           <div className="flex gap-4 order-3">
-            <Link href="#" className="hover:text-white transition-colors">
+            <Link href="/privacy" className="hover:text-white transition-colors">
               Privacy Policy
             </Link>
-            <Link href="#" className="hover:text-white transition-colors">
+            <Link href="/privacy#cookies" className="hover:text-white transition-colors">
               Cookie Policy
             </Link>
           </div>
