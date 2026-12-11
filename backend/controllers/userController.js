@@ -75,6 +75,12 @@ const otpMatches = (expected, provided) => {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
+// Escape text before putting it into an email's HTML.
+const escapeHtml = (value) =>
+    String(value).replace(/[&<>"']/g, (ch) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+    ));
+
 // Password reset links are signed with the current password hash, so a link
 // stops working as soon as the password changes (it can be used only once).
 const passwordResetSecret = (user) =>
@@ -529,39 +535,49 @@ class UserController {
         }
     }
 
-    // Send Password Reset link via Email
+    // Send Password Reset link via Email.
+    // The reply is the same whether or not an account uses the email, so the
+    // form can't be used to find out who has an Aski account. Send failures are
+    // logged on the server instead of shown to the visitor.
     static sendUserPasswordResetEmail = async (req, res) => {
+        const genericReply = {
+            status: "success",
+            message: "If an account exists for that email, we've sent a link to reset your password. Please check your inbox and spam folder.",
+        };
+
+        const email = asEmail(req.body?.email);
+        if(!email){
+            return res.status(400).json({status:"failed", message:"Please enter a valid email address."});
+        }
+
         try {
-            const email = asEmail(req.body?.email);
-            //check if email is provided
-            if(!email){
-                return res.status(400).json({status:"failed", message:"Email Field is Required!"});
-            }
-            
-            //find user by email from database
             const user = await UserModel.findOne({ email }).select("+password");
             if(!user){
-                return res.status(404).json({status:"failed", message:"Email Doesn't Exist!"});
+                return res.status(200).json(genericReply);
             }
 
             // Generate token for password reset. It is tied to the current
             // password, so it stops working once the password is changed.
             const token = jwt.sign({ userID: user._id }, passwordResetSecret(user), { expiresIn: '1h' });
 
-            const resetLink = `${process.env.FRONTEND_HOST}/account/reset-password-confirm/${user._id}/${token}`;
+            const frontendHost = (process.env.FRONTEND_HOST || "").replace(/\/+$/, "");
+            const resetLink = `${frontendHost}/account/reset-password-confirm/${user._id}/${token}`;
+            const name = escapeHtml(user.name || "there");
 
             await transporter.sendMail({
-                from: process.env.EMAIL_FROM,
                 to: user.email,
-                subject: "Password Reset Link",
-                html: `<p> Hello ${user.name}, </p> <p> Please <a href="${resetLink}"> CLick here</a> to reset your password.`
+                subject: "Reset your Aski password",
+                html: `<p>Hello ${name},</p>
+<p>We received a request to reset the password for your Aski account.</p>
+<p><a href="${resetLink}">Click here to reset your password</a>. This link expires in 1 hour and can be used once.</p>
+<p>If you didn't ask for this, you can ignore this email and your password will stay the same.</p>`,
+                text: `Hello ${user.name || "there"},\n\nWe received a request to reset the password for your Aski account.\n\nReset your password here (this link expires in 1 hour and can be used once):\n${resetLink}\n\nIf you didn't ask for this, you can ignore this email and your password will stay the same.`,
             });
 
-            res.status(200).json({status:"success", message:"Password reset link sent successfully, please check your email."})
-
+            return res.status(200).json(genericReply);
         } catch (error) {
-            console.error(error);
-            return res.status(500).json({status:"failed", message:"Unable to send password reset email, Please Try again later!"});
+            console.error("Password reset email failed:", error);
+            return res.status(200).json(genericReply);
         }
     }
     //Password Reset

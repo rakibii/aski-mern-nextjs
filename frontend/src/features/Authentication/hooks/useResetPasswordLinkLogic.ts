@@ -18,20 +18,21 @@ export const useResetPasswordLinkLogic = () => {
     validationSchema: resetPasswordLinkSchema,
     onSubmit: async (values, action) => {
       setLoading(true);
+      setServerErrorMessage('');
+      setServerSuccessMessage('');
       try {
         const response: any = await resetPasswordLink(values);
         if (response.data && response.data.status === 'success') {
           setServerSuccessMessage(response.data.message);
-          setServerErrorMessage('');
           action.resetForm();
-          setLoading(false);
-        }
-        if (response.error && response.error.data.status === 'failed') {
+        } else if (response.error?.data?.status === 'failed') {
           setServerErrorMessage(response.error.data.message);
-          setServerSuccessMessage('');
-          setLoading(false);
+        } else {
+          setServerErrorMessage('Something went wrong. Please try again in a moment.');
         }
       } catch (error) {
+        setServerErrorMessage('Something went wrong. Please try again in a moment.');
+      } finally {
         setLoading(false);
       }
     },
