@@ -4,19 +4,19 @@ import { SectionTitle } from './LandingPageComponents';
 export const TestimonialsSection = () => {
   const testimonials = [
     {
-      name: 'Alex Chen',
-      role: 'Computer Science Student',
-      text: 'Aski saved my semester! The tutor helped me debug my final project in record time.',
+      name: 'Coding projects',
+      role: 'Computer Science',
+      text: 'Stuck on a bug before a deadline? Get a tutor to walk through your code and fix it with you.',
     },
     {
-      name: 'Sarah Johnson',
-      role: 'Business Major',
-      text: 'I was struggling with accounting, but my tutor on Aski explained everything so clearly. Highly recommend!',
+      name: 'Concepts explained',
+      role: 'Business & Accounting',
+      text: 'Book a 1-on-1 session and have tricky topics explained step by step until they click.',
     },
     {
-      name: 'Michael Brown',
-      role: 'Engineering Student',
-      text: 'The platform is so easy to use. I posted my assignment and got great bids within minutes.',
+      name: 'Fast responses',
+      role: 'Any subject',
+      text: 'Post your assignment in minutes and compare offers from tutors before you choose.',
     },
   ];
 
@@ -24,17 +24,19 @@ export const TestimonialsSection = () => {
     <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-white overflow-hidden">
       <div className="max-w-7xl mx-auto">
         <SectionTitle
-          title="Student Success Stories"
-          subtitle="Join thousands of students achieving their academic goals."
+          title="How Students Use Aski"
+          subtitle="A few of the ways tutors on Aski can help you reach your academic goals."
         />
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {testimonials.map((t, i) => (
             <div key={i} className="p-6 bg-yellow-50/50 rounded-2xl border border-yellow-100">
-              <div className="flex text-yellow-400 mb-4 text-sm">★★★★★</div>
-              <p className="text-gray-600 text-sm mb-6 leading-relaxed">&quot;{t.text}&quot;</p>
+              <p className="text-gray-600 text-sm mb-6 leading-relaxed">{t.text}</p>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center text-gray-500 font-bold">
+                <div
+                  aria-hidden="true"
+                  className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center text-gray-500 font-bold"
+                >
                   {t.name[0]}
                 </div>
                 <div>

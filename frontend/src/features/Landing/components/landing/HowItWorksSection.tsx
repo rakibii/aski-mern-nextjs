@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { CheckCircle2, BookOpen, Users, ArrowRight } from 'lucide-react';
 
 export const HowItWorksSection = () => {
@@ -7,7 +8,10 @@ export const HowItWorksSection = () => {
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-14 lg:gap-20 items-center">
         <div className="flex-1 w-full max-w-xl lg:max-w-none">
           {/* Abstract visual representation of dashboard */}
-          <div className="bg-white p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] shadow-xl border border-gray-100 relative">
+          <div
+            aria-hidden="true"
+            className="bg-white p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] shadow-xl border border-gray-100 relative"
+          >
             <div className="flex items-center justify-between mb-8">
               <div>
                 <div className="h-2 w-24 bg-gray-200 rounded mb-2"></div>
@@ -40,9 +44,9 @@ export const HowItWorksSection = () => {
 
             {/* Floating element */}
             <div className="absolute -bottom-6 right-3 sm:-right-6 bg-black text-white p-4 sm:p-6 rounded-2xl shadow-lg">
-              <div className="text-xs text-gray-400 mb-1">Assignments Completed</div>
-              <div className="text-2xl font-bold">1,240+</div>
-              <div className="text-xs text-green-400 mt-1">This semester</div>
+              <div className="text-xs text-gray-400 mb-1">Your assignments</div>
+              <div className="text-xl sm:text-2xl font-bold">All in one place</div>
+              <div className="text-xs text-green-400 mt-1">Track every deadline</div>
             </div>
           </div>
         </div>
@@ -59,7 +63,7 @@ export const HowItWorksSection = () => {
                 <span className="font-bold">1</span>
               </div>
               <div>
-                <h4 className="font-bold text-lg text-gray-900">Post Your Assignment</h4>
+                <h3 className="font-bold text-lg text-gray-900">Post Your Assignment</h3>
                 <p className="text-gray-500 text-sm">
                   Share details about your project, deadline, and budget.
                 </p>
@@ -70,7 +74,7 @@ export const HowItWorksSection = () => {
                 <span className="font-bold">2</span>
               </div>
               <div>
-                <h4 className="font-bold text-lg text-gray-900">Choose a Tutor</h4>
+                <h3 className="font-bold text-lg text-gray-900">Choose a Tutor</h3>
                 <p className="text-gray-500 text-sm">
                   Review bids and profiles to select the best match for you.
                 </p>
@@ -81,7 +85,7 @@ export const HowItWorksSection = () => {
                 <span className="font-bold">3</span>
               </div>
               <div>
-                <h4 className="font-bold text-lg text-gray-900">Get Results</h4>
+                <h3 className="font-bold text-lg text-gray-900">Get Results</h3>
                 <p className="text-gray-500 text-sm">
                   Receive your solution, review it, and release payment.
                 </p>
@@ -89,9 +93,12 @@ export const HowItWorksSection = () => {
             </div>
           </div>
 
-          <button className="mt-10 w-full sm:w-auto justify-center bg-black text-white px-8 py-3 rounded-full font-medium hover:bg-gray-800 transition-colors flex items-center gap-2">
-            Get Started Now <ArrowRight size={18} />
-          </button>
+          <Link
+            href="/account/register?role=user"
+            className="mt-10 w-full sm:w-auto justify-center bg-black text-white px-8 py-3 rounded-full font-medium hover:bg-gray-800 transition-colors inline-flex items-center gap-2"
+          >
+            Get Started Now <ArrowRight size={18} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>

@@ -11,24 +11,27 @@ export const LandingNavbar = () => {
   const navLinks = [
     { name: 'Find Tutors', href: '/account/register?role=user' },
     { name: 'How it Works', href: '#how-it-works' },
-    { name: 'Success Stories', href: '#success-stories' },
-    { name: 'Resources', href: '#resources' },
+    { name: 'Use Cases', href: '#success-stories' },
+    { name: 'FAQ', href: '#resources' },
   ];
 
   return (
-    <nav className="fixed top-0 left-0 right-0 bg-white/80 backdrop-blur-md z-50 border-b border-gray-100">
+    <nav
+      aria-label="Main"
+      className="fixed top-0 left-0 right-0 bg-white/80 backdrop-blur-md z-50 border-b border-gray-100"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16 sm:h-20">
-          <div className="flex items-center gap-2">
+          <Link href="/" aria-label="Aski home" className="flex items-center gap-2">
             <Image
               src="/assets/main-logo.svg"
-              alt="logo"
+              alt="Aski"
               width={120}
               height={30}
               className="h-auto w-24 object-contain sm:w-[120px]"
               priority
             />
-          </div>
+          </Link>
 
           <div className="hidden lg:flex items-center gap-8">
             {navLinks.map((link) =>
@@ -72,6 +75,9 @@ export const LandingNavbar = () => {
             <button
               className="lg:hidden p-2 text-gray-600 hover:text-black transition-colors"
               onClick={toggleMenu}
+              aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-menu"
             >
               {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -81,7 +87,10 @@ export const LandingNavbar = () => {
 
       {/* Mobile Menu */}
       {isMenuOpen && (
-        <div className="lg:hidden bg-white border-b border-gray-100 animate-in slide-in-from-top duration-300">
+        <div
+          id="mobile-menu"
+          className="lg:hidden bg-white border-b border-gray-100 animate-in slide-in-from-top duration-300"
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-2 pb-6 space-y-1">
             {navLinks.map((link) =>
               link.href.startsWith('#') ? (

@@ -1,59 +1,79 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+const CONTACT_EMAIL = 'askistudy@gmail.com';
 
 export const LandingFooter = () => {
   return (
-    <footer className="bg-black text-white pt-16 sm:pt-20 pb-10 px-4 sm:px-6 lg:px-8 rounded-t-3xl sm:rounded-t-[3rem] mt-16 sm:mt-20">
+    <footer
+      id="contact"
+      className="bg-black text-white pt-16 sm:pt-20 pb-10 px-4 sm:px-6 lg:px-8 rounded-t-3xl sm:rounded-t-[3rem] mt-16 sm:mt-20"
+    >
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col lg:flex-row justify-between items-start gap-12 mb-16">
           <div className="max-w-sm w-full">
             <h2 className="text-2xl font-bold mb-6">Join Aski and excel in your studies today.</h2>
-            <div className="flex items-center gap-2 bg-gray-900 p-1.5 rounded-full w-full max-w-md border border-gray-800">
-              <input
-                type="email"
-                placeholder="Enter your email"
-                className="bg-transparent px-4 text-sm outline-none w-full"
-              />
-              <button className="bg-white text-black rounded-full px-5 sm:px-6 py-2 text-xs sm:text-sm font-bold whitespace-nowrap">
-                Join Now
-              </button>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Link
+                href="/account/register?role=user"
+                className="inline-flex items-center justify-center bg-white text-black rounded-full px-6 py-2.5 text-sm font-bold hover:bg-gray-200 transition-colors"
+              >
+                Get Started
+              </Link>
+              <Link
+                href="/account/register?role=tutor"
+                className="inline-flex items-center justify-center border border-gray-700 text-white rounded-full px-6 py-2.5 text-sm font-bold hover:bg-gray-900 transition-colors"
+              >
+                Become a Tutor
+              </Link>
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 sm:gap-16 text-sm text-gray-400 w-full lg:w-auto">
             <div className="space-y-4">
-              <h4 className="text-white font-bold">Platform</h4>
-              <Link href="#" className="block hover:text-white transition-colors">
+              <h3 className="text-white font-bold">Platform</h3>
+              <Link
+                href="/account/register?role=user"
+                className="block hover:text-white transition-colors"
+              >
                 Find Tutors
               </Link>
-              <Link href="#" className="block hover:text-white transition-colors">
+              <Link href="/#post-task" className="block hover:text-white transition-colors">
                 Post Assignment
               </Link>
-              <Link href="#" className="block hover:text-white transition-colors">
+              <Link href="/#how-it-works" className="block hover:text-white transition-colors">
                 How it Works
               </Link>
             </div>
             <div className="space-y-4">
-              <h4 className="text-white font-bold">Company</h4>
-              <Link href="#" className="block hover:text-white transition-colors">
+              <h3 className="text-white font-bold">Company</h3>
+              <Link href="/#why-aski" className="block hover:text-white transition-colors">
                 About Us
               </Link>
-              <Link href="#" className="block hover:text-white transition-colors">
-                Careers
+              <Link
+                href="/account/register?role=tutor"
+                className="block hover:text-white transition-colors"
+              >
+                Become a Tutor
               </Link>
-              <Link href="#" className="block hover:text-white transition-colors">
-                Blog
+              <Link
+                href="/account/login?role=user"
+                className="block hover:text-white transition-colors"
+              >
+                Log In
               </Link>
             </div>
             <div className="space-y-4">
-              <h4 className="text-white font-bold">Support</h4>
-              <Link href="#" className="block hover:text-white transition-colors">
-                Help Center
+              <h3 className="text-white font-bold">Support</h3>
+              <Link href="/#resources" className="block hover:text-white transition-colors">
+                FAQ
               </Link>
-              <Link href="#" className="block hover:text-white transition-colors">
+              <a
+                href={`mailto:${CONTACT_EMAIL}`}
+                className="block hover:text-white transition-colors"
+              >
                 Contact Us
-              </Link>
+              </a>
               <Link href="/terms" className="block hover:text-white transition-colors">
                 Terms
               </Link>
@@ -65,7 +85,7 @@ export const LandingFooter = () => {
           <div className="flex items-center gap-2 order-2 md:order-1">
             <Image
               src="/assets/main-logo-light.svg"
-              alt="logo"
+              alt="Aski"
               width={120}
               height={30}
               className="h-auto w-24 object-contain sm:w-[120px]"
