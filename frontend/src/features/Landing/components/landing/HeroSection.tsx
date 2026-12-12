@@ -2,21 +2,20 @@ import UploadProjectForm from '@/features/UserDashboard/components/uploadForm/Up
 import Link from 'next/link';
 import React from 'react';
 
-
 export const HeroSection = () => {
   return (
-    <section className="pt-24 sm:pt-32 pb-16 sm:pb-20 px-4 relative overflow-hidden">
+    <section className="pt-28 sm:pt-36 lg:pt-40 pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Background blobs */}
       <div className="absolute top-0 right-0 w-[300px] sm:w-[500px] h-[300px] sm:h-[500px] bg-purple-100/50 rounded-full blur-[80px] sm:blur-[100px] -z-10 translate-x-1/3 -translate-y-1/4"></div>
       <div className="absolute top-20 left-0 w-[250px] sm:w-[400px] h-[250px] sm:h-[400px] bg-blue-100/50 rounded-full blur-[60px] sm:blur-[80px] -z-10 -translate-x-1/3"></div>
 
-      <div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-10 lg:gap-12 items-center">
-        <div className="max-w-2xl text-center lg:text-left">
+      <div className="max-w-7xl mx-auto grid lg:grid-cols-[1.1fr_1fr] gap-12 lg:gap-12 xl:gap-20 items-center">
+        <div className="max-w-2xl mx-auto lg:mx-0 text-center lg:text-left">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-[10px] sm:text-xs font-semibold mb-6 border border-blue-100 mx-auto lg:mx-0">
             <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
             Join 10,000+ Students Today
           </div>
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold leading-[1.1] mb-6 tracking-tight">
+          <h1 className="text-4xl sm:text-5xl lg:text-[3.25rem] xl:text-6xl font-bold leading-[1.1] mb-6 tracking-tight text-balance">
             Master Your <br className="hidden sm:block" />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600">
               Academic Journey
@@ -29,15 +28,15 @@ export const HeroSection = () => {
             1-on-1 learning.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-1.5 bg-white border border-gray-200 rounded-2xl sm:rounded-full max-w-md shadow-sm mb-10 mx-auto lg:mx-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-1.5 bg-white border border-gray-200 rounded-2xl sm:rounded-full max-w-lg shadow-sm mb-10 mx-auto lg:mx-0">
             <input
               type="text"
               placeholder="What subject do you need help?"
-              className="flex-1 px-4 py-2.5 sm:py-2 bg-transparent outline-none text-gray-700 placeholder:text-gray-400 text-sm sm:text-base"
+              className="flex-1 min-w-0 px-4 py-2.5 sm:py-2 bg-transparent outline-none text-gray-700 placeholder:text-gray-400 text-sm sm:text-base"
             />
             <Link
               href="/account/register?role=user"
-              className="bg-black text-white px-6 py-2.5 rounded-xl sm:rounded-full font-medium hover:bg-gray-800 transition-colors text-sm sm:text-base inline-flex items-center justify-center"
+              className="bg-black text-white px-6 py-2.5 rounded-xl sm:rounded-full font-medium hover:bg-gray-800 transition-colors text-sm sm:text-base inline-flex items-center justify-center whitespace-nowrap"
             >
               Find Tutors
             </Link>
@@ -59,9 +58,9 @@ export const HeroSection = () => {
           </div>
         </div>
 
-        <div className="relative mt-8 lg:mt-0">
+        <div className="relative w-full max-w-xl mx-auto lg:max-w-none">
           {/* Component Injection */}
-          <div className="relative z-10 transform scale-[0.9] sm:scale-[0.95] md:scale-100 origin-center lg:origin-top-right">
+          <div className="relative z-10">
             <div className="bg-white rounded-2xl shadow-2xl overflow-hidden border border-gray-100">
               <UploadProjectForm />
             </div>

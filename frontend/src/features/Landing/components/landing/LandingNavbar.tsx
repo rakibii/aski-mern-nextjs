@@ -30,7 +30,7 @@ export const LandingNavbar = () => {
             />
           </div>
 
-          <div className="hidden md:flex items-center gap-8">
+          <div className="hidden lg:flex items-center gap-8">
             {navLinks.map((link) =>
               link.href.startsWith('#') ? (
                 <a
@@ -70,7 +70,7 @@ export const LandingNavbar = () => {
 
             {/* Mobile menu button */}
             <button
-              className="md:hidden p-2 text-gray-600 hover:text-black transition-colors"
+              className="lg:hidden p-2 text-gray-600 hover:text-black transition-colors"
               onClick={toggleMenu}
             >
               {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
@@ -81,8 +81,8 @@ export const LandingNavbar = () => {
 
       {/* Mobile Menu */}
       {isMenuOpen && (
-        <div className="md:hidden bg-white border-b border-gray-100 animate-in slide-in-from-top duration-300">
-          <div className="px-4 pt-2 pb-6 space-y-1">
+        <div className="lg:hidden bg-white border-b border-gray-100 animate-in slide-in-from-top duration-300">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-2 pb-6 space-y-1">
             {navLinks.map((link) =>
               link.href.startsWith('#') ? (
                 <a

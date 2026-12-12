@@ -3,11 +3,11 @@ import { CheckCircle2, BookOpen, Users, ArrowRight } from 'lucide-react';
 
 export const HowItWorksSection = () => {
   return (
-    <section className="py-16 sm:py-24 px-4 bg-gray-50">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row gap-16 items-center">
-        <div className="flex-1">
+    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-gray-50">
+      <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-14 lg:gap-20 items-center">
+        <div className="flex-1 w-full max-w-xl lg:max-w-none">
           {/* Abstract visual representation of dashboard */}
-          <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-gray-100 relative">
+          <div className="bg-white p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] shadow-xl border border-gray-100 relative">
             <div className="flex items-center justify-between mb-8">
               <div>
                 <div className="h-2 w-24 bg-gray-200 rounded mb-2"></div>
@@ -46,7 +46,7 @@ export const HowItWorksSection = () => {
             </div>
           </div>
         </div>
-        <div className="flex-1">
+        <div className="flex-1 w-full max-w-xl lg:max-w-none">
           <h2 className="text-3xl sm:text-4xl font-bold mb-6 text-gray-900">How Aski Works</h2>
           <p className="text-gray-500 mb-8 leading-relaxed">
             Our streamlined process makes getting help simple and stress-free. Focus on learning
@@ -55,7 +55,7 @@ export const HowItWorksSection = () => {
 
           <div className="space-y-6">
             <div className="flex items-start gap-4">
-              <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 mt-1">
+              <div className="w-8 h-8 shrink-0 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 mt-1">
                 <span className="font-bold">1</span>
               </div>
               <div>
@@ -66,7 +66,7 @@ export const HowItWorksSection = () => {
               </div>
             </div>
             <div className="flex items-start gap-4">
-              <div className="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 mt-1">
+              <div className="w-8 h-8 shrink-0 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 mt-1">
                 <span className="font-bold">2</span>
               </div>
               <div>
@@ -77,7 +77,7 @@ export const HowItWorksSection = () => {
               </div>
             </div>
             <div className="flex items-start gap-4">
-              <div className="w-8 h-8 rounded-full bg-cyan-100 flex items-center justify-center text-cyan-600 mt-1">
+              <div className="w-8 h-8 shrink-0 rounded-full bg-cyan-100 flex items-center justify-center text-cyan-600 mt-1">
                 <span className="font-bold">3</span>
               </div>
               <div>
@@ -89,7 +89,7 @@ export const HowItWorksSection = () => {
             </div>
           </div>
 
-          <button className="mt-10 bg-black text-white px-8 py-3 rounded-full font-medium hover:bg-gray-800 transition-colors flex items-center gap-2">
+          <button className="mt-10 w-full sm:w-auto justify-center bg-black text-white px-8 py-3 rounded-full font-medium hover:bg-gray-800 transition-colors flex items-center gap-2">
             Get Started Now <ArrowRight size={18} />
           </button>
         </div>

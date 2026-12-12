@@ -4,9 +4,11 @@ import { BookOpen, LayoutDashboard } from 'lucide-react';
 
 export const UnlockPotentialSection = () => {
   return (
-    <section className="py-16 sm:py-24 px-4 bg-white">
+    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-white">
       <div className="max-w-7xl mx-auto">
-        <h2 className="text-3xl sm:text-4xl font-bold mb-8 sm:mb-12">Unlock Your Potential</h2>
+        <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-8 sm:mb-12 text-center md:text-left">
+          Unlock Your Potential
+        </h2>
 
         <div className="grid md:grid-cols-2 gap-5 sm:gap-8">
           <div className="bg-[#FFF8F3] p-7 sm:p-10 rounded-[2rem] sm:rounded-[2.5rem] relative overflow-hidden group">

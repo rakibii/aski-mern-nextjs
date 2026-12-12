@@ -8,7 +8,7 @@ interface FeatureCardProps {
 }
 
 export const FeatureCard = ({ icon, title, description }: FeatureCardProps) => (
-  <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col items-start gap-4 hover:shadow-md transition-shadow">
+  <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-100 flex flex-col items-start gap-4 hover:shadow-md hover:-translate-y-0.5 transition-all h-full">
     <div className="p-3 bg-gray-50 rounded-xl">{icon}</div>
     <h3 className="text-xl font-bold text-gray-900">{title}</h3>
     <p className="text-gray-500 text-sm leading-relaxed">{description}</p>
@@ -61,7 +61,7 @@ export const PricingCard = ({
 );
 
 export const SectionTitle = ({ title, subtitle }: { title: string; subtitle?: string }) => (
-  <div className="text-center mb-16 max-w-2xl mx-auto">
+  <div className="text-center mb-10 sm:mb-14 max-w-2xl mx-auto">
     <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">{title}</h2>
     {subtitle && <p className="text-gray-500">{subtitle}</p>}
   </div>

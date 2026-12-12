@@ -21,14 +21,14 @@ export const TestimonialsSection = () => {
   ];
 
   return (
-    <section className="py-16 sm:py-24 px-4 bg-white overflow-hidden">
+    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-white overflow-hidden">
       <div className="max-w-7xl mx-auto">
         <SectionTitle
           title="Student Success Stories"
           subtitle="Join thousands of students achieving their academic goals."
         />
 
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {testimonials.map((t, i) => (
             <div key={i} className="p-6 bg-yellow-50/50 rounded-2xl border border-yellow-100">
               <div className="flex text-yellow-400 mb-4 text-sm">★★★★★</div>

@@ -4,14 +4,14 @@ import { FeatureCard, SectionTitle } from './LandingPageComponents';
 
 export const FeaturesSection = () => {
   return (
-    <section className="py-16 sm:py-24 px-4 bg-white">
+    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-white">
       <div className="max-w-7xl mx-auto">
         <SectionTitle
           title="Why Choose Aski?"
           subtitle="Powerful tools designed to help you excel in your studies."
         />
 
-        <div className="grid md:grid-cols-3 gap-8">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
           <FeatureCard
             icon={<GraduationCap className="text-blue-600" />}
             title="Expert Tutors"

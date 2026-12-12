@@ -4,12 +4,12 @@ import Image from 'next/image';
 
 export const LandingFooter = () => {
   return (
-    <footer className="bg-black text-white pt-16 sm:pt-20 pb-10 px-4 rounded-t-2xl sm:rounded-t-[3rem] mt-16 sm:mt-20">
+    <footer className="bg-black text-white pt-16 sm:pt-20 pb-10 px-4 sm:px-6 lg:px-8 rounded-t-3xl sm:rounded-t-[3rem] mt-16 sm:mt-20">
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col lg:flex-row justify-between items-start gap-12 mb-16">
           <div className="max-w-sm w-full">
             <h2 className="text-2xl font-bold mb-6">Join Aski and excel in your studies today.</h2>
-            <div className="flex items-center gap-2 bg-gray-900 p-1.5 rounded-full border border-gray-800">
+            <div className="flex items-center gap-2 bg-gray-900 p-1.5 rounded-full w-full max-w-md border border-gray-800">
               <input
                 type="email"
                 placeholder="Enter your email"

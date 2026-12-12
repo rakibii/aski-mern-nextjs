@@ -54,10 +54,10 @@ export const FAQSection = () => {
   ];
 
   return (
-    <section className="py-16 sm:py-24 px-4 bg-gray-50">
+    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-gray-50">
       <div className="max-w-3xl mx-auto">
         <SectionTitle title="Frequently Asked Questions" />
-        <div className="bg-white p-8 rounded-[2rem] shadow-sm">
+        <div className="bg-white px-5 py-3 sm:px-8 sm:py-5 rounded-3xl sm:rounded-[2rem] shadow-sm border border-gray-100">
           {faqs.map((item, i) => (
             <AccordionItem key={i} question={item.q} answer={item.a} />
           ))}
