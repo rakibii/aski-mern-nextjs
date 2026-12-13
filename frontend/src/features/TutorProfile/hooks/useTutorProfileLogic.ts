@@ -5,6 +5,7 @@ import { useCreateChatMutation } from '@/lib/services/chat';
 import { useTutorBookmarks } from '@/lib/hooks/useTutorBookmarks';
 import { toast } from 'sonner';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
+import { Award, Briefcase, Building2, GraduationCap, Laptop, Trophy } from 'lucide-react';
 
 export interface PublicTutor {
   _id: string;
@@ -162,6 +163,11 @@ export const useTutorProfileLogic = () => {
         lessons: completedProjects,
       },
       price: tutor.tutorProfile?.hourlyRate,
+      halfHourPrice: tutor.tutorProfile?.halfHourlyRate,
+      sessionLengths: (tutor.tutorProfile?.allowedSessionDurations || []).filter(
+        (n) => typeof n === 'number' && n > 0
+      ),
+      teachingMode: tutor.tutorProfile?.teachingMode,
       response_time: responseTime ? `${responseTime}-hour` : 'Flexible',
       booked_stats: completedProjects ? `${completedProjects} lessons completed` : 'New tutor',
       profileImage: tutor.profileImage || '/assets/tutor-profile.svg',
@@ -197,15 +203,18 @@ export const useTutorProfileLogic = () => {
 
   const detailItems = useMemo(() => {
     if (!tutor) return [];
+    const years = tutor.tutorProfile?.experienceYears;
     const items = [
+      { label: 'Qualification', value: tutor.tutorProfile?.qualification, icon: GraduationCap },
+      { label: 'Professional title', value: tutor.tutorProfile?.professionalTitle, icon: Briefcase },
+      { label: 'Current institution', value: tutor.tutorProfile?.currentInstitution, icon: Building2 },
       {
-        label: 'Professional title',
-        value: tutor.tutorProfile?.professionalTitle,
+        label: 'Teaching experience',
+        value: years ? `${years} year${years === 1 ? '' : 's'}` : '',
+        icon: Award,
       },
-      { label: 'Qualification', value: tutor.tutorProfile?.qualification },
-      { label: 'Institution', value: tutor.tutorProfile?.currentInstitution },
-      { label: 'Teaching mode', value: tutor.tutorProfile?.teachingMode },
-      { label: 'Achievements', value: tutor.tutorProfile?.achievements },
+      { label: 'Teaching mode', value: tutor.tutorProfile?.teachingMode, icon: Laptop },
+      { label: 'Achievements', value: tutor.tutorProfile?.achievements, icon: Trophy, wide: true },
     ];
     return items.filter((item) => item.value);
   }, [tutor]);
