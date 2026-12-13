@@ -1,11 +1,3 @@
-// On Vercel the backend runs elsewhere, so its address must be set; without it
-// /api would be forwarded back to this site in a loop.
-if (process.env.VERCEL && !process.env.API_URL) {
-  throw new Error(
-    'Set API_URL to the backend address (for example https://aski-api.onrender.com) in this Vercel project\'s Environment Variables.'
-  );
-}
-
 // Uploaded files are shown from the site's own address or the backend's
 // address + /uploads. Allow both for images, so it works wherever it's hosted.
 const uploadsImagePatterns = [process.env.NEXT_PUBLIC_API_URL, process.env.API_URL]

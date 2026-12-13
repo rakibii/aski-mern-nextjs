@@ -1,8 +1,7 @@
 import jwt from "jsonwebtoken";
 
-// When the website and the backend run on different web addresses (for example
-// Vercel and Render), the browser does not send the login cookie on the live
-// chat connection. The website then asks for this short-lived pass through its
+// When the website and the backend run on different web addresses, the browser
+// does not send the login cookie on the live chat connection. The website then asks for this short-lived pass through its
 // own address, where the cookie is sent, and uses it to connect.
 //
 // The pass is signed with its own key (derived from the access-token key), so
