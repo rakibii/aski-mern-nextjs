@@ -18,6 +18,7 @@ router.get("/bookmarks", TutorsController.listBookmarkedTutors);
 router.post("/bookmarks/:tutorId", TutorsController.addBookmarkedTutor);
 router.delete("/bookmarks/:tutorId", TutorsController.removeBookmarkedTutor);
 
+router.get("/me/share-link", TutorsController.getMyShareLink);
 router.patch("/me/availability", TutorsController.updateAvailability);
 router.patch("/me/settings", TutorsController.updateSettings);
 

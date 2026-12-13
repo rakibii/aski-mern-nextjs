@@ -15,16 +15,23 @@ import {
   GraduationCap,
   MapPin,
   Edit,
-  Copy,
+  Share2,
+  Check,
   Bookmark,
+  Briefcase,
+  Building2,
+  Trophy,
+  Laptop,
 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useGetUserQuery } from '@/lib/services/auth';
 import useCurrency from '@/lib/hooks/useCurrency';
 import { useTutorBookmarks } from '@/lib/hooks/useTutorBookmarks';
+import { getPublicTutorProfilePath, shareTutorProfileLink } from './ShareTutorProfileCard';
 
 interface PublicTutor {
   _id: string;
+  publicSlug?: string;
   name: string;
   profileImage?: string;
   about?: string;
@@ -36,6 +43,8 @@ interface PublicTutor {
     expertiseSubjects?: string[];
     skills?: string[];
     hourlyRate?: number;
+    halfHourlyRate?: number;
+    allowedSessionDurations?: number[];
     experienceYears?: number;
     verificationStatus?: string;
     professionalTitle?: string;
@@ -56,7 +65,12 @@ interface PublicTutor {
   joinedDate?: string;
 }
 
-const TutorProfileContent = () => {
+interface TutorProfileContentProps {
+  /** Public share page: never show owner-only actions such as Edit Profile. */
+  publicView?: boolean;
+}
+
+const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) => {
   const { format: formatAmount } = useCurrency();
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -67,7 +81,6 @@ const TutorProfileContent = () => {
   const [copied, setCopied] = useState(false);
   const { bookmarkedSet, toggleBookmark } = useTutorBookmarks();
 
-  const isOwner = userData?.user?._id === params?.id;
   const canRequestProposal = !userData?.user || !userData.user.roles?.includes('tutor');
 
   useEffect(() => {
@@ -107,6 +120,9 @@ const TutorProfileContent = () => {
     fetchTutor();
   }, [params?.id]);
 
+  // The URL may hold a name slug or an id, so compare against the loaded tutor.
+  const isOwner = Boolean(tutor?._id && userData?.user?._id === String(tutor._id));
+
   const tutorData = useMemo(() => {
     if (!tutor) return null;
 
@@ -139,6 +155,11 @@ const TutorProfileContent = () => {
         lessons: completedProjects,
       },
       price: tutor.tutorProfile?.hourlyRate,
+      halfHourPrice: tutor.tutorProfile?.halfHourlyRate,
+      sessionLengths: (tutor.tutorProfile?.allowedSessionDurations || []).filter(
+        (n) => typeof n === 'number' && n > 0
+      ),
+      teachingMode: tutor.tutorProfile?.teachingMode,
       response_time: responseTime ? `${responseTime}-hour` : 'Flexible',
       booked_stats: completedProjects ? `${completedProjects} lessons completed` : 'New tutor',
       profileImage: tutor.profileImage || '/assets/tutor-profile.svg',
@@ -174,22 +195,31 @@ const TutorProfileContent = () => {
 
   const detailItems = useMemo(() => {
     if (!tutor) return [];
+    const years = tutor.tutorProfile?.experienceYears;
     const items = [
-      { label: 'Professional title', value: tutor.tutorProfile?.professionalTitle },
-      { label: 'Qualification', value: tutor.tutorProfile?.qualification },
-      { label: 'Institution', value: tutor.tutorProfile?.currentInstitution },
-      { label: 'Teaching mode', value: tutor.tutorProfile?.teachingMode },
-      { label: 'Achievements', value: tutor.tutorProfile?.achievements },
+      { label: 'Qualification', value: tutor.tutorProfile?.qualification, icon: GraduationCap },
+      { label: 'Professional title', value: tutor.tutorProfile?.professionalTitle, icon: Briefcase },
+      { label: 'Current institution', value: tutor.tutorProfile?.currentInstitution, icon: Building2 },
+      {
+        label: 'Teaching experience',
+        value: years ? `${years} year${years === 1 ? '' : 's'}` : '',
+        icon: Award,
+      },
+      { label: 'Teaching mode', value: tutor.tutorProfile?.teachingMode, icon: Laptop },
+      { label: 'Achievements', value: tutor.tutorProfile?.achievements, icon: Trophy, wide: true },
     ];
     return items.filter((item) => item.value);
   }, [tutor]);
 
-  const handleShareProfile = () => {
-    const publicUrl = `${window.location.origin}/public/tutor-profile/${params.id}`;
-    navigator.clipboard.writeText(publicUrl).then(() => {
+  const handleShareProfile = async () => {
+    const linkId = tutor?.publicSlug || tutor?._id || params?.id;
+    if (!linkId) return;
+    const publicUrl = `${window.location.origin}${getPublicTutorProfilePath(String(linkId))}`;
+    const didCopy = await shareTutorProfileLink(publicUrl, tutor?.name);
+    if (didCopy) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    });
+    }
   };
 
   const isBookmarked = Boolean(tutor?._id && bookmarkedSet.has(String(tutor._id)));
@@ -245,9 +275,9 @@ const TutorProfileContent = () => {
               </div>
 
               <div className="grow">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
                       {tutorData.isTopTutor && (
                         <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded flex items-center gap-1 bg-emerald-100 text-emerald-700">
                           <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
@@ -264,9 +294,11 @@ const TutorProfileContent = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <h1 className="text-2xl font-bold text-gray-900">{tutorData.name}</h1>
-                      <div className="text-purple-600">
-                        <CheckCircle className="w-5 h-5 fill-purple-600 text-white" />
-                      </div>
+                      {tutorData.isVerified && (
+                        <div className="text-purple-600" title="Verified tutor">
+                          <CheckCircle className="w-5 h-5 fill-purple-600 text-white" />
+                        </div>
+                      )}
                     </div>
                     <p className="text-gray-500 font-medium">{tutorData.subject}</p>
                     {(tutorData.location || tutorData.languages.length > 0) && (
@@ -293,24 +325,24 @@ const TutorProfileContent = () => {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      onClick={handleShareProfile}
+                      className="px-4 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                    >
+                      {copied ? <Check size={16} /> : <Share2 size={16} />}
+                      <span>{copied ? 'Link copied' : 'Share'}</span>
+                    </button>
                     {isOwner ? (
-                      <>
+                      !publicView && (
                         <button
-                          onClick={() => router.push('/user/settings')}
+                          onClick={() => router.push('/user/profile')}
                           className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                         >
                           <Edit size={16} />
                           <span>Edit Profile</span>
                         </button>
-                        <button
-                          onClick={handleShareProfile}
-                          className="px-4 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 relative group"
-                        >
-                          <Copy size={16} />
-                          <span>{copied ? 'Copied!' : 'Share Profile'}</span>
-                        </button>
-                      </>
+                      )
                     ) : (
                       <button
                         onClick={handleToggleBookmark}
@@ -372,16 +404,39 @@ const TutorProfileContent = () => {
 
           {detailItems.length > 0 && (
             <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Profile details</h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {detailItems.map((item) => (
-                  <div key={item.label} className="rounded-2xl border border-gray-100 p-4">
-                    <div className="text-xs uppercase tracking-wide text-gray-400">
-                      {item.label}
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-bold text-gray-900">Qualifications &amp; credentials</h2>
+                {tutorData.isVerified && (
+                  <span className="flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Verified by Aski
+                  </span>
+                )}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {detailItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.label}
+                      className={`flex items-start gap-3 rounded-2xl border border-gray-100 p-4 ${
+                        item.wide ? 'sm:col-span-2' : ''
+                      }`}
+                    >
+                      <div className="rounded-xl bg-purple-50 p-2 text-purple-600">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs uppercase tracking-wide text-gray-400">
+                          {item.label}
+                        </div>
+                        <div className="mt-1 text-sm font-semibold text-gray-900 whitespace-pre-line break-words">
+                          {item.value}
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-1 text-sm font-semibold text-gray-900">{item.value}</div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -472,10 +527,37 @@ const TutorProfileContent = () => {
               </div>
             </div>
 
+            {(tutorData.halfHourPrice || tutorData.sessionLengths.length > 0 || tutorData.teachingMode) && (
+              <div className="mb-5 space-y-2 rounded-2xl bg-gray-50 p-4 text-sm">
+                {typeof tutorData.halfHourPrice === 'number' && tutorData.halfHourPrice > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500">30-minute session</span>
+                    <span className="font-semibold text-gray-900">
+                      {formatAmount(tutorData.halfHourPrice)}
+                    </span>
+                  </div>
+                )}
+                {tutorData.sessionLengths.length > 0 && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-gray-500">Session lengths</span>
+                    <span className="font-semibold text-gray-900">
+                      {tutorData.sessionLengths.map((n) => `${n} min`).join(' · ')}
+                    </span>
+                  </div>
+                )}
+                {tutorData.teachingMode && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500">Teaching mode</span>
+                    <span className="font-semibold text-gray-900">{tutorData.teachingMode}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid gap-3">
               <button
                 onClick={() =>
-                  params?.id && router.push(`/user/assignments/request-proposal/${params.id}`)
+                  tutor?._id && router.push(`/user/assignments/request-proposal/${tutor._id}`)
                 }
                 disabled={!canRequestProposal}
                 className="w-full bg-[#C084FC] hover:bg-[#A855F7] text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-purple-100 disabled:opacity-60 disabled:cursor-not-allowed"
