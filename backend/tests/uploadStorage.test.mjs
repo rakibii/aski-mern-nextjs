@@ -6,6 +6,9 @@ import { Readable } from "stream";
 // Force "S3 not configured" before the module reads the settings
 process.env.AWS_S3_BUCKET = "not-set";
 process.env.NODE_ENV = "test";
+// A real backend/.env may set a public URL; dotenv never overrides a value
+// that is already set, so an empty one keeps the request's host in the URL.
+process.env.BACKEND_PUBLIC_URL = "";
 const { uploadChatFiles, isS3Configured } = await import("../config/s3Config.js");
 
 const fakeRequest = { protocol: "http", get: () => "localhost:8000" };
