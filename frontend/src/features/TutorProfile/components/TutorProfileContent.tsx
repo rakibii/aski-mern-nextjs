@@ -64,7 +64,12 @@ interface PublicTutor {
   joinedDate?: string;
 }
 
-const TutorProfileContent = () => {
+interface TutorProfileContentProps {
+  /** Public share page: never show owner-only actions such as Edit Profile. */
+  publicView?: boolean;
+}
+
+const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) => {
   const { format: formatAmount } = useCurrency();
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -325,13 +330,15 @@ const TutorProfileContent = () => {
                       <span>{copied ? 'Link copied' : 'Share'}</span>
                     </button>
                     {isOwner ? (
-                      <button
-                        onClick={() => router.push('/user/profile')}
-                        className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-                      >
-                        <Edit size={16} />
-                        <span>Edit Profile</span>
-                      </button>
+                      !publicView && (
+                        <button
+                          onClick={() => router.push('/user/profile')}
+                          className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                        >
+                          <Edit size={16} />
+                          <span>Edit Profile</span>
+                        </button>
+                      )
                     ) : (
                       <button
                         onClick={handleToggleBookmark}

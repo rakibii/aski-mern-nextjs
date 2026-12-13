@@ -38,7 +38,7 @@ export const PublicTutorProfileClient = () => {
       </header>
 
       <main className="mx-auto max-w-7xl pt-16">
-        <TutorProfileContent />
+        <TutorProfileContent publicView />
       </main>
 
       <footer className="border-t border-gray-100 bg-white px-4 py-6 text-center text-xs text-gray-500">
