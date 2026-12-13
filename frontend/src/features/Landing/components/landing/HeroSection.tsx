@@ -1,5 +1,6 @@
 import UploadProjectForm from '@/features/UserDashboard/components/uploadForm/UploadProjectForm';
 import React from 'react';
+import { BadgeCheck, ShieldCheck } from 'lucide-react';
 
 export const HeroSection = () => {
   return (
@@ -62,17 +63,38 @@ export const HeroSection = () => {
             </button>
           </form>
 
-          <div className="flex gap-6 sm:gap-8 items-center justify-center lg:justify-start text-sm">
-            <div className="text-center lg:text-left">
-              <p className="font-bold text-xl sm:text-2xl text-gray-900">Verified</p>
-              <p className="text-gray-500 text-xs sm:text-sm">Expert Tutors</p>
-            </div>
-            <div aria-hidden="true" className="h-8 w-px bg-gray-200"></div>
-            <div className="text-center lg:text-left">
-              <p className="font-bold text-xl sm:text-2xl text-gray-900">Escrow</p>
-              <p className="text-gray-500 text-xs sm:text-sm">Secure Payments</p>
-            </div>
-          </div>
+          <ul className="flex flex-wrap gap-3 sm:gap-4 items-center justify-center lg:justify-start">
+            {[
+              {
+                icon: BadgeCheck,
+                title: 'Verified',
+                sub: 'Expert Tutors',
+                tile: 'bg-[#7c5cff]/10 text-[#6b4eff]',
+              },
+              {
+                icon: ShieldCheck,
+                title: 'Escrow',
+                sub: 'Secure Payments',
+                tile: 'bg-[#ffbe17]/15 text-[#c98a00]',
+              },
+            ].map(({ icon: Icon, title, sub, tile }) => (
+              <li
+                key={title}
+                className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-white/80 backdrop-blur-sm py-2.5 pl-2.5 pr-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_20px_-12px_rgba(16,24,40,0.15)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#7c5cff]/25 hover:shadow-[0_12px_28px_-14px_rgba(124,92,255,0.35)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tile}`}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={2.2} />
+                </span>
+                <span className="text-left leading-tight">
+                  <span className="block text-sm sm:text-base font-semibold text-gray-900">{title}</span>
+                  <span className="block text-xs sm:text-[13px] text-gray-500">{sub}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div id="post-task" className="relative w-full max-w-xl mx-auto lg:max-w-none scroll-mt-28">
