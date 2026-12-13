@@ -2,13 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Star, GraduationCap, ArrowRight, CheckCircle, ShieldCheck } from 'lucide-react';
-import Image from 'next/image';
+import { Star, ArrowRight, BadgeCheck, CalendarCheck } from 'lucide-react';
 
 export default function HireTutorsSection() {
   const router = useRouter();
   const [tutors, setTutors] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const fetchTopTutors = async () => {
@@ -28,23 +28,14 @@ export default function HireTutorsSection() {
     fetchTopTutors();
   }, []);
 
-  // Helper to get initials and HSL gradient color for fallback avatars
-  const getAvatarFallback = (name: string) => {
-    const initials = name
+  const getInitials = (name: string) =>
+    (name || '?')
       .split(' ')
+      .filter(Boolean)
       .map((n) => n[0])
       .slice(0, 2)
       .join('')
       .toUpperCase();
-    const charCodeSum = name.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    const hue = charCodeSum % 360;
-    return {
-      initials,
-      style: {
-        background: `linear-gradient(135deg, hsl(${hue}, 80%, 60%), hsl(${(hue + 40) % 360}, 80%, 50%))`,
-      },
-    };
-  };
 
   if (loading) {
     return (
@@ -80,113 +71,113 @@ export default function HireTutorsSection() {
   }
 
   return (
-    <div className="mb-12 bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm">
+    <section className="mb-12 rounded-3xl border border-gray-100 bg-white p-5 sm:p-6 md:p-8 shadow-sm">
       {/* Section Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl md:text-2xl font-extrabold text-gray-900 tracking-tight flex items-center gap-2">
-            Featured Tutors & Experts
-            <span className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700">
+          <h2 className="flex flex-wrap items-center gap-2 text-xl md:text-2xl font-bold tracking-tight text-gray-900">
+            Featured Tutors &amp; Experts
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#ffbe17]/15 px-2.5 py-0.5 text-xs font-semibold text-[#a86b00]">
+              <Star className="h-3 w-3 fill-current" />
               Top Rated
             </span>
           </h2>
-          <p className="text-sm text-gray-500 mt-1">
-            Book 1:1 live guidance sessions or hire top-tier experts to resolve assignments instantly.
+          <p className="mt-1 text-sm text-gray-500">
+            Book 1:1 live guidance sessions or hire top-tier experts to resolve assignments
+            instantly.
           </p>
         </div>
         <button
           onClick={() => router.push('/user/tutors')}
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-purple-600 hover:text-purple-700 transition-colors group"
+          className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#7c5cff]/20 px-4 py-2 text-sm font-semibold text-[#5a40ff] transition-colors hover:bg-[#7c5cff]/5"
         >
           View All Tutors
-          <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+          <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
         </button>
       </div>
 
       {/* Featured Tutors Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 2xl:grid-cols-3">
         {tutors.map((tutor) => {
-          const rating = tutor.publicStats?.averageRating || 5.0;
+          const rating = Number(tutor.publicStats?.averageRating) || 5.0;
           const reviews = tutor.publicStats?.totalReviews || 0;
-          const fallback = getAvatarFallback(tutor.name);
-
-          // Get primary subject
           const subject = tutor.subjects?.[0] || tutor.skills?.[0] || 'Academic Mentor';
+          const tutorId = tutor.id || tutor._id;
+          const showPhoto = tutor.avatar && !brokenAvatars[tutorId];
 
           return (
-            <div
-              key={tutor.id || tutor._id}
-              className="group relative bg-white border border-gray-100 rounded-2xl p-6 transition-all duration-300 hover:shadow-lg hover:-translate-y-1 flex flex-col h-full"
+            <article
+              key={tutorId}
+              className="group flex h-full flex-col rounded-2xl border border-gray-100 bg-white p-5 transition-all duration-300 hover:-translate-y-1 hover:border-[#7c5cff]/25 hover:shadow-[0_16px_36px_-18px_rgba(124,92,255,0.35)]"
             >
               {/* Header Info */}
-              <div className="flex gap-4 items-start mb-4">
-                {tutor.avatar ? (
-                  <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-gray-100">
-                    <Image
-                      src={tutor.avatar}
-                      alt={tutor.name}
-                      fill
-                      className="object-cover"
-                    />
-                  </div>
+              <div className="mb-4 flex items-center gap-3.5">
+                {showPhoto ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- photos come from S3/any host
+                  <img
+                    src={tutor.avatar}
+                    alt={tutor.name}
+                    loading="lazy"
+                    onError={() => setBrokenAvatars((prev) => ({ ...prev, [tutorId]: true }))}
+                    className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-gray-100"
+                  />
                 ) : (
                   <div
-                    style={fallback.style}
-                    className="w-14 h-14 rounded-xl shrink-0 flex items-center justify-center text-white text-lg font-bold shadow-inner"
+                    aria-hidden="true"
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7c5cff]/15 to-[#9d84ee]/25 text-lg font-bold text-[#5a40ff]"
                   >
-                    {fallback.initials}
+                    {getInitials(tutor.name)}
                   </div>
                 )}
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="font-bold text-[15px] text-gray-900 truncate group-hover:text-purple-600 transition-colors">
+                    <h3 className="truncate text-[15px] font-semibold text-gray-900 transition-colors group-hover:text-[#5a40ff]">
                       {tutor.name}
                     </h3>
-                    <CheckCircle className="w-4 h-4 text-purple-500 fill-purple-500 stroke-white shrink-0" />
+                    <BadgeCheck
+                      className="h-4 w-4 shrink-0 text-[#7c5cff]"
+                      aria-label="Verified tutor"
+                    />
                   </div>
-                  <span className="inline-flex items-center rounded-md bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700 mt-1">
+                  <span className="mt-1 inline-flex max-w-full truncate rounded-full bg-[#7c5cff]/10 px-2.5 py-0.5 text-xs font-medium text-[#5a40ff]">
                     {subject}
                   </span>
                 </div>
               </div>
 
               {/* Bio snippet */}
-              <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed mb-4 grow">
-                {tutor.bio || "High-performing subject matter expert ready to guide you through complex coursework, tasks, and assignments."}
+              <p className="mb-4 grow text-sm leading-relaxed text-gray-500 line-clamp-2">
+                {tutor.bio ||
+                  'High-performing subject matter expert ready to guide you through complex coursework, tasks, and assignments.'}
               </p>
 
               {/* Stats & Price Row */}
-              <div className="flex items-center justify-between border-t border-gray-50 pt-4 mt-auto">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-1 text-xs font-bold text-amber-500">
-                    <Star className="w-3.5 h-3.5 fill-current" />
-                    <span>{rating.toFixed(1)}</span>
-                    <span className="text-[10px] text-gray-400 font-normal">({reviews})</span>
-                  </div>
-                  <span className="text-[10px] text-gray-400">Tutor Rating</span>
+              <div className="mt-auto flex items-center justify-between rounded-xl bg-gray-50 px-3.5 py-2.5">
+                <div className="flex items-center gap-1.5 text-sm">
+                  <Star className="h-4 w-4 fill-[#ffbe17] text-[#ffbe17]" />
+                  <span className="font-semibold text-gray-900">{rating.toFixed(1)}</span>
+                  <span className="text-xs text-gray-400">
+                    ({reviews} {reviews === 1 ? 'review' : 'reviews'})
+                  </span>
                 </div>
-
-                <div className="text-right">
-                  <div className="text-sm font-black text-gray-900">
-                    {tutor.hourlyRate || 400} BDT
-                    <span className="text-[10px] text-gray-400 font-normal">/hr</span>
-                  </div>
-                  <span className="text-[10px] text-gray-400">Starting Price</span>
+                <div className="text-right text-sm">
+                  <span className="font-bold text-gray-900">{tutor.hourlyRate || 400} BDT</span>
+                  <span className="text-xs text-gray-400">/hr</span>
                 </div>
               </div>
 
-              {/* Call to Action Booking Button */}
+              {/* Call to Action */}
               <button
-                onClick={() => router.push(`/user/tutors/tutor-profile/${tutor.id || tutor._id}`)}
-                className="w-full mt-4 py-2.5 px-4 rounded-xl text-xs font-bold transition-all text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 flex items-center justify-center gap-1.5 shadow-sm shadow-purple-100"
+                onClick={() => router.push(`/user/tutors/tutor-profile/${tutorId}`)}
+                className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#7c5cff]/10 whitespace-nowrap px-4 py-2.5 text-[13px] sm:text-sm font-semibold text-[#5a40ff] transition-colors hover:bg-[#7c5cff] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7c5cff] focus-visible:ring-offset-2"
               >
-                <GraduationCap className="w-4 h-4" />
-                Book Session & View Profile
+                <CalendarCheck className="h-4 w-4" />
+                Book Session &amp; View Profile
               </button>
-            </div>
+            </article>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
