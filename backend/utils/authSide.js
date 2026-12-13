@@ -1,11 +1,11 @@
 import { normalizeUserRoles } from "./authRole.js";
 
-// Which side of Aski a sign-in uses. An approved teacher can also use Aski as a
-// student with the same account: the side they signed in on is kept in the
-// sign-in tokens, and the rest of the site follows it. To change sides, sign
-// out and sign in on the other login.
+// Which side of Aski a sign-in uses. One email is one role: a teacher account
+// always uses the teacher side and a student account the student side (a
+// teacher can no longer use the student side with the same account; see
+// emailRoleConflict in authRole.js). The side is kept in the sign-in tokens.
 //
-//   "student" - the student side (every non-admin account can use it)
+//   "student" - the student side (student accounts)
 //   "tutor"   - the teacher side (accounts with the teacher role)
 //   "admin"   - admin accounts, which have no other side
 export const SIDES = ["student", "tutor", "admin"];
@@ -20,20 +20,17 @@ export const normalizeSide = (value) => {
 };
 
 /**
- * The side a sign-in ends up on. `requested` is the side asked for (the login
- * page used, a switch, or the side stored in an older token). Without one,
- * the account's own roles decide, which is how sign-ins worked before sides
- * existed: teachers on the teacher side, everyone else on the student side.
+ * The side a sign-in ends up on. It follows the account's role: teachers on
+ * the teacher side, everyone else on the student side. `requested` (the login
+ * page used, or the side stored in an older token) no longer changes it, so
+ * sign-ins a teacher made on the student side before one-email-one-role move
+ * to the teacher side on their next request.
  */
+// eslint-disable-next-line no-unused-vars
 export const resolveSide = (roles, requested) => {
   const normalized = normalizeUserRoles(roles);
   if (normalized.includes("admin")) return "admin";
-
-  const isTeacher = normalized.includes("tutor");
-  const side = normalizeSide(requested);
-  if (side === "student") return "student";
-  if (side === "tutor") return isTeacher ? "tutor" : "student";
-  return isTeacher ? "tutor" : "student";
+  return normalized.includes("tutor") ? "tutor" : "student";
 };
 
 /**

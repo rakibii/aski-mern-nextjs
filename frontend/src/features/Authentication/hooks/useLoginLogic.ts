@@ -10,6 +10,15 @@ import axiosInstance from '@/lib/axiosInstance';
 
 export type LoginRole = 'user' | 'tutor' | 'admin';
 
+// One email, one role: the role an email is already registered for, when it
+// was used on the other login.
+export type RegisteredAs = 'student' | 'tutor';
+
+export const roleConflictMessage = (registeredAs: RegisteredAs) =>
+  registeredAs === 'tutor'
+    ? "This email is already registered as a teacher. One email can only be used for one role, so it can't be used as a student. Sign in on the teacher login, or use a different email for a student account."
+    : "This email is already registered as a student. One email can only be used for one role, so it can't be used as a teacher. Sign in on the student login, or use a different email to apply as a teacher.";
+
 const initialValues = {
   email: '',
   password: '',
@@ -46,6 +55,7 @@ export const useLoginLogic = () => {
   const dispatch = useAppDispatch();
   const [loginUser] = useLoginUserMutation();
   const [pendingSessionId, setPendingSessionId] = useState<string>('');
+  const [submitConflict, setSubmitConflict] = useState<RegisteredAs | null>(null);
 
   const loginRole = useMemo<LoginRole | null>(
     // No role in the address means the student sign-in, the most common one.
@@ -56,8 +66,16 @@ export const useLoginLogic = () => {
   const nextPath = safeNextPath(searchParams.get('next'));
   const authError = searchParams.get('error');
   const oauthStatus = searchParams.get('oauth');
+  const urlConflict: RegisteredAs | null =
+    authError === 'registered_as_tutor' ? 'tutor'
+      : authError === 'registered_as_student' ? 'student'
+        : null;
+  // The warning shown when the email is registered for the other role.
+  const roleConflict = submitConflict ?? urlConflict;
   const authErrorMessage = useMemo(() => {
     if (!authError) return '';
+    if (authError === 'registered_as_tutor') return roleConflictMessage('tutor');
+    if (authError === 'registered_as_student') return roleConflictMessage('student');
     if (authError === 'role_mismatch') {
       return loginRole === 'user'
         ? 'This Google account is not a student account. Try the tutor login instead.'
@@ -143,15 +161,6 @@ export const useLoginLogic = () => {
         }
 
         if (
-          searchParams.get('role') === 'user' &&
-          roles.includes('tutor') &&
-          profile?.onboardingStatus === 'under_review'
-        ) {
-          router.replace('/account/student-or-teacher');
-          return;
-        }
-
-        if (
           roles.includes('tutor') &&
           profile?.onboardingStatus &&
           profile.onboardingStatus !== 'completed' &&
@@ -201,6 +210,7 @@ export const useLoginLogic = () => {
       }
 
       setLoading(true);
+      setSubmitConflict(null);
       try {
         const response: any = await loginUser({
           ...formValues,
@@ -234,13 +244,6 @@ export const useLoginLogic = () => {
               return;
             }
 
-            // Signed in as a student while a teacher application is waiting
-            // for review: ask what to do instead of opening the teacher pages.
-            if (loginRole === 'user' && isTutor && onboardingStatus === 'under_review') {
-              router.push('/account/student-or-teacher');
-              return;
-            }
-
             if (
               isTutor &&
               onboardingStatus &&
@@ -263,6 +266,13 @@ export const useLoginLogic = () => {
         }
 
         if (response.error && response.error.data?.status === 'failed') {
+          const registeredAs = response.error.data?.registeredAs;
+          if (
+            response.error.data?.code === 'email_role_conflict' &&
+            (registeredAs === 'tutor' || registeredAs === 'student')
+          ) {
+            setSubmitConflict(registeredAs);
+          }
           setServerErrorMessage(response.error.data.message);
           setServerSuccessMessage('');
         }
@@ -288,6 +298,7 @@ export const useLoginLogic = () => {
     canUseGoogleLogin,
     serverErrorMessage,
     serverSuccessMessage,
+    roleConflict,
     handleGoogleLogin,
   };
 };

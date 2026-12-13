@@ -17,10 +17,13 @@ import {
 } from "../utils/tutorAvailability.js";
 import {
     canUserUseLoginRole,
+    EMAIL_ROLE_CONFLICT,
+    emailRoleConflict,
+    getEmailRoleConflictMessage,
+    isApprovedTutor,
     dropUnfinishedTeacherApplication,
     ensureStudentRole,
     getRoleMismatchMessage,
-    hasTeacherApplicationUnderReview,
     normalizeUserRoles,
     startTeacherApplication,
     switchToStudent,
@@ -144,7 +147,13 @@ class UserController {
             if (existingUser) {
                 // If user exists but not verified, send new OTP
                 if (!existingUser.is_verified) {
-                    if (signUpAsTeacher && startTeacherApplication(existingUser)) {
+                    // Not verified yet, so nothing has been done with it: the
+                    // new sign-up decides whether it is a student or a teacher
+                    // account.
+                    const roleChanged = signUpAsTeacher
+                        ? startTeacherApplication(existingUser)
+                        : dropUnfinishedTeacherApplication(existingUser);
+                    if (roleChanged) {
                         await existingUser.save();
                     }
                     try {
@@ -158,6 +167,17 @@ class UserController {
                     return res.status(409).json({ 
                         status: "failed", 
                         message: "Email exists but not verified. New verification code has been sent to your email." 
+                    });
+                }
+                // One email, one role: say so when the email is already
+                // registered for the other role.
+                const conflict = emailRoleConflict(existingUser.roles, signUpAsTeacher ? "tutor" : "user");
+                if (conflict) {
+                    return res.status(409).json({
+                        status: "failed",
+                        code: EMAIL_ROLE_CONFLICT,
+                        registeredAs: conflict.accountType,
+                        message: conflict.message,
                     });
                 }
                 // If user exists and is verified, return error
@@ -375,40 +395,35 @@ class UserController {
                 return res.status(403).json({ status: "failed", message: ACCOUNT_SUSPENDED_MESSAGE });
             }
 
-            // Every non-admin account can use the student side; older teacher
-            // accounts made with Google were missing the "user" role.
-            const studentRoleAdded = ensureStudentRole(user);
-
-            // The sign-in choice decides whether the account is used as a
-            // student or a teacher (the same rules as Google sign-in).
-            const roleChanged =
-                requestedRole === "user"
-                    ? dropUnfinishedTeacherApplication(user)
-                    : requestedRole === "tutor"
-                        ? startTeacherApplication(user)
-                        : false;
-            if (roleChanged || studentRoleAdded) {
+            // Every non-admin account carries the "user" role; older teacher
+            // accounts made with Google were missing it.
+            if (ensureStudentRole(user)) {
                 await user.save();
             }
 
-            // Signed in as a student while a teacher application is waiting
-            // for review: sign in and let the website ask what to do.
-            const choosingStudentOrTeacher =
-                requestedRole === "user" && hasTeacherApplicationUnderReview(user);
+            // One email, one role: a teacher account can't sign in on the
+            // student login and a student account can't sign in on the
+            // teacher login. Checked after the password, so only the
+            // account's owner learns which role the email is registered for.
+            const conflict = emailRoleConflict(user.roles, requestedRole);
+            if (conflict) {
+                return res.status(403).json({
+                    status: "failed",
+                    code: EMAIL_ROLE_CONFLICT,
+                    registeredAs: conflict.accountType,
+                    message: conflict.message,
+                });
+            }
 
-            if (!choosingStudentOrTeacher && !canUserUseLoginRole(user.roles, requestedRole)) {
+            if (!canUserUseLoginRole(user.roles, requestedRole)) {
                 return res.status(403).json({
                     status: "failed",
                     message: getRoleMismatchMessage(requestedRole),
                 });
             }
 
-            // Sign in on the side that was chosen. A teacher using the student
-            // sign-in uses Aski as a student. While a teacher application is
-            // waiting for review, the account keeps its usual side until the
-            // person picks one on /account/student-or-teacher.
             const requestedSide =
-                requestedRole === "user" && !choosingStudentOrTeacher ? "student"
+                requestedRole === "user" ? "student"
                     : requestedRole === "tutor" ? "tutor"
                         : undefined;
 
@@ -893,9 +908,19 @@ class UserController {
                 });
             }
 
+            // One email, one role: an approved teacher account can't be used as
+            // a student account.
+            if (roles.includes("tutor") && isApprovedTutor(user)) {
+                return res.status(403).json({
+                    status: "failed",
+                    code: EMAIL_ROLE_CONFLICT,
+                    registeredAs: "tutor",
+                    message: getEmailRoleConflictMessage("tutor"),
+                });
+            }
+
             // An unfinished or waiting teacher application is withdrawn and the
-            // account becomes a student account. An approved teacher keeps the
-            // teacher role and simply uses the student side.
+            // account becomes a student account.
             if (roles.includes("tutor") && switchToStudent(user)) {
                 // Take the application out of the admin's review queue first, so
                 // it can't be approved after the person chose to be a student.

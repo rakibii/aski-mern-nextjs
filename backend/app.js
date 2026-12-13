@@ -42,7 +42,6 @@ import "./config/google-strategy.js";
 import logger from "./utils/logger.js";
 import {
   canUserUseLoginRole,
-  hasTeacherApplicationUnderReview,
   resolveGoogleLoginRole,
 } from "./utils/authRole.js";
 import {
@@ -467,6 +466,17 @@ const startServer = async () => {
             );
           }
 
+          // One email, one role: this Google email is registered for the
+          // other role. Back to the login that was used, with a warning.
+          if (req.user.blocked === "role_conflict") {
+            const backTo = resolveGoogleLoginRole(req.query.state || "") || "user";
+            const registeredAs = req.user.registeredAs === "tutor" ? "tutor" : "student";
+            logger.warn(`Google OAuth refused: email is registered as a ${registeredAs}`);
+            return res.redirect(
+              `${frontendHost}/account/login?role=${backTo}&error=registered_as_${registeredAs}`
+            );
+          }
+
           if (req.user.blocked === "admin") {
             logger.warn("Google OAuth refused for an admin account or admin role");
             return res.redirect(
@@ -492,22 +502,6 @@ const startServer = async () => {
               user?.email || "unknown"
             }, IP: ${userIp}, New Tutor: ${isNewTutor}`
           );
-
-          // Signed in as a student, but this account's teacher application is
-          // waiting for review: ask what to do instead of opening the teacher
-          // pages (or dropping a submitted application) without asking.
-          if (requestedRole === "user" && hasTeacherApplicationUnderReview(user)) {
-            setTokensCookies(
-              res,
-              accessToken,
-              refreshToken,
-              accessTokenExp,
-              refreshTokenExp
-            );
-            return res.redirect(
-              `${frontendHost}/account/login?role=user&oauth=success&dest=${encodeURIComponent("/account/student-or-teacher")}`
-            );
-          }
 
           if (requestedRole && !canUserUseLoginRole(user.roles, requestedRole)) {
             logger.warn(
