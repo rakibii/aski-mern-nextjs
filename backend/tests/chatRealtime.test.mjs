@@ -94,6 +94,31 @@ test("a person with several connections stays online until the last one closes",
   assert.equal(manager.isUserOnline(student._id), false);
 });
 
+test("a page that starts listening late can ask who is online", async () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const broadcasts = [];
+  const student = makeUser("Student");
+  const tutor = makeUser("Tutor", ["user", "tutor"]);
+
+  const studentTab = makeSocket(student, broadcasts);
+  const tutorTab = makeSocket(tutor, broadcasts);
+  await manager.handleConnection(studentTab);
+  await manager.handleConnection(tutorTab);
+
+  studentTab.emitted = [];
+  studentTab.trigger("get_online_users");
+  const reply = studentTab.emitted.find((e) => e.event === "online_users");
+  assert.ok(reply, "online_users is sent back");
+  const ids = reply.data.users.map((u) => String(u._id));
+  assert.ok(ids.includes(String(tutor._id)));
+  assert.ok(ids.includes(String(student._id)));
+  // Presence goes to everyone connected, so it must not carry email addresses
+  assert.ok(reply.data.users.every((u) => !("email" in u)));
+  const online = broadcasts.find((b) => b.event === "user_online");
+  assert.ok(!("email" in online.data.userData));
+});
+
 test("emitToUser reaches every connection through the person's room", async () => {
   const manager = new SocketManager();
   manager.io = makeIo();

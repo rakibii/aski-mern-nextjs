@@ -184,7 +184,6 @@ export class SocketManager {
         userInfo: {
           _id: socket.user._id,
           name: socket.user.name,
-          email: socket.user.email,
           avatar: socket.user.avatar
         }
       };
@@ -399,6 +398,15 @@ export class SocketManager {
         logger.error('Mark messages read error:', error);
         socket.emit('error', { message: 'Failed to mark messages as read' });
       }
+    });
+
+    // A page that starts listening after the connection opened (for
+    // example the chat page, opened after the navbar connected) missed the
+    // snapshot sent on connect. Let it ask for the current list.
+    socket.on('get_online_users', () => {
+      socket.emit('online_users', {
+        users: this.getOnlineUsers()
+      });
     });
 
     // Handle user presence updates
