@@ -6,12 +6,10 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { isAccountActive } from "../utils/accountStatus.js";
 import {
-  dropUnfinishedTeacherApplication,
+  emailRoleConflict,
   ensureStudentRole,
-  hasTeacherApplicationUnderReview,
   normalizeUserRoles,
   resolveGoogleLoginRole,
-  startTeacherApplication,
 } from "../utils/authRole.js";
 
 passport.use(
@@ -73,31 +71,20 @@ passport.use(
             isNewTutor = true;
           }
         } else {
-          // Older teacher accounts made with Google lack the "user" role.
-          const studentRoleAdded = ensureStudentRole(user);
-          let changed = studentRoleAdded;
-          if (role === "tutor") {
-            if (startTeacherApplication(user)) {
-              changed = true;
-              isNewTutor = true;
-            }
-          } else if (dropUnfinishedTeacherApplication(user)) {
-            // Signed in as a student: an unfinished teacher application no
-            // longer sends them to the teacher application form.
-            changed = true;
+          // One email, one role: a teacher account can't use Google on the
+          // student login and a student account can't use it on the teacher
+          // login. Stop before changing the account or issuing tokens.
+          const conflict = emailRoleConflict(user.roles, role);
+          if (conflict) {
+            return done(null, { blocked: "role_conflict", registeredAs: conflict.accountType });
           }
-          if (changed) {
+          // Older teacher accounts made with Google lack the "user" role.
+          if (ensureStudentRole(user)) {
             await user.save();
           }
         }
 
-        // Sign in on the side that was chosen, as with email sign-in. While a
-        // teacher application is waiting for review, the account keeps its
-        // usual side until the person picks one on /account/student-or-teacher.
-        const requestedSide =
-          role === "tutor" ? "tutor"
-            : hasTeacherApplicationUnderReview(user) ? undefined
-              : "student";
+        const requestedSide = role === "tutor" ? "tutor" : "student";
 
         // ✅ CRITICAL: Generate tokens here
         const {

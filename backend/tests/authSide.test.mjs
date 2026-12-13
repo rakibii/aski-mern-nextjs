@@ -18,9 +18,9 @@ const TEACHER = ["user", "tutor"];
 const STUDENT = ["user", "student"];
 const ADMIN = ["user", "admin"];
 
-test("a teacher signing in on the student side is on the student side", () => {
-  assert.equal(resolveSide(TEACHER, "student"), "student");
-  assert.equal(resolveSide(TEACHER, "user"), "student");
+test("one email, one role: a teacher account is always on the teacher side", () => {
+  assert.equal(resolveSide(TEACHER, "student"), "tutor");
+  assert.equal(resolveSide(TEACHER, "user"), "tutor");
 });
 
 test("a teacher signing in on the teacher side is on the teacher side", () => {
@@ -98,11 +98,17 @@ test("generateTokens puts the side and the side's roles in the token", async () 
     const { default: generateTokens } = await import("../utils/generateTokens.js");
     const user = { _id: "507f1f77bcf86cd799439011", roles: TEACHER };
 
-    const student = await generateTokens(user, "student");
+    // A teacher account asking for the student side still gets the teacher side.
+    const asked = await generateTokens(user, "student");
+    assert.equal(asked.side, "tutor");
+    assert.equal(jwt.decode(asked.accessToken).side, "tutor");
+
+    const studentUser = { _id: "507f1f77bcf86cd799439012", roles: STUDENT };
+    const student = await generateTokens(studentUser, "student");
     const studentPayload = jwt.decode(student.accessToken);
     assert.equal(student.side, "student");
     assert.equal(studentPayload.side, "student");
-    assert.deepEqual(studentPayload.roles, ["user"]);
+    assert.deepEqual(studentPayload.roles, STUDENT);
     assert.equal(jwt.decode(student.refreshToken).side, "student", "refresh keeps the side");
 
     const teacher = await generateTokens(user, "tutor");

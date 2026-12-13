@@ -2,7 +2,7 @@ import TutorApplicationModel from "../models/TutorApplication.js";
 import QuizResultModel from "../models/QuizResult.js";
 import { isFeatureEnabled } from "../utils/featureFlags.js";
 import UserModel from "../models/User.js";
-import { isApprovedTutor } from "../utils/authRole.js";
+import { EMAIL_ROLE_CONFLICT, emailRoleConflict, isApprovedTutor } from "../utils/authRole.js";
 import { claimQuizAttempt } from "./quizController.js";
 import { gradeQuiz } from "../utils/quizGrading.js";
 import multer from "multer";
@@ -59,6 +59,19 @@ class TutorController {
   static submitApplication = async (req, res) => {
     try {
       const userId = req.user._id;
+
+      // One email, one role: a student account can't apply as a teacher. The
+      // person signs up for a teacher account with a different email.
+      const conflict = emailRoleConflict(req.user.roles, "tutor");
+      if (conflict) {
+        return res.status(403).json({
+          status: "failed",
+          code: EMAIL_ROLE_CONFLICT,
+          registeredAs: conflict.accountType,
+          message: conflict.message,
+        });
+      }
+
       console.log("submitApplication userId::", userId, "Req body::", req.body);
       console.log("Request timestamp:", new Date().toISOString());
 

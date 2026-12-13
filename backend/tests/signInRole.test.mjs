@@ -9,7 +9,9 @@ import userRefreshTokenModel from "../models/UserRefreshToken.js";
 import UserController from "../controllers/userController.js";
 import TutorApplicationModel from "../models/TutorApplication.js";
 import {
+  accountTypeOf,
   dropUnfinishedTeacherApplication,
+  emailRoleConflict,
   hasTeacherApplicationUnderReview,
   startTeacherApplication,
   switchToStudent,
@@ -122,30 +124,32 @@ const makeUser = async (roles, onboardingStatus) => {
   return user;
 };
 
-test("email sign-in as a student with an unfinished teacher application lands as a student", async (t) => {
-  const user = await makeUser(["user", "tutor"], "pending");
-  const res = await signIn(t, user, "user");
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.user.roles, ["user"]);
-  assert.equal(res.body.user.onboardingStatus, "completed");
-  assert.equal(user.saved, 1);
-  // The login token carries the new roles, so no page sends them to the teacher form.
-  assert.deepEqual(jwt.decode(res.cookies.accessToken).roles, ["user"]);
+test("email sign-in as a student with a teacher account (any stage) is refused with a warning", async (t) => {
+  for (const status of ["pending", "incomplete", "rejected", "under_review", "approved", "completed"]) {
+    t.mock.restoreAll();
+    const user = await makeUser(["user", "tutor"], status);
+    const res = await signIn(t, user, "user");
+    assert.equal(res.statusCode, 403, status);
+    assert.equal(res.body.code, "email_role_conflict");
+    assert.equal(res.body.registeredAs, "tutor");
+    assert.match(res.body.message, /registered as a teacher/);
+    assert.deepEqual(user.roles, ["user", "tutor"], "the account is not changed");
+    assert.equal(user.onboardingStatus, status);
+    assert.equal(res.cookies.accessToken, undefined, "no sign-in tokens");
+  }
 });
 
-test("email sign-in as a student puts an approved teacher on the student side, unchanged", async (t) => {
+test("email sign-in with the wrong password never reveals the account's role", async (t) => {
   const user = await makeUser(["user", "tutor"], "approved");
-  const res = await signIn(t, user, "user");
-  assert.equal(res.statusCode, 200);
-  // The account itself is not changed: it stays a teacher.
-  assert.equal(user.saved, 0);
-  assert.deepEqual(user.roles, ["user", "tutor"]);
-  // This sign-in is on the student side.
-  assert.equal(res.body.user.side, "student");
-  assert.deepEqual(res.body.user.roles, ["user"]);
-  const payload = jwt.decode(res.cookies.accessToken);
-  assert.equal(payload.side, "student");
-  assert.deepEqual(payload.roles, ["user"]);
+  t.mock.method(UserModel, "findOne", () => queryOf(user));
+  t.mock.method(PlatformSettingsModel, "findOne", () => ({ lean: async () => null }));
+  const res = makeRes();
+  await UserController.userLogin(
+    { body: { email: user.email, password: "wrong-password", role: "user" }, query: {} },
+    res
+  );
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.code, undefined);
 });
 
 test("email sign-in as a teacher puts an approved teacher on the teacher side", async (t) => {
@@ -158,16 +162,24 @@ test("email sign-in as a teacher puts an approved teacher on the teacher side", 
   assert.equal(jwt.decode(res.cookies.accessToken).side, "tutor");
 });
 
-test("email sign-in as a teacher with a student account starts the application", async (t) => {
+test("email sign-in as a teacher with a student account is refused with a warning", async (t) => {
   const user = await makeUser(["user"], "completed");
   const res = await signIn(t, user, "tutor");
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.user.roles, ["user", "tutor"]);
-  assert.equal(res.body.user.onboardingStatus, "pending");
-  assert.equal(user.saved, 1);
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.code, "email_role_conflict");
+  assert.equal(res.body.registeredAs, "student");
+  assert.match(res.body.message, /registered as a student/);
+  assert.deepEqual(user.roles, ["user"], "no teacher application is started");
+  assert.equal(user.onboardingStatus, "completed");
+  assert.equal(user.saved, 0);
 });
 
-// ---- submitted teacher application, signing in as a student ----
+test("email sign-in as a student with a student account works", async (t) => {
+  const user = await makeUser(["user"], "completed");
+  const res = await signIn(t, user, "user");
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.user.side, "student");
+});
 
 test("an application waiting for review is recognised, other states are not", () => {
   assert.equal(hasTeacherApplicationUnderReview({ roles: ["user", "tutor"], onboardingStatus: "under_review" }), true);
@@ -195,27 +207,21 @@ test("continuing as a student switches unfinished and waiting applications only"
   assert.equal(switchToStudent({ roles: ["user"], onboardingStatus: "completed" }), false);
 });
 
-test("email sign-in as a student with a submitted application keeps the application", async (t) => {
-  // Teacher-only account (made by "Apply as a teacher" with Google before the
-  // fix): still allowed in, so the site can ask. It gains the "user" role that
-  // every account has, and the application is left as it is.
+test("email sign-in as a teacher with a teacher-only account adds the user role", async (t) => {
+  // Teacher-only accounts (made by "Apply as a teacher" with Google before
+  // the H13 fix) gain the "user" role every account carries.
   const user = await makeUser(["tutor"], "under_review");
-  const res = await signIn(t, user, "user");
+  const res = await signIn(t, user, "tutor");
   assert.equal(res.statusCode, 200);
   assert.deepEqual(user.roles, ["tutor", "user"]);
-  assert.equal(res.body.user.onboardingStatus, "under_review");
-  assert.equal(user.saved, 1);
+  assert.equal(res.body.user.side, "tutor");
 });
 
-test("email sign-in as a student with an approved teacher-only account adds the student role", async (t) => {
-  // H13: Google teacher accounts used to get ["tutor"] only and could not
-  // use the student side.
+test("email sign-in as a student with a teacher-only account is refused", async (t) => {
   const user = await makeUser(["tutor"], "approved");
   const res = await signIn(t, user, "user");
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(user.roles, ["tutor", "user"]);
-  assert.equal(res.body.user.side, "student");
-  assert.equal(user.onboardingStatus, "approved");
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.registeredAs, "tutor");
 });
 
 const continueAsStudent = async (t, user) => {
@@ -248,22 +254,82 @@ test("continue as a student withdraws the waiting application and issues student
   assert.deepEqual(jwt.decode(res.cookies.accessToken).roles, ["user"]);
 });
 
-test("continue as a student puts approved teachers on the student side and refuses admins", async (t) => {
-  // An approved teacher keeps the account and the teacher role, and just
-  // switches to the student side.
+test("continue as a student refuses approved teachers and admins", async (t) => {
+  // One email, one role: an approved teacher can't use the account as a student.
   const approved = await makeUser(["user", "tutor"], "approved");
   const first = await continueAsStudent(t, approved);
-  assert.equal(first.res.statusCode, 200);
+  assert.equal(first.res.statusCode, 403);
+  assert.equal(first.res.body.code, "email_role_conflict");
   assert.equal(first.removed.length, 0);
   assert.equal(approved.saved, 0);
   assert.deepEqual(approved.roles, ["user", "tutor"]);
-  assert.equal(first.res.body.user.side, "student");
-  assert.deepEqual(first.res.body.user.roles, ["user"]);
-  assert.equal(jwt.decode(first.res.cookies.accessToken).side, "student");
+  assert.equal(first.res.cookies.accessToken, undefined);
 
   t.mock.restoreAll();
   const admin = await makeUser(["user", "admin"], "completed");
   const second = await continueAsStudent(t, admin);
   assert.equal(second.res.statusCode, 403);
   assert.equal(admin.saved, 0);
+});
+
+
+// ---- one email, one role: sign-up and helpers ----
+
+test("accountTypeOf and emailRoleConflict", () => {
+  assert.equal(accountTypeOf(["user"]), "student");
+  assert.equal(accountTypeOf(["user", "student"]), "student");
+  assert.equal(accountTypeOf(["user", "tutor"]), "tutor");
+  assert.equal(accountTypeOf(["tutor"]), "tutor");
+  assert.equal(accountTypeOf(["user", "admin"]), "admin");
+
+  assert.equal(emailRoleConflict(["user"], "user"), null);
+  assert.equal(emailRoleConflict(["user"], "student"), null);
+  assert.equal(emailRoleConflict(["user", "tutor"], "tutor"), null);
+  assert.equal(emailRoleConflict(["user", "tutor"], "user").accountType, "tutor");
+  assert.equal(emailRoleConflict(["user"], "tutor").accountType, "student");
+  assert.equal(emailRoleConflict(["user", "admin"], "tutor"), null, "admins are handled elsewhere");
+  assert.equal(emailRoleConflict(["user"], "admin"), null);
+});
+
+const register = async (t, existing, role) => {
+  t.mock.method(UserModel, "findOne", async () => existing);
+  t.mock.method(PlatformSettingsModel, "findOne", () => ({ lean: async () => null }));
+  const res = makeRes();
+  await UserController.userRegistration(
+    {
+      body: {
+        name: "Person",
+        email: "person@example.com",
+        password: "Password1!",
+        password_confirmation: "Password1!",
+        role,
+      },
+    },
+    res
+  );
+  return res;
+};
+
+test("signing up as a teacher with a verified student email is refused with a warning", async (t) => {
+  const existing = await makeUser(["user"], "completed");
+  const res = await register(t, existing, "tutor");
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.code, "email_role_conflict");
+  assert.equal(res.body.registeredAs, "student");
+  assert.deepEqual(existing.roles, ["user"]);
+});
+
+test("signing up as a student with a verified teacher email is refused with a warning", async (t) => {
+  const existing = await makeUser(["user", "tutor"], "approved");
+  const res = await register(t, existing, "user");
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.registeredAs, "tutor");
+});
+
+test("signing up again with the same role gives the usual already-registered message", async (t) => {
+  const existing = await makeUser(["user"], "completed");
+  const res = await register(t, existing, "user");
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.code, undefined);
+  assert.equal(res.body.message, "Email already exists");
 });

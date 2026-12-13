@@ -5,6 +5,7 @@ import { useCreateUserMutation } from '@/lib/services/auth';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'nextjs-toploader/app';
 import { useGetStudentFormQuery } from '@/lib/services/student';
+import type { RegisteredAs } from './useLoginLogic';
 
 const initialValues = {
   name: '',
@@ -17,6 +18,7 @@ const initialValues = {
 export const useRegisterLogic = () => {
   const [serverErrorMessage, setServerErrorMessage] = useState('');
   const [serverSuccessMessage, setServerSuccessMessage] = useState('');
+  const [roleConflict, setRoleConflict] = useState<RegisteredAs | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -82,6 +84,13 @@ export const useRegisterLogic = () => {
             router.push(`/account/verify-email?email=${encodeURIComponent(values.email)}${roleParam}`);
           } else {
             // Handle other errors
+            const registeredAs = response.error.data?.registeredAs;
+            setRoleConflict(
+              response.error.data?.code === 'email_role_conflict' &&
+                (registeredAs === 'tutor' || registeredAs === 'student')
+                ? registeredAs
+                : null
+            );
             setServerErrorMessage(response.error.data.message);
             setServerSuccessMessage('');
             setLoading(false);
@@ -122,6 +131,7 @@ export const useRegisterLogic = () => {
     formik,
     serverErrorMessage,
     serverSuccessMessage,
+    roleConflict,
     showPassword,
     setShowPassword,
     showConfirmPassword,

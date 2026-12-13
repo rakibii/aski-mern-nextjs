@@ -5,6 +5,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useLoginLogic } from '../hooks/useLoginLogic';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { RoleConflictWarning } from './RoleConflictWarning';
 
 export const LoginClient = () => {
   const {
@@ -16,6 +17,7 @@ export const LoginClient = () => {
     handleGoogleLogin,
     serverErrorMessage,
     serverSuccessMessage,
+    roleConflict,
   } = useLoginLogic();
 
   const { values, errors, handleChange, handleSubmit } = formik;
@@ -115,7 +117,10 @@ export const LoginClient = () => {
                 </div>
               </div>
 
-              {serverErrorMessage && (
+              {serverErrorMessage && roleConflict && (
+                <RoleConflictWarning registeredAs={roleConflict} message={serverErrorMessage} />
+              )}
+              {serverErrorMessage && !roleConflict && (
                 <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
                   {serverErrorMessage}
                 </div>

@@ -5,12 +5,14 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRegisterLogic } from '../hooks/useRegisterLogic';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { RoleConflictWarning } from './RoleConflictWarning';
 
 export const RegisterClient = () => {
   const {
     formik,
     serverErrorMessage,
     serverSuccessMessage,
+    roleConflict,
     showPassword,
     setShowPassword,
     termsAccepted,
@@ -351,7 +353,12 @@ export const RegisterClient = () => {
               {serverSuccessMessage}
             </div>
           )}
-          {serverErrorMessage && (
+          {serverErrorMessage && roleConflict && (
+            <div className="mt-4">
+              <RoleConflictWarning registeredAs={roleConflict} message={serverErrorMessage} />
+            </div>
+          )}
+          {serverErrorMessage && !roleConflict && (
             <div className="mt-4 text-sm text-red-500 font-medium text-center">
               {serverErrorMessage}
             </div>

@@ -178,3 +178,41 @@ export const getRoleMismatchMessage = (requestedRole) => {
   }
   return "You do not have user access for this login entrypoint";
 };
+
+// ---- one email, one role ----
+//
+// An email belongs to one kind of account: a student account or a teacher
+// account (admins are separate). A teacher account can't sign in on the
+// student login and a student account can't sign in on the teacher login or
+// apply as a teacher; to use the other side, the person signs up with a
+// different email.
+
+export const EMAIL_ROLE_CONFLICT = "email_role_conflict";
+
+/** "admin", "tutor" or "student": the one role this account is for. */
+export const accountTypeOf = (roles) => {
+  const normalized = normalizeUserRoles(roles);
+  if (normalized.includes("admin")) return "admin";
+  if (normalized.includes("tutor")) return "tutor";
+  return "student";
+};
+
+export const getEmailRoleConflictMessage = (accountType) =>
+  accountType === "tutor"
+    ? "This email is already registered as a teacher. One email can only be used for one role, so it can't be used as a student. Sign in on the teacher login, or use a different email for a student account."
+    : "This email is already registered as a student. One email can only be used for one role, so it can't be used as a teacher. Sign in on the student login, or use a different email to apply as a teacher.";
+
+/**
+ * Null when the account may use the student ("user") or teacher ("tutor")
+ * login, otherwise { accountType, message } for the warning to show. Admin
+ * accounts and the admin login are handled by canUserUseLoginRole.
+ */
+export const emailRoleConflict = (roles, loginRole) => {
+  const requested = normalizeLoginRole(loginRole);
+  if (requested !== "user" && requested !== "tutor") return null;
+  const accountType = accountTypeOf(roles);
+  if (accountType === "admin") return null;
+  const wanted = requested === "tutor" ? "tutor" : "student";
+  if (accountType === wanted) return null;
+  return { accountType, message: getEmailRoleConflictMessage(accountType) };
+};
