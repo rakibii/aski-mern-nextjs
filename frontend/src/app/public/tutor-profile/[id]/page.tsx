@@ -5,7 +5,7 @@ import { PublicTutorProfileClient } from '@/features/TutorProfile/components/Pub
 type PageProps = { params: Promise<{ id: string }> };
 
 const FALLBACK_METADATA: Metadata = {
-  title: 'Tutor Profile | Aski',
+  title: { absolute: 'Tutor Profile | Aski' },
   description: 'See this tutor’s qualifications, experience, subjects and rates on Aski.',
 };
 
@@ -41,7 +41,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const title = `${tutor.name} · ${headline} | Aski`;
 
     return {
-      title,
+      // absolute: the site layout's title template would otherwise add a second "| Aski"
+      title: { absolute: title },
       description,
       alternates: { canonical: `/public/tutor-profile/${encodeURIComponent(id)}` },
       openGraph: {
