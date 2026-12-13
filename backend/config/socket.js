@@ -524,15 +524,10 @@ export class SocketManager {
         _id: chatId,
         'participants.user': userId,
         isActive: true
-      }).select('_id type participants isLockedUntil assignment').lean();
+      }).select('_id type participants assignment').lean();
 
       if (!chat) {
         return fail('Chat not found or access denied');
-      }
-
-      // Enforce chat locked check
-      if (chat.isLockedUntil && new Date() < new Date(chat.isLockedUntil)) {
-        return fail('This chat is locked until the session starts.', 'CHAT_LOCKED');
       }
 
       const gate = await this.canTutorSendMessage(chat, socket.user, rolesForSide(socket.user?.roles, socket.authSide));

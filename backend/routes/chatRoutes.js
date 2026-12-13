@@ -4,7 +4,6 @@ import MessageController from '../controllers/messageController.js';
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import { uploadChatFiles } from '../config/s3Config.js';
-import { enforceChatLock } from '../middlewares/chatGatekeeper.js';
 import sanitizeInput from '../middlewares/sanitizeInput.js';
 
 const router = express.Router();
@@ -26,8 +25,10 @@ router.delete('/:chatId/participants/:participantId', ChatController.removeParti
 router.post('/:chatId/leave', ChatController.leaveChat);
 
 // Message routes
-router.post('/:chatId/messages', enforceChatLock, MessageController.sendMessage);
-router.post('/:chatId/messages/file', uploadChatFiles.array('files', 5), sanitizeInput, enforceChatLock, MessageController.sendFileMessage);
+// A booked session never locks the chat: students and tutors can talk before
+// it starts. Who may write is still decided by the tutor rule (utils/chatGate.js).
+router.post('/:chatId/messages', MessageController.sendMessage);
+router.post('/:chatId/messages/file', uploadChatFiles.array('files', 5), sanitizeInput, MessageController.sendFileMessage);
 router.get('/:chatId/messages', MessageController.getChatMessages);
 router.post('/:chatId/messages/read', MessageController.markMessagesAsRead);
 router.put('/messages/:messageId', MessageController.editMessage);
