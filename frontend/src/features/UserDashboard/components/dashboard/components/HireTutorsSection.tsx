@@ -4,34 +4,25 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Star, ArrowRight, BadgeCheck, CalendarCheck } from 'lucide-react';
 
-// Rotating accents in the Aski palette (purple, sunny yellow, sky) so the cards feel lively but on-brand.
+// Subtle rotating accents in the Aski palette (purple, yellow, sky): a thin top line and soft tints only.
 const CARD_THEMES = [
   {
-    band: 'from-[#7c5cff] via-[#9d84ee] to-[#c4b5fd]',
-    avatar: 'from-[#7c5cff] to-[#5a40ff]',
+    line: 'from-[#7c5cff] to-[#9d84ee]',
+    avatar: 'bg-[#7c5cff]/10 text-[#5a40ff]',
     accentText: 'text-[#7c5cff]',
     chip: 'bg-[#7c5cff]/10 text-[#5a40ff]',
-    strip: 'bg-[#7c5cff]/[0.06]',
-    button: 'from-[#7c5cff] to-[#5a40ff] focus-visible:ring-[#7c5cff]',
-    cardHover: 'hover:shadow-[0_18px_40px_-18px_rgba(124,92,255,0.45)]',
   },
   {
-    band: 'from-[#ffbe17] via-[#ffcf4d] to-[#ffe59a]',
-    avatar: 'from-[#ffbe17] to-[#ff9f0a]',
+    line: 'from-[#ffbe17] to-[#ffd666]',
+    avatar: 'bg-[#ffbe17]/15 text-[#a86b00]',
     accentText: 'text-[#e6a100]',
-    chip: 'bg-[#ffbe17]/20 text-[#a86b00]',
-    strip: 'bg-[#ffbe17]/10',
-    button: 'from-[#ffb000] to-[#ff8a00] focus-visible:ring-[#ffbe17]',
-    cardHover: 'hover:shadow-[0_18px_40px_-18px_rgba(255,170,0,0.5)]',
+    chip: 'bg-[#ffbe17]/15 text-[#a86b00]',
   },
   {
-    band: 'from-[#38bdf8] via-[#60a5fa] to-[#9d84ee]',
-    avatar: 'from-[#38bdf8] to-[#6366f1]',
+    line: 'from-[#38bdf8] to-[#7dd3fc]',
+    avatar: 'bg-sky-100 text-sky-700',
     accentText: 'text-sky-500',
     chip: 'bg-sky-100 text-sky-700',
-    strip: 'bg-sky-50',
-    button: 'from-[#38bdf8] to-[#6366f1] focus-visible:ring-sky-400',
-    cardHover: 'hover:shadow-[0_18px_40px_-18px_rgba(56,189,248,0.5)]',
   },
 ];
 
@@ -140,15 +131,15 @@ export default function HireTutorsSection() {
           return (
             <article
               key={tutorId}
-              className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white p-5 pt-0 transition-all duration-300 hover:-translate-y-1 ${theme.cardHover}`}
+              className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white p-5 transition-all duration-300 hover:-translate-y-1 hover:border-[#7c5cff]/20 hover:shadow-[0_16px_36px_-18px_rgba(16,24,40,0.25)]`}
             >
-              {/* Colour band */}
+              {/* Thin accent line */}
               <div
                 aria-hidden="true"
-                className={`-mx-5 mb-[-1.75rem] h-16 bg-gradient-to-r ${theme.band}`}
+                className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${theme.line}`}
               />
               {/* Header Info */}
-              <div className="relative mb-3 flex flex-col items-start gap-3">
+              <div className="mb-4 flex items-center gap-3.5">
                 {showPhoto ? (
                   // eslint-disable-next-line @next/next/no-img-element -- photos come from S3/any host
                   <img
@@ -156,17 +147,17 @@ export default function HireTutorsSection() {
                     alt={tutor.name}
                     loading="lazy"
                     onError={() => setBrokenAvatars((prev) => ({ ...prev, [tutorId]: true }))}
-                    className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-4 ring-white shadow-md"
+                    className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-gray-100"
                   />
                 ) : (
                   <div
                     aria-hidden="true"
-                    className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-lg font-bold text-white shadow-md ring-4 ring-white ${theme.avatar}`}
+                    className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold ${theme.avatar}`}
                   >
                     {getInitials(tutor.name)}
                   </div>
                 )}
-                <div className="w-full min-w-0">
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <h3 className="truncate text-[15px] font-semibold text-gray-900">
                       {tutor.name}
@@ -192,7 +183,7 @@ export default function HireTutorsSection() {
 
               {/* Stats & Price Row */}
               <div
-                className={`mt-auto flex items-center justify-between rounded-xl px-3.5 py-2.5 ${theme.strip}`}
+                className={`mt-auto flex items-center justify-between rounded-xl px-3.5 py-2.5 bg-gray-50`}
               >
                 <div className="flex items-center gap-1.5 text-sm">
                   <Star className="h-4 w-4 fill-[#ffbe17] text-[#ffbe17]" />
@@ -210,7 +201,7 @@ export default function HireTutorsSection() {
               {/* Call to Action */}
               <button
                 onClick={() => router.push(`/user/tutors/tutor-profile/${tutorId}`)}
-                className={`mt-4 flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r px-4 py-2.5 text-[13px] sm:text-sm font-semibold text-white shadow-sm transition-all hover:shadow-md hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${theme.button}`}
+                className="mt-4 flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#7c5cff]/10 px-4 py-2.5 text-[13px] sm:text-sm font-semibold text-[#5a40ff] transition-colors hover:bg-[#7c5cff] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7c5cff] focus-visible:ring-offset-2"
               >
                 <CalendarCheck className="h-4 w-4" />
                 Book Session &amp; View Profile
