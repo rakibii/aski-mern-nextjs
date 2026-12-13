@@ -2,15 +2,16 @@
 
 import React from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import TutorProfileContent from './TutorProfileContent';
 
 export const PublicTutorProfileClient = () => {
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
-      {/* Simple Header for public view */}
-      <header className="bg-white border-b border-gray-100 py-4 px-6 fixed top-0 w-full z-50">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-2">
+      {/* Simple header for the public, shareable view */}
+      <header className="fixed top-0 z-50 w-full border-b border-gray-100 bg-white/90 px-4 py-3 backdrop-blur-md sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between">
+          <Link href="/" className="flex items-center gap-2" aria-label="Aski home">
             <Image
               src="/assets/main-logo.svg"
               alt="Aski"
@@ -18,19 +19,32 @@ export const PublicTutorProfileClient = () => {
               height={32}
               className="h-8 w-auto"
             />
+          </Link>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/account/login?role=user"
+              className="rounded-xl px-3 py-2 text-sm font-semibold text-gray-700 transition-colors hover:text-purple-700"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/account/register?role=user"
+              className="rounded-xl bg-black px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-gray-800"
+            >
+              Join Aski
+            </Link>
           </div>
-          <a
-            href="/account/login?role=user"
-            className="text-sm font-medium text-purple-600 hover:text-purple-700"
-          >
-            Sign In
-          </a>
         </div>
       </header>
 
-      <main className="pt-20 max-w-7xl mx-auto">
+      <main className="mx-auto max-w-7xl pt-16">
         <TutorProfileContent />
       </main>
+
+      <footer className="border-t border-gray-100 bg-white px-4 py-6 text-center text-xs text-gray-500">
+        Shared from <Link href="/" className="font-semibold text-purple-600 hover:text-purple-700">aski.study</Link>
+        {' '}· Get help from verified tutors with secure escrow payments.
+      </footer>
     </div>
   );
 };

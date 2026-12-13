@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Save, User, Briefcase, Mail, MapPin, Globe, CreditCard } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import TutorProfileFields from '@/features/Profile/components/TutorProfileFields';
+import ShareTutorProfileCard from '@/features/TutorProfile/components/ShareTutorProfileCard';
 import { useSettingsLogic } from '../hooks/useSettingsLogic';
 
 const SettingSection = ({ title, icon: Icon, children }: { title: string; icon?: React.ComponentType<any>; children: React.ReactNode }) => (
@@ -258,6 +259,14 @@ export const SettingsClient = () => {
 
           {isTutor && activeTab === 'tutor' && (
             <SettingSection title="Tutoring & Availability Credentials" icon={Briefcase}>
+              <ShareTutorProfileCard
+                tutorId={user?._id}
+                name={user?.name}
+                isApproved={
+                  !(user as any)?.onboardingStatus ||
+                  ['approved', 'completed'].includes((user as any).onboardingStatus)
+                }
+              />
               <TutorProfileFields
                 variant="profile"
                 values={{

@@ -30,6 +30,33 @@ const isTutorApproved = (tutor) => {
   return approvedOnboarding && activeStatus;
 };
 
+// Only these tutorProfile fields are safe to show to anyone with the link.
+// Uploaded documents (certificates, ID scans) stay private.
+const PUBLIC_TUTOR_PROFILE_FIELDS = [
+  "professionalTitle",
+  "qualification",
+  "expertiseSubjects",
+  "skills",
+  "experienceYears",
+  "currentInstitution",
+  "availableDays",
+  "availableTimeSlots",
+  "hourlyRate",
+  "halfHourlyRate",
+  "allowedSessionDurations",
+  "offdays",
+  "teachingMode",
+  "achievements",
+  "bio",
+  "verificationStatus",
+];
+
+const pickPublicTutorProfile = (profile = {}) =>
+  PUBLIC_TUTOR_PROFILE_FIELDS.reduce((acc, field) => {
+    if (profile?.[field] !== undefined) acc[field] = profile[field];
+    return acc;
+  }, {});
+
 const buildPublicTutor = (tutor) => ({
   _id: tutor._id,
   name: tutor.name,
@@ -38,7 +65,7 @@ const buildPublicTutor = (tutor) => ({
   city: tutor.city || "",
   country: tutor.country || "",
   languages: tutor.languages || [],
-  tutorProfile: tutor.tutorProfile || {},
+  tutorProfile: pickPublicTutorProfile(tutor.tutorProfile),
   publicStats: tutor.publicStats || {},
   joinedDate:
     tutor.publicStats?.joinedDate ||
