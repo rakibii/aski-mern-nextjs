@@ -128,7 +128,7 @@ const startServer = async () => {
 
     // Trust proxy for accurate IP addresses. Behind one proxy (default) use 1;
     // when the website forwards /api through its own host to a hosted backend
-    // (e.g. Vercel in front of Render), set TRUST_PROXY_HOPS=2.
+    // (a separate frontend host in front of the backend's own proxy), set TRUST_PROXY_HOPS=2.
     const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS || "1", 10);
     app.set("trust proxy", Number.isInteger(trustProxyHops) && trustProxyHops > 0 ? trustProxyHops : 1);
 
