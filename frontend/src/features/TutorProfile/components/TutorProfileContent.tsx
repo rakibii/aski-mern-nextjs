@@ -31,6 +31,7 @@ import { getPublicTutorProfilePath, shareTutorProfileLink } from './ShareTutorPr
 
 interface PublicTutor {
   _id: string;
+  publicSlug?: string;
   name: string;
   profileImage?: string;
   about?: string;
@@ -80,7 +81,6 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
   const [copied, setCopied] = useState(false);
   const { bookmarkedSet, toggleBookmark } = useTutorBookmarks();
 
-  const isOwner = userData?.user?._id === params?.id;
   const canRequestProposal = !userData?.user || !userData.user.roles?.includes('tutor');
 
   useEffect(() => {
@@ -119,6 +119,9 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
 
     fetchTutor();
   }, [params?.id]);
+
+  // The URL may hold a name slug or an id, so compare against the loaded tutor.
+  const isOwner = Boolean(tutor?._id && userData?.user?._id === String(tutor._id));
 
   const tutorData = useMemo(() => {
     if (!tutor) return null;
@@ -209,8 +212,9 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
   }, [tutor]);
 
   const handleShareProfile = async () => {
-    if (!params?.id) return;
-    const publicUrl = `${window.location.origin}${getPublicTutorProfilePath(params.id)}`;
+    const linkId = tutor?.publicSlug || tutor?._id || params?.id;
+    if (!linkId) return;
+    const publicUrl = `${window.location.origin}${getPublicTutorProfilePath(String(linkId))}`;
     const didCopy = await shareTutorProfileLink(publicUrl, tutor?.name);
     if (didCopy) {
       setCopied(true);
@@ -553,7 +557,7 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
             <div className="grid gap-3">
               <button
                 onClick={() =>
-                  params?.id && router.push(`/user/assignments/request-proposal/${params.id}`)
+                  tutor?._id && router.push(`/user/assignments/request-proposal/${tutor._id}`)
                 }
                 disabled={!canRequestProposal}
                 className="w-full bg-[#C084FC] hover:bg-[#A855F7] text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-purple-100 disabled:opacity-60 disabled:cursor-not-allowed"

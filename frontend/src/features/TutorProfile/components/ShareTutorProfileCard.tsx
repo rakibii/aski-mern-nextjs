@@ -3,8 +3,12 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, Link2, Share2 } from 'lucide-react';
 
-export const getPublicTutorProfilePath = (tutorId: string) =>
-  `/public/tutor-profile/${encodeURIComponent(tutorId)}`;
+// slugOrId is the tutor's name slug (e.g. ashikur-jaman-rakib) or, as a
+// fallback, their id. Both resolve on the public page.
+export const getPublicTutorProfilePath = (slugOrId: string) =>
+  `/tutor/${encodeURIComponent(slugOrId)}`;
+
+const getBaseUrl = () => process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 /**
  * Shares a public tutor profile link: native share sheet where the browser
@@ -51,15 +55,32 @@ const ShareTutorProfileCard = ({ tutorId, name, isApproved = true }: ShareTutorP
   const [origin, setOrigin] = useState('');
   const [copied, setCopied] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
+  const [slug, setSlug] = useState<string | null>(null);
 
   useEffect(() => {
     setOrigin(window.location.origin);
     setCanNativeShare(typeof navigator.share === 'function');
   }, []);
 
+  // Get (or create on first use) the tutor's name-based link slug.
+  useEffect(() => {
+    if (!tutorId) return;
+    let cancelled = false;
+    fetch(`${getBaseUrl()}/api/tutors/me/share-link`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((result) => {
+        const value = result?.data?.slug;
+        if (!cancelled && typeof value === 'string' && value) setSlug(value);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tutorId]);
+
   if (!tutorId) return null;
 
-  const path = getPublicTutorProfilePath(tutorId);
+  const path = getPublicTutorProfilePath(slug || tutorId);
   const url = origin ? `${origin}${path}` : path;
 
   const flashCopied = () => {

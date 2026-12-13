@@ -104,6 +104,16 @@ const userSchema = new mongoose.Schema(
     lastSeen: { type: Date, default: Date.now },
     isActive: { type: Boolean, default: true },
 
+    // Name-based slug for the shareable public tutor link (/tutor/<slug>).
+    // Set once on first share, never changed so old links keep working.
+    publicSlug: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      unique: true,
+      sparse: true,
+    },
+
     // Role-specific Profiles
     studentProfile: { type: StudentProfileSchema, default: {} },
     tutorProfile: { type: TutorProfileSchema, default: {} },

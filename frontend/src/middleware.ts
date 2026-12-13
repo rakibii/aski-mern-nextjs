@@ -9,7 +9,7 @@ const AUTH_PAGES = [
   '/account/verify-email',
 ];
 
-const PUBLIC_PREFIXES = ['/public'];
+const PUBLIC_PREFIXES = ['/public', '/tutor/'];
 const PROTECTED_PREFIXES = ['/user', '/assignment'];
 
 // Helper to decode Base64Url

@@ -4,6 +4,7 @@ import { validateAvailability } from "../utils/tutorAvailability.js";
 import mongoose from "mongoose";
 import { isTeacherSide } from "../utils/authSide.js";
 import { slotTakenFilter } from "../utils/sessionSlots.js";
+import { ensureTutorSlug } from "../utils/tutorSlug.js";
 
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -59,6 +60,7 @@ const pickPublicTutorProfile = (profile = {}) =>
 
 const buildPublicTutor = (tutor) => ({
   _id: tutor._id,
+  publicSlug: tutor.publicSlug || "",
   name: tutor.name,
   profileImage: tutor.profileImage || "",
   about: tutor.about || "",
@@ -282,6 +284,7 @@ class TutorsController {
         baseQuery._id = trimmedIdentifier;
       } else {
         baseQuery.$or = [
+          { publicSlug: trimmedIdentifier.toLowerCase() },
           {
             username: new RegExp(
               `^${escapeRegex(trimmedIdentifier)}$`,
@@ -301,6 +304,7 @@ class TutorsController {
         .select(
           [
             "name",
+            "publicSlug",
             "profileImage",
             "about",
             "city",
@@ -333,6 +337,31 @@ class TutorsController {
       return res.status(500).json({
         success: false,
         error: "Unable to fetch tutor profile",
+        code: "SERVER_ERROR",
+      });
+    }
+  };
+
+  // Returns (and creates on first use) the tutor's name-based share link slug.
+  static getMyShareLink = async (req, res) => {
+    try {
+      const userId = req.user?._id;
+      if (!userId || !req.user?.roles?.includes("tutor")) {
+        return res.status(403).json({
+          success: false,
+          error: "Only tutors have a public profile link",
+          code: "NOT_A_TUTOR",
+        });
+      }
+      const slug = await ensureTutorSlug(userId);
+      return res.status(200).json({
+        success: true,
+        data: { slug, id: String(userId) },
+      });
+    } catch (error) {
+      return res.status(500).json({
+        success: false,
+        error: "Unable to create share link",
         code: "SERVER_ERROR",
       });
     }
