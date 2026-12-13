@@ -270,11 +270,11 @@ const TopNavbar = ({
             alt="Aski"
             width={80}
             height={20}
-            className="h-auto w-20 md:hidden"
+            className="hidden h-auto w-20 min-[360px]:block md:hidden"
             priority
           />
           <div className="hidden min-w-0 md:block">
-            <h1 className="truncate text-lg font-semibold text-gray-900 lg:text-2xl">
+            <h1 className="line-clamp-2 break-words text-lg font-semibold leading-snug text-gray-900 lg:text-2xl">
               {greeting}, {user?.name}!
             </h1>
             <p className="hidden text-gray-600 text-sm mt-1 lg:block">Let&apos;s make today productive!</p>

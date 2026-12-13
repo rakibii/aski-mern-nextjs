@@ -21,7 +21,7 @@ export default function DashboardComponent() {
     <div className="bg-[#f6f6f6]">
       <TopStats assignments={assignments} statusCounts={statusCounts} />
 
-      <div className="mb-12">
+      <div className="mb-8 md:mb-12">
         <UploadProjectForm maxWidth='w-full' />
       </div>
 

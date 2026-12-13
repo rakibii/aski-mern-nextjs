@@ -6,8 +6,8 @@ export default function ProjectSection({ title, assignments, latestStatuses }: a
 
   if (!assignments.length) {
     return (
-      <div className="mb-8 bg-white p-8 rounded-3xl">
-        <h2 className="text-3xl font-bold mb-4">{title}</h2>
+      <div className="mb-6 rounded-3xl bg-white p-5 md:mb-8 md:p-8">
+        <h2 className="mb-4 text-xl font-bold sm:text-2xl xl:text-3xl">{title}</h2>
         <p className="text-center text-gray-500">No results found</p>
       </div>
     );
@@ -17,14 +17,14 @@ export default function ProjectSection({ title, assignments, latestStatuses }: a
   const hasMore = assignments.length > 3;
 
   return (
-    <div className="mb-8 bg-white p-8 rounded-3xl">
-      <div className="flex justify-between mb-4">
-        <h2 className="text-3xl font-bold">{title}</h2>
+    <div className="mb-6 rounded-3xl bg-white p-5 md:mb-8 md:p-8">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="min-w-0 text-xl font-bold sm:text-2xl xl:text-3xl">{title}</h2>
 
         {hasMore && (
           <button
             onClick={() => router.push('/user/assignments')}
-            className="text-primary-600 text-sm"
+            className="shrink-0 text-sm text-primary-600"
           >
             View All
           </button>

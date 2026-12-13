@@ -63,9 +63,9 @@ const TutorDashboard = ({ user }: { user: any }) => {
     iconClass: string;
     trend?: string;
   }) => (
-    <div className={`rounded-[2rem] p-6 relative overflow-hidden ${colorClass}`}>
-      <div className="flex justify-between items-start mb-4">
-        <div>
+    <div className={`rounded-[2rem] p-5 sm:p-6 relative overflow-hidden ${colorClass}`}>
+      <div className="flex justify-between items-start gap-2 mb-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <div className={`p-2 rounded-full ${iconClass} bg-opacity-20`}>
               <DollarSign size={16} className={iconClass.replace('bg-', 'text-')} />
@@ -74,7 +74,7 @@ const TutorDashboard = ({ user }: { user: any }) => {
           </div>
           <h3 className="text-2xl font-bold text-gray-900">{value}</h3>
         </div>
-        <button className="p-1 hover:bg-black/5 rounded-full transition-colors">
+        <button className="shrink-0 p-1 hover:bg-black/5 rounded-full transition-colors">
           <MoreVertical size={20} className="text-gray-500" />
         </button>
       </div>
@@ -115,24 +115,24 @@ const TutorDashboard = ({ user }: { user: any }) => {
   const ProjectCard = ({ assignment }: { assignment: Assignment }) => {
     const progress = getProgressPercent(assignment.status);
     return (
-      <div className="bg-white rounded-[2rem] p-6 border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-        <div className="flex justify-between items-start mb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">
+      <div className="bg-white rounded-[2rem] p-5 sm:p-6 border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+        <div className="flex justify-between items-start gap-2 mb-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="w-10 h-10 shrink-0 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">
               {assignment.title.substring(0, 2).toUpperCase()}
             </div>
-            <div>
-              <h4 className="font-bold text-gray-900">{assignment.title}</h4>
-              <p className="text-xs text-gray-500">{assignment.subject}</p>
+            <div className="min-w-0">
+              <h4 className="line-clamp-2 break-words font-bold text-gray-900">{assignment.title}</h4>
+              <p className="truncate text-xs text-gray-500">{assignment.subject}</p>
             </div>
           </div>
-          <button className="p-1 text-gray-400 hover:text-gray-600">
+          <button className="shrink-0 p-1 text-gray-400 hover:text-gray-600">
             <MoreVertical size={18} />
           </button>
         </div>
 
-        <div className="flex items-center justify-between mb-4">
-          <div>
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="min-w-0">
             <p className="text-xs text-gray-400">Budget</p>
             <p className="font-bold text-gray-900">
               {formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}
@@ -140,7 +140,7 @@ const TutorDashboard = ({ user }: { user: any }) => {
           </div>
           <div className="text-right">
             <p className="text-xs text-gray-400">Deadline</p>
-            <p className="font-bold text-gray-900 text-sm">
+            <p className="whitespace-nowrap font-bold text-gray-900 text-sm">
               {format(new Date(assignment.deadline), 'MMM d, yyyy')}
             </p>
           </div>
@@ -158,13 +158,15 @@ const TutorDashboard = ({ user }: { user: any }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8 font-sans">
+    // Layout follows the width this panel actually gets (container queries),
+    // since the sidebar and calendar take part of the screen.
+    <div className="@container bg-gray-50 py-2 sm:p-4 lg:p-8 font-sans">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-            <p className="text-gray-500">Welcome back, {user?.name}</p>
+        <div className="flex flex-col @xl:flex-row justify-between items-start @xl:items-center mb-6 sm:mb-8 gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Dashboard</h1>
+            <p className="break-words text-gray-500">Welcome back, {user?.name}</p>
           </div>
           <div className="flex items-center gap-3">
             <button className="p-2 bg-white border border-gray-200 rounded-xl hover:bg-gray-50">
@@ -185,7 +187,7 @@ const TutorDashboard = ({ user }: { user: any }) => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 @xl:grid-cols-2 @5xl:grid-cols-3 gap-4 sm:gap-6">
             {/* Stat Card as a summary */}
             <StatCard
               title="Active Projects"
@@ -202,13 +204,13 @@ const TutorDashboard = ({ user }: { user: any }) => {
             ))}
 
             {(ongoingLoading || availableLoading) && ongoingProjects.length === 0 && (
-              <div className="col-span-1 md:col-span-2 flex flex-col items-center justify-center p-8 bg-white rounded-[2rem] border border-dashed border-gray-200">
+              <div className="col-span-1 @xl:col-span-2 flex flex-col items-center justify-center p-8 bg-white rounded-[2rem] border border-dashed border-gray-200">
                 <div className="text-sm text-gray-500">Loading projects...</div>
               </div>
             )}
 
             {!ongoingLoading && ongoingProjects.length === 0 && (
-              <div className="col-span-1 md:col-span-2 flex flex-col items-center justify-center p-8 bg-white rounded-[2rem] border border-dashed border-gray-300">
+              <div className="col-span-1 @xl:col-span-2 flex flex-col items-center justify-center p-8 text-center bg-white rounded-[2rem] border border-dashed border-gray-300">
                 <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mb-3">
                   <Briefcase className="text-gray-400" />
                 </div>
@@ -223,7 +225,7 @@ const TutorDashboard = ({ user }: { user: any }) => {
 
         {/* Market / Available Assignments Section */}
         <div>
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+          <div className="flex flex-col @xl:flex-row justify-between items-start @xl:items-center mb-6 gap-4">
             <div>
               <h2 className="text-xl font-bold text-gray-900">Available Assignments</h2>
               <p className="text-sm text-gray-500">Latest opportunities for you</p>
@@ -239,23 +241,66 @@ const TutorDashboard = ({ user }: { user: any }) => {
           </div>
 
           <div className="bg-white rounded-[2rem] shadow-sm border border-gray-100 overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Narrow panels (phones, tablets): one row per assignment, no sideways scrolling. */}
+            <ul className="divide-y divide-gray-100 @2xl:hidden">
+              {availableAssignments.slice(0, 10).map((assignment) => (
+                <li key={assignment._id}>
+                  <Link
+                    href={`/user/assignments/view-details/${assignment._id}`}
+                    className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-gray-50"
+                  >
+                    <div className="w-10 h-10 shrink-0 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 font-bold text-xs group-hover:bg-black group-hover:text-white transition-colors">
+                      {assignment.title.substring(0, 1).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="line-clamp-2 break-words text-sm font-bold text-gray-900">
+                        {assignment.title}
+                      </div>
+                      <div className="truncate text-xs text-gray-500">
+                        {assignment.subject} · {assignment.priority} Priority
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        <span className="font-bold text-green-600">
+                          {formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}
+                        </span>
+                        <span className="flex items-center text-gray-500">
+                          <Clock size={12} className="mr-1" />
+                          {format(new Date(assignment.deadline), 'MMM d')}
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowUpRight size={20} className="shrink-0 text-gray-400 group-hover:text-black" />
+                  </Link>
+                </li>
+              ))}
+
+              {availableLoading && (
+                <li className="px-4 py-8 text-center text-gray-500">Loading available assignments...</li>
+              )}
+
+              {!availableLoading && availableAssignments.length === 0 && (
+                <li className="px-4 py-8 text-center text-gray-500">No available assignments found.</li>
+              )}
+            </ul>
+
+            {/* Wider panels: the table. */}
+            <div className="hidden overflow-x-auto @2xl:block">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-100">
-                    <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 @4xl:px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                       Assignment
                     </th>
-                    <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 @4xl:px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                       Subject
                     </th>
-                    <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 @4xl:px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                       Budget
                     </th>
-                    <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 @4xl:px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                       Deadline
                     </th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 @4xl:px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">
                       Action
                     </th>
                   </tr>
@@ -263,13 +308,13 @@ const TutorDashboard = ({ user }: { user: any }) => {
                 <tbody className="divide-y divide-gray-100">
                   {availableAssignments.slice(0, 10).map((assignment) => (
                     <tr key={assignment._id} className="hover:bg-gray-50 transition-colors group">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 font-bold text-xs group-hover:bg-black group-hover:text-white transition-colors">
+                      <td className="px-4 @4xl:px-6 py-4">
+                        <div className="flex min-w-[12rem] items-center gap-3">
+                          <div className="w-10 h-10 shrink-0 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 font-bold text-xs group-hover:bg-black group-hover:text-white transition-colors">
                             {assignment.title.substring(0, 1).toUpperCase()}
                           </div>
-                          <div>
-                            <div className="text-sm font-bold text-gray-900">
+                          <div className="min-w-0">
+                            <div className="line-clamp-2 break-words text-sm font-bold text-gray-900">
                               {assignment.title}
                             </div>
                             <div className="text-xs text-gray-500">
@@ -278,23 +323,23 @@ const TutorDashboard = ({ user }: { user: any }) => {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-4 @4xl:px-6 py-4">
                         <span className="text-sm font-medium text-gray-700">
                           {assignment.subject}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-4 @4xl:px-6 py-4 whitespace-nowrap">
                         <span className="text-sm font-bold text-green-600">
                           {formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
+                      <td className="px-4 @4xl:px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center text-sm text-gray-500">
                           <Clock size={14} className="mr-1" />
                           {format(new Date(assignment.deadline), 'MMM d')}
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                      <td className="px-4 @4xl:px-6 py-4 whitespace-nowrap text-right">
                         <Link
                           href={`/user/assignments/view-details/${assignment._id}`}
                           className="text-gray-400 hover:text-black transition-colors inline-block"

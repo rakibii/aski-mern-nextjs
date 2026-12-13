@@ -1,4 +1,5 @@
 import React from 'react';
+import { cn } from '@/lib/utils';
 
 type RoleKind = 'teacher' | 'student';
 
@@ -44,9 +45,13 @@ export const RoleBadge = ({ roles, className = '', onDark = false }: RoleBadgePr
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-5 ${
-        onDark ? tone.chipOnDark : tone.chip
-      } ${className}`}
+      // cn() lets a caller's class (e.g. "hidden sm:inline-flex") replace the
+      // default display instead of fighting it.
+      className={cn(
+        'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-5',
+        onDark ? tone.chipOnDark : tone.chip,
+        className
+      )}
     >
       {tone.label}
     </span>
