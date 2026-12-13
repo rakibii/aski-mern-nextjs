@@ -216,6 +216,13 @@ export const useSocket = (events: SocketEvents = {}): UseSocketReturn => {
     ];
     handlers.forEach(([event, handler]) => socket.on(event, handler));
 
+    // The server sends who is online only when the connection opens. If it
+    // was already open (another part of the page opened it first), this
+    // component missed that list, so ask for it now.
+    if (socket.connected && eventsRef.current.onOnlineUsers) {
+      socket.emit('get_online_users');
+    }
+
     return () => {
       handlers.forEach(([event, handler]) => socket.off(event, handler));
       socketRef.current = null;
