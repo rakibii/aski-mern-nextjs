@@ -48,7 +48,7 @@ export default function HireTutorsSection() {
 
   if (loading) {
     return (
-      <div className="mb-12 bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm">
+      <div className="@container mb-8 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm md:mb-12 md:p-8">
         <div className="flex justify-between items-center mb-6">
           <div className="space-y-2">
             <div className="h-6 w-48 bg-gray-100 rounded-lg animate-pulse" />
@@ -56,7 +56,7 @@ export default function HireTutorsSection() {
           </div>
           <div className="h-10 w-24 bg-gray-100 rounded-xl animate-pulse" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @xl:gap-6 @4xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="border border-gray-100 rounded-2xl p-6 space-y-4 animate-pulse">
               <div className="flex gap-4">
@@ -80,11 +80,11 @@ export default function HireTutorsSection() {
   }
 
   return (
-    <div className="mb-12 bg-white p-6 md:p-8 rounded-3xl border border-gray-100 shadow-sm">
+    <div className="@container mb-8 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm md:mb-12 md:p-8">
       {/* Section Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-        <div>
-          <h2 className="text-xl md:text-2xl font-extrabold text-gray-900 tracking-tight flex items-center gap-2">
+      <div className="mb-6 flex flex-col items-start justify-between gap-4 @2xl:flex-row @2xl:items-center">
+        <div className="min-w-0">
+          <h2 className="flex flex-wrap items-center gap-2 text-xl font-extrabold tracking-tight text-gray-900 md:text-2xl">
             Featured Tutors & Experts
             <span className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700">
               Top Rated
@@ -96,7 +96,7 @@ export default function HireTutorsSection() {
         </div>
         <button
           onClick={() => router.push('/user/tutors')}
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-purple-600 hover:text-purple-700 transition-colors group"
+          className="group inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-purple-600 transition-colors hover:text-purple-700"
         >
           View All Tutors
           <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -104,7 +104,7 @@ export default function HireTutorsSection() {
       </div>
 
       {/* Featured Tutors Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @xl:gap-6 @4xl:grid-cols-3">
         {tutors.map((tutor) => {
           const rating = tutor.publicStats?.averageRating || 5.0;
           const reviews = tutor.publicStats?.totalReviews || 0;
@@ -116,7 +116,7 @@ export default function HireTutorsSection() {
           return (
             <div
               key={tutor.id || tutor._id}
-              className="group relative bg-white border border-gray-100 rounded-2xl p-6 transition-all duration-300 hover:shadow-lg hover:-translate-y-1 flex flex-col h-full"
+              className="group relative bg-white border border-gray-100 rounded-2xl p-5 sm:p-6 transition-all duration-300 hover:shadow-lg hover:-translate-y-1 flex flex-col h-full"
             >
               {/* Header Info */}
               <div className="flex gap-4 items-start mb-4">

@@ -49,23 +49,25 @@ const GenericUserContentSkeleton = () => (
 );
 
 const StatCardsSkeleton = () => (
-  <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-    {Array.from({ length: 4 }).map((_, index) => (
-      <div key={index} className="rounded-3xl bg-white p-8">
-        <div className="flex items-center gap-4">
-          <Skeleton className="h-10 w-10 rounded-xl" />
-          <div className="space-y-2">
-            <Skeleton className="h-7 w-12" />
-            <Skeleton className="h-4 w-20" />
+  <div className="@container">
+    <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4 @3xl:gap-4">
+      {Array.from({ length: 4 }).map((_, index) => (
+        <div key={index} className="rounded-2xl bg-white p-4 @6xl:rounded-3xl @6xl:p-6">
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-xl" />
+            <div className="space-y-2">
+              <Skeleton className="h-7 w-12" />
+              <Skeleton className="h-4 w-16" />
+            </div>
           </div>
         </div>
-      </div>
-    ))}
+      ))}
+    </div>
   </div>
 );
 
 const UploadFormSkeleton = () => (
-  <div className="rounded-3xl bg-white p-8 shadow-sm">
+  <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-8">
     <div className="space-y-4">
       <Skeleton className="h-8 w-48" />
       <div className="grid gap-4 md:grid-cols-2">
@@ -109,7 +111,7 @@ const ProjectRowSkeleton = () => (
 );
 
 const ProjectSectionSkeleton = () => (
-  <div className="rounded-3xl bg-white p-8 shadow-sm">
+  <div className="rounded-3xl bg-white p-5 shadow-sm md:p-8">
     <div className="mb-4 flex items-center justify-between gap-3">
       <div className="flex items-center gap-4">
         <Skeleton className="h-8 w-52" />
@@ -242,7 +244,7 @@ export const StudentDashboardContentSkeleton = () => (
 );
 
 export const TutorDashboardContentSkeleton = () => (
-  <div className="space-y-10 rounded-[2rem] bg-gray-50 p-4 md:p-8">
+  <div className="@container space-y-10 rounded-[2rem] bg-gray-50 py-2 sm:p-4 lg:p-8">
     <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
       <div className="space-y-2">
         <Skeleton className="h-9 w-40" />
@@ -259,7 +261,7 @@ export const TutorDashboardContentSkeleton = () => (
         <Skeleton className="h-7 w-44" />
         <Skeleton className="h-5 w-20" />
       </div>
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 @xl:grid-cols-2 @5xl:grid-cols-3">
         <TutorStatCardSkeleton />
         <TutorProjectCardSkeleton />
         <TutorProjectCardSkeleton />
@@ -284,11 +286,11 @@ export const TutorDashboardContentSkeleton = () => (
 
 export const DashboardPageSkeleton = () => (
   <div className="w-full">
-    <div className="flex flex-col gap-6 lg:flex-row">
-      <div className="flex-1">
+    <div className="flex flex-col gap-6 xl:flex-row">
+      <div className="min-w-0 flex-1">
         <StudentDashboardContentSkeleton />
       </div>
-      <div className="w-full space-y-6 md:w-80">
+      <div className="w-full space-y-6 xl:w-80">
         <DashboardCalendarSkeleton />
       </div>
     </div>
