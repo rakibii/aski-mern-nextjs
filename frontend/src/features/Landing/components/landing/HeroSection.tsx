@@ -89,7 +89,9 @@ export const HeroSection = () => {
                   <Icon className="h-5 w-5" strokeWidth={2.2} />
                 </span>
                 <span className="text-left leading-tight">
-                  <span className="block text-sm sm:text-base font-semibold text-gray-900">{title}</span>
+                  <span className="block text-sm sm:text-base font-semibold text-gray-900">
+                    {title}
+                  </span>
                   <span className="block text-xs sm:text-[13px] text-gray-500">{sub}</span>
                 </span>
               </li>
