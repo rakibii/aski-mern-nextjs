@@ -1,7 +1,6 @@
 import mongoose from "mongoose";
 import SessionModel from "../models/Session.js";
 import UserModel from "../models/User.js";
-import ChatModel from "../models/Chat.js";
 import TransactionModel from "../models/Transaction.js";
 import NotificationModel from "../models/Notification.js";
 import PlatformSettingsModel from "../models/PlatformSettings.js";
@@ -341,7 +340,6 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
   const UserRepo = deps.UserModel || UserModel;
   const TransactionRepo = deps.TransactionModel || TransactionModel;
   const InvoiceRepo = deps.PaymentInvoiceModel || PaymentInvoiceModel;
-  const ChatRepo = deps.ChatModel || ChatModel;
   const mongooseRepo = deps.mongoose || mongoose;
   const findSessionIdFn = deps.findSessionIdByInvoiceIdFn || findSessionIdByInvoiceId;
   const emitNotificationFn = deps.emitSessionPaymentNotificationFn || emitSessionPaymentNotification;
@@ -459,14 +457,6 @@ export const verifyAndApplySessionPayment = async ({ invoiceId, source, app, dep
           { session: txnSession }
         );
         if (!walletUpdate?.matchedCount) throw new Error("Student wallet update failed");
-
-        if (after.chat) {
-          await ChatRepo.updateOne(
-            { _id: after.chat },
-            { $set: { isLockedUntil: after.scheduledTime } },
-            { session: txnSession }
-          );
-        }
       }
 
       if (didTransitionToPaid || unappliedReason) {

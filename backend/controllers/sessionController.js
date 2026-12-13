@@ -448,11 +448,6 @@ class SessionController {
         throw saveError;
       }
 
-      // Only a paid session locks the chat until it starts.
-      if (session.chat && session.paymentStatus === "paid") {
-        await ChatModel.updateOne({ _id: session.chat }, { $set: { isLockedUntil: scheduledTime } });
-      }
-
       return res.status(200).json({
         success: true,
         message: "Session modified successfully!",

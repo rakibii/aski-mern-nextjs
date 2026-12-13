@@ -257,10 +257,10 @@ class ChatController {
       const pageNumber = Math.max(1, Number(page) || 1);
       const limitNumber = Math.min(Math.max(1, Number(limit) || 20), 500);
 
-      // A chat lock that has ended is cleared, so the chat window stops
-      // treating the chat as locked.
+      // Booked sessions no longer lock a chat. Clear any lock left from before,
+      // so the chat window stops showing a countdown.
       await ChatModel.updateMany(
-        { 'participants.user': userId, isLockedUntil: { $lte: new Date() } },
+        { 'participants.user': userId, isLockedUntil: { $exists: true } },
         { $unset: { isLockedUntil: '' } }
       );
 
