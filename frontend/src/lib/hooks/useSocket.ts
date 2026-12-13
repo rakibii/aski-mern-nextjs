@@ -66,6 +66,33 @@ let sharedSocket: Socket | null = null;
 let consumerCount = 0;
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Who is online, kept for the whole tab. The server sends the full list only
+// once, right after connecting. A page that starts listening later (the chat
+// page, opened after the navbar already connected) would miss it and show
+// everyone as offline, so each new listener gets this copy straight away.
+let onlineSnapshot: Map<string, any> | null = null;
+
+const trackPresence = (socket: Socket) => {
+  socket.on('online_users', (data: { users?: any[] }) => {
+    onlineSnapshot = new Map();
+    (data?.users || []).forEach((user) => {
+      if (user?._id) onlineSnapshot!.set(String(user._id), user);
+    });
+  });
+  socket.on('user_online', (data: { userId?: string; userData?: any }) => {
+    if (!onlineSnapshot || !data?.userId) return;
+    onlineSnapshot.set(String(data.userId), { ...(data.userData || {}), _id: String(data.userId) });
+  });
+  socket.on('user_offline', (data: { userId?: string }) => {
+    if (!onlineSnapshot || !data?.userId) return;
+    onlineSnapshot.delete(String(data.userId));
+  });
+  socket.on('disconnect', () => {
+    // The server sends a fresh list when we reconnect
+    onlineSnapshot = null;
+  });
+};
+
 const socketUrl = () =>
   process.env.NEXT_PUBLIC_SOCKET_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
@@ -122,6 +149,8 @@ const createSocket = (): Socket => {
       });
   });
 
+  trackPresence(socket);
+
   return socket;
 };
 
@@ -146,6 +175,7 @@ const closeSharedSocket = () => {
     sharedSocket.removeAllListeners();
     sharedSocket.disconnect();
     sharedSocket = null;
+    onlineSnapshot = null;
   }
 };
 
@@ -216,11 +246,9 @@ export const useSocket = (events: SocketEvents = {}): UseSocketReturn => {
     ];
     handlers.forEach(([event, handler]) => socket.on(event, handler));
 
-    // The server sends who is online only when the connection opens. If it
-    // was already open (another part of the page opened it first), this
-    // component missed that list, so ask for it now.
-    if (socket.connected && eventsRef.current.onOnlineUsers) {
-      socket.emit('get_online_users');
+    // The connection may already be open, with the online list already sent
+    if (socket.connected && onlineSnapshot) {
+      eventsRef.current.onOnlineUsers?.({ users: Array.from(onlineSnapshot.values()) });
     }
 
     return () => {
