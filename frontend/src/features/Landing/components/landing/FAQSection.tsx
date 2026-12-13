@@ -3,23 +3,38 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Minus } from 'lucide-react';
 import { SectionTitle } from './LandingPageComponents';
 
-const AccordionItem = ({ question, answer }: { question: string; answer: string }) => {
+const AccordionItem = ({
+  id,
+  question,
+  answer,
+}: {
+  id: string;
+  question: string;
+  answer: string;
+}) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <div className="border-b border-gray-100 py-4">
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex justify-between items-center w-full text-left"
+        aria-expanded={isOpen}
+        aria-controls={id}
+        className="flex justify-between items-center gap-4 w-full text-left"
       >
         <span className="font-semibold text-gray-900">{question}</span>
-        <span className="p-2 rounded-full hover:bg-gray-100 transition-colors">
+        <span
+          aria-hidden="true"
+          className="p-2 shrink-0 rounded-full hover:bg-gray-100 transition-colors"
+        >
           {isOpen ? <Minus size={16} /> : <Plus size={16} />}
         </span>
       </button>
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            id={id}
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -54,12 +69,12 @@ export const FAQSection = () => {
   ];
 
   return (
-    <section className="py-16 sm:py-24 px-4 bg-gray-50">
+    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-gray-50">
       <div className="max-w-3xl mx-auto">
         <SectionTitle title="Frequently Asked Questions" />
-        <div className="bg-white p-8 rounded-[2rem] shadow-sm">
+        <div className="bg-white px-5 py-3 sm:px-8 sm:py-5 rounded-3xl sm:rounded-[2rem] shadow-sm border border-gray-100">
           {faqs.map((item, i) => (
-            <AccordionItem key={i} question={item.q} answer={item.a} />
+            <AccordionItem key={i} id={`faq-${i}`} question={item.q} answer={item.a} />
           ))}
         </div>
       </div>

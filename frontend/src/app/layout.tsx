@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import StoreProvider from './StoreProvider';
 import './globals.css';
 import { Poppins, Orbitron, Dancing_Script, Space_Grotesk } from 'next/font/google';
@@ -28,10 +28,48 @@ const orbitron = Orbitron({
   variable: '--font-orbitron',
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://aski.study';
+const SITE_DESCRIPTION =
+  'Aski connects students with verified tutors for assignment help, project support and 1-on-1 learning. Post a task, compare offers and pay only when you are happy.';
+
 export const metadata: Metadata = {
-  title: 'Aski',
-  description:
-    'Connect with top-rated tutors for personalized assignment help, project support, and 1-on-1 learning.',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: 'Aski | Expert tutors for assignments and 1-on-1 learning',
+    template: '%s | Aski',
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: 'Aski',
+  keywords: [
+    'tutoring',
+    'online tutors',
+    'assignment help',
+    'homework help',
+    'project support',
+    '1-on-1 tutoring',
+    'Aski',
+  ],
+  openGraph: {
+    type: 'website',
+    siteName: 'Aski',
+    locale: 'en_US',
+    url: '/',
+    title: 'Aski | Expert tutors for assignments and 1-on-1 learning',
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Aski | Expert tutors for assignments and 1-on-1 learning',
+    description: SITE_DESCRIPTION,
+  },
+  robots: { index: true, follow: true },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#ffffff',
+  width: 'device-width',
+  initialScale: 1,
 };
 
 import NextTopLoader from 'nextjs-toploader';
@@ -40,7 +78,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${spaceGrotesk.variable} ${poppins.variable} ${orbitron.variable} ${dancingScript.variable}`}
+      className={`scroll-smooth ${spaceGrotesk.variable} ${poppins.variable} ${orbitron.variable} ${dancingScript.variable}`}
     >
       <body className="bg-background font-sans">
         <StoreProvider>
