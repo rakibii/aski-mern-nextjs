@@ -73,6 +73,46 @@ export const imageFileFilter = (req, file, cb) => {
     cb(new Error("Invalid file type. Only image uploads are allowed."), false);
 };
 
+const allowedTutorDocumentMimeTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/pdf"
+];
+
+export const tutorDocumentFileFilter = (req, file, cb) => {
+    if (allowedTutorDocumentMimeTypes.includes(file.mimetype)) {
+        return cb(null, true);
+    }
+    cb(new Error("Invalid file type. Only images and PDF files are allowed."), false);
+};
+
+// Documents and images for proposals. SVG is left out: files are served
+// publicly from S3, and an SVG can carry script.
+const allowedProposalMimeTypes = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain',
+    'text/csv',
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/gif',
+    'image/webp'
+];
+
+export const proposalFileFilter = (req, file, cb) => {
+    if (allowedProposalMimeTypes.includes(file.mimetype)) {
+        return cb(null, true);
+    }
+    cb(new Error(`File type ${file.mimetype} is not allowed. Please upload documents or images only.`), false);
+};
+
 // const fileFilter = (req, file, cb) => {
 //     const allowedMimes = [
 //         'image/jpeg',
@@ -156,11 +196,14 @@ const uploadsNotSetUp = {
     }
 };
 
-const storageFor = (folder, makeKey) => {
+export const storageFor = (folder, makeKey) => {
     if (isS3Configured()) {
         return multerS3({
             s3: s3,
             bucket: process.env.AWS_S3_BUCKET,
+            // Without this S3 stores every file as application/octet-stream,
+            // so PDFs and images download instead of opening in the browser.
+            contentType: multerS3.AUTO_CONTENT_TYPE,
             metadata: function (req, file, cb) {
                 cb(null, { fieldName: file.fieldname });
             },
@@ -185,6 +228,10 @@ if (!isS3Configured()) {
 
 const uniqueName = () => Date.now() + '-' + Math.round(Math.random() * 1E9);
 
+// Name and public URL of a stored file, whether it went to S3 or local disk.
+export const storedFileName = (file) => file.filename || path.basename(file.key || '');
+export const storedFileUrl = (file) => file.location;
+
 export const uploadProfile = multer({
     storage: storageFor('profiles', (file) =>
         `profiles/${file.fieldname}-${uniqueName()}${path.extname(file.originalname)}`),
@@ -204,4 +251,21 @@ export const uploadChatFiles = multer({
         `chat-files/${uniqueName()}${path.extname(file.originalname)}`),
     fileFilter: assignmentFileFilter, // Using permissive filter to allow videos/docs
     limits: { fileSize: 50 * 1024 * 1024 } // 50MB for videos
+});
+
+export const uploadTutorDocuments = multer({
+    storage: storageFor('tutor-documents', (file) =>
+        `tutor-documents/${uniqueName()}${path.extname(file.originalname || '').toLowerCase()}`),
+    fileFilter: tutorDocumentFileFilter,
+    limits: { fileSize: 10 * 1024 * 1024 } // 10MB
+});
+
+export const uploadProposalFiles = multer({
+    storage: storageFor('proposals', (file) =>
+        `proposals/proposal-${uniqueName()}${path.extname(file.originalname || '').toLowerCase()}`),
+    fileFilter: proposalFileFilter,
+    limits: {
+        fileSize: 25 * 1024 * 1024, // 25MB per file
+        files: 5
+    }
 });
