@@ -65,7 +65,7 @@ export const LandingFooter = () => {
             </div>
             <div className="space-y-4">
               <h3 className="text-white font-bold">Support</h3>
-              <Link href="/#resources" className="block hover:text-white transition-colors">
+              <Link href="/faq" className="block hover:text-white transition-colors">
                 FAQ
               </Link>
               <a
