@@ -1,72 +1,14 @@
 import express from 'express';
 import multer from 'multer';
-import path from 'path';
-import fs from 'fs';
 import ProposalController from '../controllers/proposalController.js';
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import sanitizeInput from '../middlewares/sanitizeInput.js';
+import { uploadProposalFiles } from '../config/s3Config.js';
 
 const router = express.Router();
 
-// Ensure upload directory exists
-const ensureUploadDirs = () => {
-  const dir = 'uploads/proposals';
-  
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-};
-
-ensureUploadDirs();
-
-// Configure multer for proposal file uploads
-const proposalStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, 'uploads/proposals/');
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, `proposal-${uniqueSuffix}${path.extname(file.originalname)}`);
-  }
-});
-
-// File filter for proposals (documents, images, portfolios)
-const proposalFileFilter = (req, file, cb) => {
-  // Allow common document and image formats
-  const allowedMimes = [
-    'application/pdf',
-    'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/vnd.ms-excel',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.ms-powerpoint',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    'text/plain',
-    'text/csv',
-    'image/jpeg',
-    'image/jpg',
-    'image/png',
-    'image/gif',
-    'image/webp',
-    'image/svg+xml'
-  ];
-
-  if (allowedMimes.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(new Error(`File type ${file.mimetype} is not allowed. Please upload documents or images only.`), false);
-  }
-};
-
-const uploadProposalFiles = multer({
-  storage: proposalStorage,
-  limits: {
-    fileSize: 25 * 1024 * 1024, // 25MB limit per file
-    files: 5 // Maximum 5 files per proposal
-  },
-  fileFilter: proposalFileFilter
-});
+// Proposal attachments are stored in S3 (see config/s3Config.js).
 
 // Apply middleware to all routes
 router.use(AccessTokenAutoRefresh);
