@@ -57,7 +57,7 @@ const nextConfig = {
       },
       {
         protocol: "https",
-        hostname: "*.amazonaws.com",
+        hostname: "**.amazonaws.com",
         port: "",
         pathname: "/**",
       },
