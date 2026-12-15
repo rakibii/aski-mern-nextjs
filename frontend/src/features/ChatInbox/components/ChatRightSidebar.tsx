@@ -17,8 +17,11 @@ import {
   Laptop,
   Pencil,
   Star,
-  ArrowLeft
+  ArrowLeft,
+  AlertTriangle,
 } from 'lucide-react';
+import Link from 'next/link';
+import OverdueBanner from '@/features/AssignmentDetails/components/OverdueBanner';
 import { useChatContext } from '@/contexts/ChatContext';
 import { useGetChatAssignmentsQuery } from '@/lib/services/chat';
 import { useGetUserQuery } from '@/lib/services/auth';
@@ -47,18 +50,32 @@ const ChatRightSidebar = ({
   const isTutor = currentUser?.roles?.includes('tutor');
 
   // Fetch active assignments for this chat
-  const { data: assignmentsResponse } = useGetChatAssignmentsQuery(
+  const { data: assignmentsResponse, refetch: refetchAssignments } = useGetChatAssignmentsQuery(
     selectedChat?._id || '',
     { skip: !selectedChat }
   );
   const activeAssignments = assignmentsResponse?.data || [];
 
-  // Sort assignments: closest deadline first (most urgent)
+  // Sort assignments: overdue first, then closest deadline (most urgent)
   const sortedAssignments = [...activeAssignments].sort((a: any, b: any) => {
+    const aOverdue = a.status === 'overdue' ? 0 : 1;
+    const bOverdue = b.status === 'overdue' ? 0 : 1;
+    if (aOverdue !== bOverdue) return aOverdue - bOverdue;
     if (!a.deadline) return 1;
     if (!b.deadline) return -1;
     return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
   });
+  const overdueCount = sortedAssignments.filter((a: any) => a.status === 'overdue').length;
+
+  // The chat's "Overdue" badge opens this panel on that assignment.
+  useEffect(() => {
+    const handleFocus = (event: Event) => {
+      const assignmentId = (event as CustomEvent).detail;
+      if (assignmentId) setExpandedAssignmentId(String(assignmentId));
+    };
+    window.addEventListener('focus-chat-assignment', handleFocus);
+    return () => window.removeEventListener('focus-chat-assignment', handleFocus);
+  }, []);
 
   useEffect(() => {
     // Expand the closest deadline assignment by default
@@ -329,15 +346,25 @@ const ChatRightSidebar = ({
           <div className="p-4 border-b border-gray-100">
             <h5 className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2.5">
               Active Tasks & Assignments ({sortedAssignments.length})
+              {overdueCount > 0 && (
+                <span className="ml-1.5 text-red-600">· {overdueCount} overdue</span>
+              )}
             </h5>
             <div className="space-y-2">
               {sortedAssignments.map((item: any, idx: number) => {
                 const isExpanded = expandedAssignmentId === item._id;
-                
+                const isOverdue = item.status === 'overdue';
+                const isItemStudent = String(item.student?._id || item.student) === String(currentUserId);
+                const isItemTutor =
+                  String(item.assignedTutor?._id || item.assignedTutor) === String(currentUserId);
+
                 // Dynamic progress percent calculation
                 let progressPercent = 15;
                 let progressBarColor = 'bg-indigo-600';
-                if (item.status === 'completed') {
+                if (isOverdue) {
+                  progressPercent = 60;
+                  progressBarColor = 'bg-red-500';
+                } else if (item.status === 'completed') {
                   progressPercent = 100;
                   progressBarColor = 'bg-emerald-500';
                 } else if (item.status === 'in_progress') {
@@ -353,8 +380,12 @@ const ChatRightSidebar = ({
                     key={item._id}
                     className={`rounded-2xl border transition-all duration-200 ${
                       isExpanded
-                        ? 'border-indigo-200 bg-indigo-50/20 p-4 shadow-sm'
-                        : 'border-gray-100 bg-white hover:bg-gray-50/50 p-3'
+                        ? isOverdue
+                          ? 'border-red-200 bg-red-50/20 p-4 shadow-sm'
+                          : 'border-indigo-200 bg-indigo-50/20 p-4 shadow-sm'
+                        : isOverdue
+                          ? 'border-red-200 bg-white hover:bg-red-50/40 p-3'
+                          : 'border-gray-100 bg-white hover:bg-gray-50/50 p-3'
                     }`}
                   >
                     <button
@@ -362,15 +393,29 @@ const ChatRightSidebar = ({
                       className="w-full flex items-start justify-between text-left gap-2"
                     >
                       <div className="min-w-0 flex-1">
-                        <span className="text-xs font-bold text-gray-900 block truncate leading-tight">
-                          {item.title || 'Assignment'}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-bold text-gray-900 block truncate leading-tight">
+                            {item.title || 'Assignment'}
+                          </span>
+                          {isOverdue && (
+                            <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-red-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-700 ring-1 ring-inset ring-red-200">
+                              <AlertTriangle className="h-2.5 w-2.5" />
+                              Overdue
+                            </span>
+                          )}
+                        </div>
                         {!isExpanded && (
                           <div className="flex items-center gap-2 mt-1">
                             <span className="text-[10px] text-gray-400 uppercase font-bold">
                               Budget: ${item.budget ?? item.estimatedCost ?? 0}
                             </span>
-                            <span className="text-[10px] text-indigo-500 font-semibold">• {progressPercent}% Done</span>
+                            {isOverdue ? (
+                              <span className="text-[10px] text-red-600 font-semibold">
+                                • Due {item.deadline ? format(new Date(item.deadline), 'MMM dd') : 'date passed'}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-indigo-500 font-semibold">• {progressPercent}% Done</span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -389,11 +434,25 @@ const ChatRightSidebar = ({
                           </p>
                         )}
                         
+                        {/* Overdue: extend the deadline, answer an extension, or cancel for a refund */}
+                        {isOverdue && (
+                          <OverdueBanner
+                            compact
+                            assignment={item}
+                            isStudent={isItemStudent}
+                            isTutor={isItemTutor}
+                            currentUserId={String(currentUserId || '')}
+                            onRefetch={refetchAssignments}
+                          />
+                        )}
+
                         {/* Dynamic Progress Bar */}
                         <div>
                           <div className="flex justify-between items-center text-[10px] mb-1">
                             <span className="text-gray-400 uppercase font-semibold">Development Progress</span>
-                            <span className="font-bold text-indigo-600">{progressPercent}%</span>
+                            <span className={`font-bold ${isOverdue ? 'text-red-600' : 'text-indigo-600'}`}>
+                              {progressPercent}%
+                            </span>
                           </div>
                           <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                             <div
@@ -409,12 +468,24 @@ const ChatRightSidebar = ({
                             {item.budget ?? item.estimatedCost ?? 0}
                           </span>
                           {item.deadline && (
-                            <span className="flex items-center gap-1 font-medium bg-white px-2.5 py-0.5 rounded-lg border border-gray-150 text-gray-500">
-                              <Calendar className="h-3 w-3 text-indigo-500" />
+                            <span
+                              className={`flex items-center gap-1 font-medium bg-white px-2.5 py-0.5 rounded-lg border ${
+                                isOverdue ? 'border-red-200 text-red-600' : 'border-gray-150 text-gray-500'
+                              }`}
+                            >
+                              <Calendar className={`h-3 w-3 ${isOverdue ? 'text-red-500' : 'text-indigo-500'}`} />
                               {format(new Date(item.deadline), 'MMM dd, yyyy')}
                             </span>
                           )}
                         </div>
+
+                        <Link
+                          href={`/user/assignments/view-details/${item._id}`}
+                          className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-xl transition-all"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open assignment
+                        </Link>
 
                         {/* Edit Terms button for Tutors */}
                         {isTutor && (

@@ -34,6 +34,8 @@ interface OverdueBannerProps {
   isTutor: boolean;
   currentUserId: string;
   onRefetch: () => void;
+  /** Smaller layout for the chat's side panel; the actions are the same. */
+  compact?: boolean;
 }
 
 const OverdueBanner = ({
@@ -42,6 +44,7 @@ const OverdueBanner = ({
   isTutor,
   currentUserId,
   onRefetch,
+  compact = false,
 }: OverdueBannerProps) => {
   const [showExtensionForm, setShowExtensionForm] = useState(false);
   const { features } = useFeatureFlags();
@@ -116,14 +119,29 @@ const OverdueBanner = ({
   return (
     <>
       {/* Main Overdue Alert */}
-      <div className="rounded-2xl border-2 border-red-200 bg-gradient-to-r from-red-50 via-rose-50 to-orange-50 p-5 sm:p-6 shadow-sm">
-        <div className="flex items-start gap-4">
-          <div className="shrink-0 w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
-            <AlertTriangle className="w-6 h-6 text-red-600" />
-          </div>
+      <div
+        className={
+          compact
+            ? 'rounded-xl border border-red-200 bg-gradient-to-br from-red-50 to-orange-50/60 p-3'
+            : 'rounded-2xl border-2 border-red-200 bg-gradient-to-r from-red-50 via-rose-50 to-orange-50 p-5 sm:p-6 shadow-sm'
+        }
+      >
+        <div className={`flex items-start ${compact ? 'gap-2.5' : 'gap-4'}`}>
+          {!compact && (
+            <div className="shrink-0 w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6 text-red-600" />
+            </div>
+          )}
           <div className="flex-1 min-w-0">
-            <h3 className="text-lg font-bold text-red-900 mb-1">Assignment Overdue</h3>
-            <p className="text-sm text-red-700 leading-relaxed">
+            <h3
+              className={`font-bold text-red-900 mb-1 ${
+                compact ? 'flex items-center gap-1.5 text-sm' : 'text-lg'
+              }`}
+            >
+              {compact && <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />}
+              Assignment Overdue
+            </h3>
+            <p className={`text-red-700 leading-relaxed ${compact ? 'text-xs' : 'text-sm'}`}>
               This assignment has passed its deadline.{' '}
               {isStudent
                 ? 'You can extend the deadline or cancel for a refund.'
@@ -145,7 +163,7 @@ const OverdueBanner = ({
 
         {/* Pending Extension Request */}
         {hasPendingExtension && (
-          <div className="mt-4 border border-blue-200 bg-blue-50 rounded-xl p-4">
+          <div className={`border border-blue-200 bg-blue-50 rounded-xl ${compact ? 'mt-3 p-3' : 'mt-4 p-4'}`}>
             <div className="flex items-center gap-2 mb-2">
               <Clock className="w-4 h-4 text-blue-600" />
               <h4 className="text-sm font-bold text-blue-900">Extension Request Pending</h4>
@@ -209,12 +227,14 @@ const OverdueBanner = ({
 
         {/* Action buttons */}
         {!hasPendingExtension && (
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className={`flex flex-wrap ${compact ? 'mt-3 gap-2' : 'mt-5 gap-3'}`}>
             {/* Extension button — both tutor & student can request */}
             {features.deadlineExtensions && (isStudent || isTutor) && !showExtensionForm && (
               <button
                 onClick={() => setShowExtensionForm(true)}
-                className="flex items-center gap-2 px-4 py-2.5 bg-white text-gray-800 text-sm font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm"
+                className={`flex items-center gap-2 bg-white text-gray-800 font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm ${
+                  compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm'
+                }`}
               >
                 <RefreshCcw className="w-4 h-4 text-blue-600" />
                 Request Extension
@@ -226,7 +246,9 @@ const OverdueBanner = ({
               <button
                 onClick={() => setIsCancelDialogOpen(true)}
                 disabled={!canCancelNow}
-                className="flex items-center gap-2 px-4 py-2.5 bg-red-600 text-white text-sm font-semibold rounded-xl hover:bg-red-700 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`flex items-center gap-2 bg-red-600 text-white font-semibold rounded-xl hover:bg-red-700 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${
+                  compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm'
+                }`}
               >
                 <XCircle className="w-4 h-4" />
                 {canCancelNow ? 'Cancel & Refund' : `Cancel in ${graceRemainingHours}h`}
@@ -236,8 +258,10 @@ const OverdueBanner = ({
             {/* Tutor submit late hint */}
             {isTutor && (
               <div className="flex items-center gap-2 text-xs text-gray-500 bg-white/50 px-3 py-2 rounded-lg border border-gray-100">
-                <Send className="w-3.5 h-3.5" />
-                You can still submit your work below. It will be marked as &quot;Submitted Late&quot;.
+                <Send className="w-3.5 h-3.5 shrink-0" />
+                {compact
+                  ? 'You can still submit on the assignment page. It will be marked as "Submitted Late".'
+                  : 'You can still submit your work below. It will be marked as "Submitted Late".'}
               </div>
             )}
           </div>
@@ -245,7 +269,7 @@ const OverdueBanner = ({
 
         {/* Extension Form */}
         {features.deadlineExtensions && showExtensionForm && (
-          <div className="mt-4 border border-gray-200 bg-white rounded-xl p-4 space-y-3">
+          <div className={`border border-gray-200 bg-white rounded-xl space-y-3 ${compact ? 'mt-3 p-3' : 'mt-4 p-4'}`}>
             <h4 className="text-sm font-bold text-gray-900">Request Deadline Extension</h4>
             <div>
               <label className="text-xs font-medium text-gray-600 mb-1 block">
