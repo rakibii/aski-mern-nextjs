@@ -738,7 +738,8 @@ const releaseEscrowForCompletion = async ({
           });
         }
         if (ledger.length) {
-          await TransactionRepo.create(ledger, { session });
+          // ordered: true is required to create several documents in a transaction.
+          await TransactionRepo.create(ledger, { session, ordered: true });
         }
 
         paymentSummary = { amount, platformFee, tutorNet };

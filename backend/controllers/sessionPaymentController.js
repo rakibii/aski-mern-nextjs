@@ -694,7 +694,8 @@ export const releaseSessionEscrow = async ({ sessionId, deps = {} }) => {
             metadata: { resolution: "session_completion" },
           });
         }
-        if (ledger.length) await TransactionRepo.create(ledger, { session: txnSession });
+        // ordered: true is required to create several documents in a transaction.
+        if (ledger.length) await TransactionRepo.create(ledger, { session: txnSession, ordered: true });
       }
 
       outcome = { didComplete: true, session: transitioned.toObject() };

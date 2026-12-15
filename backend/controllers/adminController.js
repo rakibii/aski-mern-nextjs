@@ -2812,7 +2812,8 @@ class AdminController {
         }
 
         if (transactions.length > 0) {
-          await TransactionModel.create(transactions, { session });
+          // ordered: true is required to create several documents in a transaction.
+          await TransactionModel.create(transactions, { session, ordered: true });
         }
 
         assignment.status = "resolved";
