@@ -74,9 +74,11 @@ const MAX_MESSAGE_LENGTH = 1000;
 interface ChatWindowProps {
   onBackToList?: () => void;
   onOpenDetails?: () => void;
+  /** The details panel is open beside the chat (wide screens). */
+  detailsOpen?: boolean;
 }
 
-const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
+const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWindowProps) => {
   const {
     selectedChat,
     messages,
@@ -671,12 +673,13 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#f7f7fb] min-w-0">
+    <div className="@container flex-1 flex flex-col h-full bg-[#f7f7fb] min-w-0">
       {/* Header */}
       <div className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 bg-white/95 border-b border-gray-100 backdrop-blur">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             onClick={onBackToList || clearSelectedChat}
+            aria-label="Back to conversations"
             className="lg:hidden inline-flex items-center justify-center rounded-full border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 shrink-0"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -710,23 +713,29 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
           <button
             onClick={() => openOfferModal('create')}
               disabled={tutorBlocked || Boolean(activeOffer) || lockTimeRemaining > 0}
-            className="inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer text-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 sm:px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
+            aria-label="Send custom offer"
+            title="Send custom offer"
+            className="inline-flex items-center gap-1.5 cursor-pointer text-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm @md:gap-2 @md:px-3"
           >
             <BadgeDollarSign className="h-4 w-4" />
-              <span className="hidden sm:inline">Send Custom Offer</span>
+              {/* The label shows only when the chat is wide enough to keep
+                  the person's name readable beside it. */}
+              <span className="hidden @md:inline">Send Custom Offer</span>
           </button>
           )}
-          {/* Info button to open details panel — visible below xl */}
+          {/* Opens the details panel. From 1280px it is hidden while the
+              panel is already open beside the chat. */}
           <button
             onClick={onOpenDetails}
-            className="xl:hidden p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
+            className={`${detailsOpen ? 'xl:hidden ' : ''}p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-500`}
             title="Chat details"
+            aria-label="Chat details"
           >
             <Info className="h-[18px] w-[18px]" />
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+              <button className="p-2 hover:bg-gray-100 rounded-full transition-colors" aria-label="Chat options">
                 <MoreVertical size={18} />
               </button>
             </DropdownMenuTrigger>
@@ -741,7 +750,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
 
       {/* Unified Status Bar */}
       {(activeAssignments.length > 0 || selectedChat?.session) ? (
-        <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-gray-100 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-gray-100 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-2 flex-wrap">
             {activeAssignments.length > 0 ? (
               (() => {
@@ -833,7 +842,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
             const latestDeadlineTime = Math.max(...activeAssignments.map((a: any) => a.deadline ? new Date(a.deadline).getTime() : 0));
             const latestDeadlineDate = latestDeadlineTime > 0 ? new Date(latestDeadlineTime) : null;
             return latestDeadlineDate && (
-              <div className="text-[11px] text-gray-500 font-semibold bg-white border border-gray-100 px-2.5 py-1 rounded-lg">
+              <div className="shrink-0 whitespace-nowrap text-[11px] text-gray-500 font-semibold bg-white border border-gray-100 px-2.5 py-1 rounded-lg">
                 Latest Deadline:{' '}
                 <span className="text-indigo-600 font-bold">
                   {format(latestDeadlineDate, 'MMM dd, yyyy')}

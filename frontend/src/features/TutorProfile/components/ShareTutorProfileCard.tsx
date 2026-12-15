@@ -99,10 +99,10 @@ const ShareTutorProfileCard = ({ tutorId, name, isApproved = true }: ShareTutorP
   };
 
   return (
-    <div className="mb-8 rounded-2xl border border-purple-100 bg-gradient-to-br from-purple-50 via-white to-amber-50 p-5 sm:p-6">
+    <div className="mb-8 rounded-2xl border border-primary-100 bg-gradient-to-br from-primary-50 via-white to-amber-50 p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="rounded-xl bg-purple-600 p-2.5 text-white shadow-sm shadow-purple-200">
+          <div className="rounded-xl bg-primary-600 p-2.5 text-white shadow-sm shadow-primary-100">
             <Share2 className="h-5 w-5" />
           </div>
           <div>
