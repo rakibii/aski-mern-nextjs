@@ -21,6 +21,7 @@ const setupPayment = ({
   paymentStatus = "pending",
   isActive = true,
   escrowBalance = 0,
+  openChatError = null,
 } = {}) => {
   const Assignment = createFakeModel({ name: "assignments" });
   const User = createFakeModel({ name: "users" });
@@ -40,6 +41,7 @@ const setupPayment = ({
   });
 
   const notified = [];
+  const chatsOpened = [];
   const gateway = { status: "COMPLETED", amount: agreedPrice };
 
   const verify = (invoiceId) =>
@@ -61,10 +63,16 @@ const setupPayment = ({
         }),
         emitPaymentNotificationFn: async () => notified.push("paid"),
         notifyUnappliedPaymentFn: async ({ reason }) => notified.push(reason),
+        completeOfferAfterPaymentFn: async () => null,
+        openChatAfterPaymentFn: async ({ assignment: paid }) => {
+          if (openChatError) throw openChatError;
+          chatsOpened.push(String(paid._id));
+          return "chat-1";
+        },
       },
     });
 
-  return { Assignment, User, Transaction, Invoice, student, assignment, gateway, notified, verify };
+  return { Assignment, User, Transaction, Invoice, student, assignment, gateway, notified, chatsOpened, verify };
 };
 
 const escrowOf = (User, student) => Number(User.get(student._id).wallet.escrowBalance || 0);
@@ -264,4 +272,36 @@ test("C1: checkout charges the agreed price, never the amount sent by the browse
     /^[a-f0-9]{48}$/,
     "each checkout gets its own cancel token (C4)"
   );
+});
+
+test("a cleared payment opens the student and tutor's chat, once", async () => {
+  const ctx = setupPayment({ agreedPrice: 900 });
+
+  const result = await ctx.verify("INV-CHAT");
+  assert.equal(result.didTransitionToPaid, true);
+  assert.deepEqual(ctx.chatsOpened, [String(ctx.assignment._id)]);
+  assert.equal(result.assignment.chatId, "chat-1");
+
+  const replay = await ctx.verify("INV-CHAT");
+  assert.equal(replay.didTransitionToPaid, false);
+  assert.equal(ctx.chatsOpened.length, 1, "a replayed invoice opens nothing");
+});
+
+test("no chat is opened when the payment is not applied", async () => {
+  const ctx = setupPayment({ agreedPrice: 900 });
+  ctx.gateway.amount = 10;
+
+  const result = await ctx.verify("INV-SHORT-CHAT");
+  assert.equal(result.didTransitionToPaid, false);
+  assert.deepEqual(ctx.chatsOpened, []);
+});
+
+test("a problem opening the chat never fails the payment", async () => {
+  const ctx = setupPayment({ agreedPrice: 900, openChatError: new Error("chat store down") });
+
+  const result = await ctx.verify("INV-CHAT-ERR");
+  assert.equal(result.didTransitionToPaid, true);
+  assert.equal(ctx.Assignment.get(ctx.assignment._id).paymentStatus, "paid");
+  assert.equal(escrowOf(ctx.User, ctx.student), 900);
+  assert.deepEqual(ctx.notified, ["paid"], "the tutor is still told about the payment");
 });

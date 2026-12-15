@@ -34,7 +34,8 @@ const previewOf = (message) => {
  * to get the notification on the other side (a student writes to a teacher).
  */
 export const notifyNewChatMessage = async ({ socketManager, chatId, participants, message, sender, senderSide }) => {
-  const senderId = idOf(sender);
+  // An automatic message from Aski has a sender name but no account.
+  const senderId = sender && (typeof sender !== 'object' || sender._id) ? idOf(sender) : '';
   const chatKey = idOf(chatId);
   const recipients = [...new Set((participants || []).map((p) => idOf(p?.user ?? p)))].filter(
     (id) => id && id !== senderId
@@ -65,7 +66,7 @@ export const notifyNewChatMessage = async ({ socketManager, chatId, participants
           title: `New message from ${sender?.name || 'someone'}`,
           message: previewOf(message),
           link: `/user/messages?chatId=${chatKey}`,
-          data: { chatId: chatKey, messageId: idOf(message?._id), senderId },
+          data: { chatId: chatKey, messageId: idOf(message?._id), ...(senderId ? { senderId } : {}) },
         });
         const payload = typeof notification.toObject === 'function' ? notification.toObject() : notification;
         created.push(payload);

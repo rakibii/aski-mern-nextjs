@@ -36,6 +36,8 @@ try {
         ...process.env,
         // Overrides any DATABASE_URL from .env, so tests never reach a real database.
         DATABASE_URL: replSet.getUri(),
+        // Lets the tests that opt in (see chatAfterPayment.test.mjs) use it.
+        RUN_DB_TESTS: "1",
       },
     });
     child.on("exit", (code, signal) => resolve(code ?? (signal ? 1 : 0)));

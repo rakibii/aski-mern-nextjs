@@ -672,44 +672,19 @@ class ProposalController {
         });
       }
 
-      // Ensure a direct chat exists upon acceptance
-      let resolvedConversationId = proposal.conversation;
-      if (!resolvedConversationId) {
+      // No chat is opened here: the student and tutor get their chat (with a
+      // greeting from the tutor) once the student's payment clears. A chat
+      // they already have is still linked to the proposal.
+      if (!proposal.conversation) {
         const existingChat = await ChatModel.findOne({
           type: 'direct',
           'participants.user': { $all: [proposal.tutor, userId] },
           isActive: true
-        });
+        }).select('_id');
 
         if (existingChat) {
-          resolvedConversationId = existingChat._id;
-        } else {
-          // The Chat model requires a name; without it accepting a proposal
-          // failed whenever the two people had no chat yet.
-          const tutorUser = await UserModel.findById(proposal.tutor).select('name').lean();
-          const newChat = new ChatModel({
-            name: `${req.user?.name || 'Student'} & ${tutorUser?.name || 'Tutor'}`,
-            type: 'direct',
-            participants: [
-              { user: userId, role: 'member' },
-              { user: proposal.tutor, role: 'member' }
-            ],
-            createdBy: userId,
-            isActive: true,
-            lastActivity: new Date()
-          });
-
-          await newChat.save();
-          resolvedConversationId = newChat._id;
-
-          // Put both people's open connections in the new chat right away
-          const socketManager = req.app.get('socketManager');
-          if (socketManager) {
-            socketManager.addUsersToChat(newChat._id, [userId, proposal.tutor]);
-          }
+          proposal.conversation = existingChat._id;
         }
-        
-        proposal.conversation = resolvedConversationId;
       }
 
       // Update proposal status

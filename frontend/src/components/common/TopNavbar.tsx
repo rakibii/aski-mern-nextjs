@@ -22,6 +22,7 @@ import { assignmentsApi } from '@/lib/services/assignments';
 import { submissionsApi } from '@/lib/services/submissions';
 import { proposalsApi } from '@/lib/services/proposals';
 import { RoleBadge } from '@/components/common/RoleBadge';
+import { isSystemMessage, messageTextFor } from '@/features/ChatInbox/systemMessage';
 
 interface TopNavbarProps {
   userName?: string;
@@ -100,7 +101,7 @@ const TopNavbar = ({
       const isVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
       if (getOpenChatId() === chatId && isVisible) return;
 
-      const text = typeof message?.content === 'string' ? message.content.trim() : '';
+      const text = messageTextFor(message, user._id).trim();
       const preview = text
         ? text.length > 90
           ? `${text.slice(0, 87)}...`
@@ -109,7 +110,10 @@ const TopNavbar = ({
           ? 'Sent an attachment'
           : 'Sent you a message';
 
-      toast(`New message from ${message?.sender?.name || 'someone'}`, {
+      const title = isSystemMessage(message)
+        ? 'Message from Aski'
+        : `New message from ${message?.sender?.name || 'someone'}`;
+      toast(title, {
         id: `chat-${chatId}`,
         description: preview,
         action: {

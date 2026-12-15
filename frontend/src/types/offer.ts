@@ -7,7 +7,11 @@ export interface CustomOffer {
   proposedBudget: number;
   proposedDeadline: string;
   message?: string;
-  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  // awaiting_payment: the student pressed Accept and is paying; the offer is
+  // accepted once the payment clears.
+  status: 'pending' | 'awaiting_payment' | 'accepted' | 'declined' | 'expired';
+  acceptedAt?: string;
+  paidAt?: string;
   createdAt: string;
   expiresAt: string;
 }

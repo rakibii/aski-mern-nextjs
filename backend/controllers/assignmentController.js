@@ -30,6 +30,8 @@ import {
   verifyUddoktaPayment,
 } from "../utils/uddoktaPay.js";
 import { effectiveRoles } from '../utils/authSide.js';
+import { openChatAfterPayment } from '../utils/assignmentChat.js';
+import { completeOfferAfterPayment } from '../utils/customOfferPayment.js';
 
 const parseNumber = (value, fallback = 0) => {
   const parsed = Number(value);
@@ -626,6 +628,27 @@ const verifyAndApplyAssignmentPayment = async ({
   }
 
   if (result?.didTransitionToPaid) {
+    // A custom offer the student accepted counts as accepted only now that it
+    // is paid: its card in the chat turns to Accepted. Runs before the chat
+    // message, so the chat reads "accepted and paid", then Aski's note that work has started.
+    const completeOfferFn = deps.completeOfferAfterPaymentFn || completeOfferAfterPayment;
+    try {
+      await completeOfferFn({ assignment: result.assignment, app });
+    } catch (error) {
+      console.error("Complete custom offer after payment error:", error?.message || error);
+    }
+
+    // The student and tutor can talk once the payment has cleared: open their
+    // chat with an automatic message from Aski. The payment is already saved, so a
+    // problem here is logged and never fails the payment.
+    const openChatFn = deps.openChatAfterPaymentFn || openChatAfterPayment;
+    try {
+      const chatId = await openChatFn({ assignment: result.assignment, app });
+      if (chatId && result.assignment) result.assignment.chatId = chatId;
+    } catch (error) {
+      console.error("Open chat after payment error:", error?.message || error);
+    }
+
     await emitPaymentNotificationFn({ assignment: result.assignment, app });
   }
 

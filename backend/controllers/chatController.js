@@ -621,7 +621,9 @@ class ChatController {
       const assignments = await AssignmentModel.find({
         student: { $in: participants },
         assignedTutor: { $in: participants },
-        status: { $in: ['assigned', 'in_progress', 'submission_pending', 'revision_requested', 'submitted'] },
+        // Overdue work is still the pair's open work: it shows in the chat so
+        // the student can extend the deadline or cancel for a refund there.
+        status: { $in: ['assigned', 'in_progress', 'submission_pending', 'revision_requested', 'submitted', 'overdue'] },
         paymentStatus: 'paid'
       }).sort({ deadline: 1 });
 
