@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Star, ArrowRight, BadgeCheck, CalendarCheck } from 'lucide-react';
+import { formatCurrency } from '@/lib/currency';
 
 // Subtle rotating accents in the Aski palette (purple, yellow, sky): a thin top line and soft tints only.
 const CARD_THEMES = [
@@ -193,8 +194,10 @@ export default function HireTutorsSection() {
                   </span>
                 </div>
                 <div className="text-right text-sm">
-                  <span className="font-bold text-gray-900">{tutor.hourlyRate || 400} BDT</span>
-                  <span className="text-xs text-gray-400">/hr</span>
+                  <span className="whitespace-nowrap font-bold text-gray-900">
+                    {formatCurrency(tutor.hourlyRate || 400)}
+                  </span>
+                  <span className="text-xs text-gray-400"> /hr</span>
                 </div>
               </div>
 

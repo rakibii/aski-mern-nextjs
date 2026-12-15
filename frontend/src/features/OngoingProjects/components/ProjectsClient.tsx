@@ -9,11 +9,11 @@ import { TabValue } from '../types';
 import { format } from 'date-fns';
 
 const statusStyles: Record<string, string> = {
-  proposal_accepted: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-  in_progress: 'bg-blue-100 text-blue-800 border-blue-200',
+  proposal_accepted: 'bg-primary-50 text-primary-700 border-primary-100',
+  in_progress: 'bg-primary-50 text-primary-700 border-primary-100',
   submission_pending: 'bg-amber-100 text-amber-800 border-amber-200',
   revision_requested: 'bg-orange-100 text-orange-800 border-orange-200',
-  assigned: 'bg-blue-100 text-blue-800 border-blue-200',
+  assigned: 'bg-primary-50 text-primary-700 border-primary-100',
   submitted: 'bg-emerald-100 text-emerald-800 border-emerald-200',
   overdue: 'bg-rose-100 text-rose-800 border-rose-200',
   completed: 'bg-emerald-100 text-emerald-800 border-emerald-200',
@@ -82,9 +82,9 @@ export const ProjectsClient = () => {
 
   const renderEmptyState = () => {
     return (
-      <div className="col-span-1 md:col-span-2 rounded-2xl border border-dashed border-gray-300 bg-gray-50/50 p-10 text-center">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-sm border border-gray-100">
-          <FileText className="h-6 w-6 text-gray-400" />
+      <div className="col-span-1 md:col-span-2 rounded-2xl border border-dashed border-gray-200 bg-white p-10 text-center">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50">
+          <FileText className="h-6 w-6 text-primary-500" />
         </div>
         <h2 className="text-lg font-semibold text-gray-900">No items found</h2>
         <p className="text-sm text-gray-500 mt-1">There are no projects in this category right now.</p>
@@ -101,9 +101,9 @@ export const ProjectsClient = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex overflow-x-auto hide-scrollbar border-b border-gray-200">
-        <div className="flex space-x-6 px-1">
+      {/* Tabs: one swipeable row on phones (the fade on the right shows there is more) */}
+      <div className="-mx-4 overflow-x-auto hide-scrollbar border-b border-gray-200 px-4 [mask-image:linear-gradient(to_right,black_85%,transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]">
+        <div className="flex gap-5 px-1 pr-8 sm:pr-1">
           {tabs.map((tab) => (
             <button
               key={tab.value}
@@ -111,14 +111,14 @@ export const ProjectsClient = () => {
               className={`
                 whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors
                 ${activeTab === tab.value
-                  ? 'border-indigo-600 text-indigo-600'
+                  ? 'border-primary-600 text-primary-700 font-semibold'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}
               `}
             >
               {tab.icon}
               {tab.label}
               <span className={`ml-1.5 py-0.5 px-2 rounded-full text-xs font-semibold ${
-                activeTab === tab.value ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-600'
+                activeTab === tab.value ? 'bg-primary-50 text-primary-700' : 'bg-gray-100 text-gray-600'
               }`}>
                 {tab.count}
               </span>
@@ -150,7 +150,7 @@ export const ProjectsClient = () => {
           {activeTab === 'proposals' && proposals.map((proposal) => (
             <div
               key={proposal._id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group"
+              className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:border-primary-100 hover:shadow-md transition-all relative overflow-hidden group"
             >
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -189,7 +189,7 @@ export const ProjectsClient = () => {
                 )}
                 <button
                   onClick={() => router.push(`/user/assignments/view-details/${(proposal.assignment as any)._id || proposal.assignment}`)}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:border-primary-200 hover:bg-primary-50/60 hover:text-primary-700 transition-colors"
                 >
                   View Assignment
                   <ArrowUpRight className="h-4 w-4" />
@@ -208,7 +208,7 @@ export const ProjectsClient = () => {
             return (
               <div
                 key={assignment._id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group"
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:border-primary-100 hover:shadow-md transition-all relative overflow-hidden group"
               >
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -234,14 +234,14 @@ export const ProjectsClient = () => {
                       <Calendar className="h-3.5 w-3.5 text-gray-400" />
                       Due {format(new Date(assignment.deadline), 'MMM dd')}
                     </span>
-                    <span className="flex items-center gap-1.5 font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg">
+                    <span className="flex items-center gap-1.5 font-bold text-primary-700 bg-primary-50 px-2 py-0.5 rounded-lg">
                       {formatAmount(assignment.paymentAmount ?? assignment.budget ?? assignment.estimatedCost ?? 0)}
                     </span>
                   </div>
                 </div>
                 <button
                   onClick={() => router.push(`/user/assignments/view-details/${assignment._id}`)}
-                  className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-all"
+                  className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:border-primary-200 hover:bg-primary-50/60 hover:text-primary-700 transition-all"
                 >
                   View Workspace
                   <ArrowUpRight className="h-4 w-4" />

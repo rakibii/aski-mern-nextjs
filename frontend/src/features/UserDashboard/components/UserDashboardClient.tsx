@@ -49,7 +49,7 @@ export const UserDashboardClient = () => {
         <div
           key={day}
           className={`w-8 h-8 flex items-center justify-center rounded-full text-sm cursor-pointer
-            ${isToday ? 'bg-primary-300 text-white' : 'hover:bg-gray-100 text-gray-700'}
+            ${isToday ? 'bg-primary-600 text-white font-semibold' : 'hover:bg-primary-50 text-gray-700'}
           `}
         >
           {day}
@@ -64,7 +64,7 @@ export const UserDashboardClient = () => {
       <div className="flex flex-col xl:flex-row gap-6">
         <div className="min-w-0 flex-1">
           {pendingFormData && (
-            <div className="bg-primary-100 border border-primary-300 rounded-lg p-4 mb-6">
+            <div className="bg-primary-50 border border-primary-200 rounded-xl p-4 mb-6">
               <h3 className="font-semibold text-primary-800 mb-2">
                 Welcome! Your assignment request has been saved.
               </h3>

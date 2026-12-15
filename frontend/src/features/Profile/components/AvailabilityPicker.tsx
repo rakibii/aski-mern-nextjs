@@ -152,8 +152,8 @@ const AvailabilityPicker: React.FC<AvailabilityPickerProps> = ({
                 onClick={() => toggleDay(day)}
                 className={`relative flex flex-col items-center gap-0.5 px-6 py-3 rounded-xl text-base font-semibold transition-all duration-200 select-none ${
                   isSelected
-                    ? 'bg-secondary-500 text-black shadow-md shadow-gray-200'
-                    : 'bg-gray-200 text-gray-900 hover:bg-gray-100 hover:text-gray-600 border border-gray-100'
+                    ? 'bg-primary-600 text-white shadow-sm shadow-primary-600/20'
+                    : 'bg-gray-100 text-gray-700 hover:bg-primary-50 hover:text-primary-700 border border-gray-100'
                 }`}
               >
                 <span className="text-sm tracking-wider">{DAY_SHORT[day]}</span>
@@ -194,7 +194,7 @@ const AvailabilityPicker: React.FC<AvailabilityPickerProps> = ({
                   className="w-full flex items-center justify-between px-4 py-3 text-left"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-black text-white flex items-center justify-center text-[11px] font-bold">
+                    <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 flex items-center justify-center text-[11px] font-bold">
                       {DAY_SHORT[day].slice(0, 2)}
                     </div>
                     <div>
@@ -245,14 +245,15 @@ const AvailabilityPicker: React.FC<AvailabilityPickerProps> = ({
                         {slots.map((slot) => (
                           <span
                             key={`${day}-${slot}`}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-black text-white pl-2.5 pr-1.5 py-1 text-xs font-semibold"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 pl-2.5 pr-1.5 py-1 text-xs font-semibold"
                           >
                             <Clock className="w-3 h-3 opacity-60" />
                             {slot}
                             <button
                               type="button"
                               onClick={() => handleRemoveSlot(day, slot)}
-                              className="p-0.5 rounded hover:bg-white/20 transition-colors"
+                              aria-label={`Remove ${slot}`}
+                              className="p-0.5 rounded hover:bg-primary-100 transition-colors"
                             >
                               <X className="h-3 w-3" />
                             </button>
@@ -281,7 +282,7 @@ const AvailabilityPicker: React.FC<AvailabilityPickerProps> = ({
                       <button
                         type="button"
                         onClick={() => handleAddSlot(day)}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition-colors shrink-0"
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary-600 text-white text-xs font-bold hover:bg-primary-700 transition-colors shrink-0"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Add
@@ -332,7 +333,7 @@ const AvailabilityPicker: React.FC<AvailabilityPickerProps> = ({
                       <button
                         type="button"
                         onClick={() => handleAutoGenerate(day)}
-                        className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-gray-900 text-white hover:bg-black transition-colors"
+                        className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-primary-600 text-white hover:bg-primary-700 transition-colors"
                       >
                         Generate
                       </button>

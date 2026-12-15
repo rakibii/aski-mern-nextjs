@@ -9,7 +9,9 @@ const normalizeAmount = (amount?: number | string) => {
 export const formatCurrency = (amount?: number | string, currency: string = DEFAULT_CURRENCY) => {
   const value = normalizeAmount(amount);
   try {
-    return new Intl.NumberFormat(undefined, {
+    // A fixed locale, so every visitor (and the server render) sees the
+    // same "BDT 1,000.00" format.
+    return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency,
       currencyDisplay: 'code',

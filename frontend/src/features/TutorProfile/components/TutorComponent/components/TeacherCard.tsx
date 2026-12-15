@@ -1,6 +1,6 @@
 import React from 'react';
 import Image from 'next/image';
-import { Bookmark, CheckCircle, Flame, Star, BookOpen, User, GraduationCap } from 'lucide-react';
+import { Bookmark, CheckCircle, Star, BookOpen, User, GraduationCap } from 'lucide-react';
 import { Teacher } from '@/types/TutorsList';
 import useCurrency from '@/lib/hooks/useCurrency';
 
@@ -17,111 +17,118 @@ export const TeacherCard: React.FC<TeacherCardProps> = ({
 }) => {
   const { format: formatAmount } = useCurrency();
 
+  const lessonsLabel = `${teacher.lessons} ${Number(teacher.lessons) === 1 ? 'lesson' : 'lessons'} conducted`;
+  const hasBadges =
+    teacher.isTopTutor ||
+    teacher.isCertified ||
+    teacher.isNewTutor ||
+    teacher.isHighDemand ||
+    Boolean(teacher.badges && teacher.badges.length);
+
   return (
-    <div className="rounded-2xl p-6 relative flex flex-col h-full transition-transform hover:scale-[1.01] duration-200 bg-white text-gray-900 border border-gray-100 shadow-sm">
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex gap-3">
-          <div className="relative w-20 h-20 rounded-xl overflow-hidden">
-            <Image src={teacher.image} alt={teacher.name} fill className="object-cover" />
+    <div className="group relative flex h-full flex-col rounded-2xl border border-gray-100 bg-white p-5 text-gray-900 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-100 hover:shadow-md sm:p-6">
+      <div className="mb-4 flex items-start gap-3">
+        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-primary-50">
+          <Image src={teacher.image} alt={teacher.name} fill className="object-cover" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h3 className="truncate text-base font-bold">{teacher.name}</h3>
+                <CheckCircle className="h-4 w-4 shrink-0 fill-primary-500 stroke-white text-primary-500" />
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="flex items-center text-xs font-bold text-amber-500">
+                  <Star className="mr-0.5 h-3.5 w-3.5 fill-current" />
+                  {teacher.rating}
+                </span>
+                <span className="inline-flex max-w-full truncate rounded-full border border-primary-100 bg-primary-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary-700">
+                  {teacher.subject}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onToggleBookmark?.(teacher.id)}
+              className={`shrink-0 rounded-full p-1.5 transition-colors ${
+                isBookmarked
+                  ? 'bg-amber-50 text-amber-600 hover:bg-amber-100'
+                  : 'text-gray-400 hover:bg-gray-100'
+              }`}
+              aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
+            >
+              <Bookmark className={`h-5 w-5 ${isBookmarked ? 'fill-amber-500' : ''}`} />
+            </button>
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              {teacher.isTopTutor && (
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded flex items-center gap-1 bg-emerald-100 text-emerald-700">
-                  <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-                  TOP Tutor
-                </span>
-              )}
-              {teacher.isCertified && (
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded flex items-center gap-1 bg-purple-100 text-purple-700">
-                  Certified
-                </span>
-              )}
-              {teacher.isNewTutor && (
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded flex items-center gap-1 bg-blue-100 text-blue-700">
-                  New Tutor
-                </span>
-              )}
-              {teacher.isHighDemand && (
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded flex items-center gap-1 bg-rose-100 text-rose-700">
-                  High Demand
-                </span>
-              )}
-              {teacher.badges &&
-                teacher.badges.map((badge, idx) => (
-                  <span
-                    key={idx}
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                      badge === 'IELTS' ? 'bg-black text-white' : 'bg-purple-100 text-purple-700'
-                    }`}
-                  >
-                    {badge}
-                  </span>
-                ))}
-              <span className="flex items-center text-xs font-bold text-amber-400">
-                <Star className="w-3 h-3 fill-current mr-0.5" />
-                {teacher.rating}
-              </span>
-              {teacher.badges && teacher.badges.includes('+2') && (
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
-                  +2
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <h3 className="font-bold text-[15px]">{teacher.name}</h3>
-              <CheckCircle className="w-4 h-4 text-purple-500 fill-purple-500 stroke-white" />
-            </div>
-            <span className="mt-1 inline-flex rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
-              {teacher.subject}
+        </div>
+      </div>
+
+      {hasBadges && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          {teacher.isTopTutor && (
+            <span className="flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-current"></span>
+              Top Tutor
             </span>
-          </div>
+          )}
+          {teacher.isCertified && (
+            <span className="rounded-md bg-primary-50 px-2 py-0.5 text-[10px] font-bold uppercase text-primary-700">
+              Certified
+            </span>
+          )}
+          {teacher.isNewTutor && (
+            <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-700">
+              New Tutor
+            </span>
+          )}
+          {teacher.isHighDemand && (
+            <span className="rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-700">
+              High Demand
+            </span>
+          )}
+          {teacher.badges &&
+            teacher.badges.map((badge, idx) => (
+              <span
+                key={idx}
+                className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                  badge === 'IELTS' ? 'bg-primary-600 text-white' : 'bg-primary-50 text-primary-700'
+                }`}
+              >
+                {badge}
+              </span>
+            ))}
         </div>
-        <button
-          type="button"
-          onClick={() => onToggleBookmark?.(teacher.id)}
-          className={`p-1.5 rounded-full transition-colors ${
-            isBookmarked
-              ? 'bg-amber-50 text-amber-600 hover:bg-amber-100'
-              : 'text-gray-400 hover:bg-gray-100'
-          }`}
-          aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
-        >
-          <Bookmark className={`w-5 h-5 ${isBookmarked ? 'fill-amber-500' : ''}`} />
-        </button>
+      )}
+
+      <p className="mb-5 line-clamp-3 grow text-[13px] leading-relaxed text-gray-600">{teacher.bio}</p>
+
+      <div className="mb-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-600">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <GraduationCap className="h-4 w-4 text-gray-400" />
+          {lessonsLabel}
+        </span>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <BookOpen className="h-4 w-4 text-gray-400" />
+          {teacher.courses} courses
+        </span>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <User className="h-4 w-4 text-gray-400" />
+          {teacher.students}+ students
+        </span>
       </div>
 
-      <p className="text-[13px] leading-relaxed mb-6 grow text-gray-600">{teacher.bio}</p>
-
-      <div className="grid grid-cols-2 gap-y-2 text-xs mb-6 text-gray-600">
-        <div className="flex items-center gap-2">
-          <GraduationCap className="w-4 h-4" />
-          <span>{teacher.lessons} lessons conducted</span>
-        </div>
-        <div className="col-span-1"></div>
-
-        <div className="flex items-center gap-2">
-          <BookOpen className="w-4 h-4" />
-          <span>{teacher.courses} courses</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <User className="w-4 h-4" />
-          <span>{teacher.students}+ students</span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-3 mt-auto">
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <Flame className="w-5 h-5 text-orange-500 fill-orange-500" />
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-gray-100 pt-4">
+        <div className="min-w-0">
           {teacher.price > 0 ? (
             <>
-              <span className="text-xl font-bold">{formatAmount(teacher.price)}</span>
+              <p className="whitespace-nowrap">
+                <span className="text-lg font-bold">{formatAmount(teacher.price)}</span>
+                <span className="text-xs text-gray-500"> /hr</span>
+              </p>
               {teacher.originalPrice && (
-                <span className="text-sm text-gray-500 line-through">
-                  {formatAmount(teacher.originalPrice)}/hr
-                </span>
+                <p className="text-xs text-gray-400 line-through">{formatAmount(teacher.originalPrice)}/hr</p>
               )}
-              {!teacher.originalPrice && <span className="text-xs text-gray-500 top-0">/hr</span>}
             </>
           ) : (
             <span className="text-sm font-semibold text-gray-500">Contact for pricing</span>
@@ -129,7 +136,7 @@ export const TeacherCard: React.FC<TeacherCardProps> = ({
         </div>
         <a
           href={`/user/tutors/tutor-profile/${teacher.id}`}
-          className="shrink-0 whitespace-nowrap px-4 sm:px-5 py-2 rounded-[10px] text-sm font-semibold transition-colors bg-white border border-gray-200 text-gray-900 hover:bg-gray-50"
+          className="shrink-0 whitespace-nowrap rounded-xl bg-primary-50 px-4 py-2 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-100"
         >
           View More
         </a>

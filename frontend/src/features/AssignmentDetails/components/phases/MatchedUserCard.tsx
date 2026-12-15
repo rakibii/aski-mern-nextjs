@@ -36,8 +36,8 @@ export const MatchedUserCard: React.FC<MatchedUserCardProps> = ({
 
   return (
     <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
-      <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-3 relative">
-        <UserIcon size={28} className="text-gray-900" />
+      <div className="w-16 h-16 bg-primary-50 rounded-2xl flex items-center justify-center mx-auto mb-3 relative">
+        <UserIcon size={28} className="text-primary-600" />
         <span className="absolute -bottom-1 -right-1 w-5 h-5 bg-emerald-400 border-2 border-white rounded-full flex items-center justify-center">
           <CheckCircle size={10} className="text-white" />
         </span>
@@ -52,7 +52,7 @@ export const MatchedUserCard: React.FC<MatchedUserCardProps> = ({
           {profileHref && (
             <Link
               href={profileHref}
-              className="flex-1 bg-black hover:bg-gray-900 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors"
+              className="flex-1 bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors shadow-sm shadow-primary-600/20"
             >
               View Profile
             </Link>
@@ -62,7 +62,7 @@ export const MatchedUserCard: React.FC<MatchedUserCardProps> = ({
               href={messagesHref}
               aria-label="Open conversation"
               title="Open conversation"
-              className={`${profileHref ? 'w-10' : 'flex-1 gap-2 text-xs font-semibold'} bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center py-2.5 transition-colors`}
+              className={`${profileHref ? 'w-10 bg-primary-50 text-primary-700 hover:bg-primary-100' : 'flex-1 gap-2 text-xs font-semibold bg-primary-600 text-white hover:bg-primary-700'} rounded-xl flex items-center justify-center py-2.5 transition-colors`}
             >
               <MessageSquare size={14} />
               {!profileHref && <span>Message</span>}

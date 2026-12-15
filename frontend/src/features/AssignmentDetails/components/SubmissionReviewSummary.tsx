@@ -60,10 +60,10 @@ const SubmissionReviewSummary: React.FC<SubmissionReviewSummaryProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-lg p-6 shadow-sm">
+    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-gray-900">Submission & review</h2>
+          <h2 className="text-lg font-bold text-gray-900">Submission & review</h2>
           <p className="text-sm text-gray-500">
             View the latest submission details and student feedback.
           </p>
@@ -74,7 +74,7 @@ const SubmissionReviewSummary: React.FC<SubmissionReviewSummaryProps> = ({
       </div>
 
       {!latestSubmission && (
-        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600">
+        <div className="mt-4 rounded-xl border border-dashed border-gray-200 bg-gray-50 p-4 text-sm text-gray-600">
           No submission has been received yet.
         </div>
       )}
@@ -82,7 +82,7 @@ const SubmissionReviewSummary: React.FC<SubmissionReviewSummaryProps> = ({
       {latestSubmission && (
         <div className="mt-5 space-y-4">
           {(submissionTitle || submissionDescription) && (
-            <div className="rounded-lg border border-gray-100 bg-gray-50 px-4 py-3">
+            <div className="rounded-xl border border-primary-100 bg-primary-50/50 px-4 py-3">
               {submissionTitle && (
                 <p className="text-sm font-semibold text-gray-900">{submissionTitle}</p>
               )}
@@ -146,7 +146,7 @@ const SubmissionReviewSummary: React.FC<SubmissionReviewSummaryProps> = ({
           )}
 
           {(videoExplanationLink || oneToOneSessionCompleted) && (
-            <div className="rounded-lg border border-primary-100 bg-primary-50/50 p-4 mt-2">
+            <div className="rounded-xl border border-primary-100 bg-primary-50/50 p-4 mt-2">
               <h3 className="text-sm font-medium text-primary-900 mb-3">Required Deliverables</h3>
               <div className="space-y-3">
                 {oneToOneSessionCompleted && (
@@ -179,7 +179,7 @@ const SubmissionReviewSummary: React.FC<SubmissionReviewSummaryProps> = ({
         </div>
       )}
 
-      <div className="mt-6 rounded-lg border border-gray-100 bg-gray-50 p-4">
+      <div className="mt-6 rounded-xl border border-gray-100 bg-gray-50 p-4">
         <p className="text-sm font-medium text-gray-700">Student review</p>
         {!feedback?.rating && (
           <p className="mt-2 text-sm text-gray-500">Awaiting student feedback.</p>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useGetUserQuery } from '@/lib/services/auth';
+import { formatCurrency } from '@/lib/currency';
 
 export type WithdrawalEntry = {
   _id?: string;
@@ -10,7 +11,8 @@ export type WithdrawalEntry = {
   completedAt?: string;
 };
 
-export const formatAmount = (amount: number) => `BDT ${amount.toFixed(2)}`;
+// Same money format as the rest of the site (e.g. "BDT 6,080.00").
+export const formatAmount = (amount: number) => formatCurrency(amount, 'BDT');
 
 export const CREDIT_TX_TYPES = ['escrow_release', 'deposit', 'refund'];
 
@@ -24,7 +26,7 @@ export const formatDate = (value?: string) => {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString();
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
 export const statusClasses: Record<string, string> = {

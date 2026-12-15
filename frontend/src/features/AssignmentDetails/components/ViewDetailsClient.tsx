@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Clock,
-  CheckCircle,
+  Check,
   AlertCircle,
   MoreVertical,
   Edit,
@@ -70,25 +70,6 @@ export const ViewDetailsClient = () => {
   const defaultStep = getWorkflowStep(assignmentData?.data);
   const [selectedStep, setSelectedStep] = useState<string | null>(null);
 
-  const timelineRef = useRef<HTMLDivElement>(null);
-  const stepRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
-  useEffect(() => {
-    const activeStepId = selectedStep || defaultStep;
-    const activeElement = stepRefs.current[activeStepId];
-    const container = timelineRef.current;
-    if (activeElement && container) {
-      const containerWidth = container.clientWidth;
-      const elementLeft = activeElement.offsetLeft;
-      const elementWidth = activeElement.clientWidth;
-      
-      container.scrollTo({
-        left: elementLeft - (containerWidth / 2) + (elementWidth / 2),
-        behavior: 'smooth'
-      });
-    }
-  }, [selectedStep, defaultStep]);
-
   useEffect(() => {
     setSelectedStep(null);
   }, [defaultStep]);
@@ -129,17 +110,13 @@ export const ViewDetailsClient = () => {
             <Skeleton className="h-5 w-36 rounded" />
             <Skeleton className="h-5 w-20 rounded" />
           </div>
-          <div className="relative overflow-x-auto pb-4 pt-2 no-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            <div className="min-w-[768px] flex items-center justify-between overflow-visible px-2">
-              {[1, 2, 3, 4, 5].map((idx) => (
-                <React.Fragment key={idx}>
-                  <Skeleton className="h-10 w-32 rounded-full shrink-0" />
-                  {idx < 5 && (
-                    <div className="flex-1 min-w-[20px] mx-1 h-[2px] bg-gray-100 rounded-full" />
-                  )}
-                </React.Fragment>
-              ))}
-            </div>
+          <div className="grid grid-cols-5 pt-2">
+            {[1, 2, 3, 4, 5].map((idx) => (
+              <div key={idx} className="flex flex-col items-center gap-2">
+                <Skeleton className="h-8 w-8 rounded-full sm:h-9 sm:w-9" />
+                <Skeleton className="h-3 w-12 rounded" />
+              </div>
+            ))}
           </div>
         </div>
 
@@ -191,7 +168,7 @@ export const ViewDetailsClient = () => {
           </p>
           <button
             onClick={() => router.back()}
-            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-black transition-colors"
+            className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
           >
             Go Back
           </button>
@@ -211,7 +188,7 @@ export const ViewDetailsClient = () => {
           <p className="text-gray-600 mb-4">Assignment not found</p>
           <button
             onClick={() => router.back()}
-            className="bg-primary-300 text-white px-4 py-2 rounded-lg hover:bg-black transition-colors"
+            className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700"
           >
             Go Back
           </button>
@@ -237,7 +214,11 @@ export const ViewDetailsClient = () => {
     0,
     workflowSteps.findIndex((step) => step.id === defaultStep)
   );
-  const progressWidth = `${(currentStepIndex / (workflowSteps.length - 1)) * 100}%`;
+  // Each finished step is one fifth of the work; only an approved (completed)
+  // assignment reaches 100%.
+  const progressPercent = isAssignmentCompleted
+    ? 100
+    : Math.round((currentStepIndex / workflowSteps.length) * 100);
 
   const formatDeadline = (deadline: string, showCountdown: boolean) => {
     const date = new Date(deadline);
@@ -245,7 +226,11 @@ export const ViewDetailsClient = () => {
       return 'Deadline unavailable';
     }
     if (!showCountdown) {
-      return `Deadline scheduled: ${date.toLocaleDateString()}`;
+      return `Deadline: ${date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })}`;
     }
     const diffSeconds = Math.round((date.getTime() - now.getTime()) / 1000);
 
@@ -277,17 +262,15 @@ export const ViewDetailsClient = () => {
     return `Overdue by ${formatParts(Math.abs(diffSeconds))}`;
   };
 
+  // The countdown only runs while the tutor is still working. Once the work
+  // is submitted, approved or in a dispute, the plain deadline date is shown.
   const timerActiveStatuses = [
     'proposal_accepted',
     'in_progress',
     'submission_pending',
     'revision_requested',
     'assigned',
-    'submitted',
-    'completed',
     'overdue',
-    'disputed',
-    'resolved',
   ];
   const showDeadlineCountdown = timerActiveStatuses.includes(assignment.status);
 
@@ -389,129 +372,116 @@ export const ViewDetailsClient = () => {
     }
   };
 
+  const statusTone = getStatusTone(assignment.status);
+
   return (
     <div className="w-full mx-auto px-4 py-6 sm:px-6 lg:px-8">
-      {/* Top Header - full width, outside grid */}
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div className="flex-1 flex justify-between items-start gap-4">
-          <div>
-            <p className="text-[11px] font-semibold tracking-[0.15em] uppercase text-gray-400 mb-1">Assignment Details</p>
-            <h1 className="text-2xl sm:text-3xl font-bold  text-gray-900 mb-2">{assignment.title}</h1>
+      {/* Header: title, status and deadline */}
+      <div className="mb-6 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-gray-400">Assignment Details</p>
+          <h1 className="text-2xl font-bold leading-tight text-gray-900 break-words sm:text-3xl">{assignment.title}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span
+              className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${statusTone.pill}`}
+            >
+              <span className={`h-2 w-2 rounded-full ${statusTone.dot}`} />
+              {assignment.status.replace(/_/g, ' ')}
+            </span>
+            <span className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+              <Clock size={13} className="shrink-0 text-gray-400" />
+              {formatDeadline(assignment.deadline, showDeadlineCountdown)}
+            </span>
           </div>
-          {isAssignmentStudent && (
-            <DropdownMenu>
-              <DropdownMenuTrigger className="p-2 rounded-md hover:bg-gray-200 transition-colors focus:outline-none">
-                <MoreVertical className="w-5 h-5 text-gray-500" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-40">
-                <DropdownMenuItem className="cursor-pointer text-gray-700 font-medium">
-                  <Edit className="w-4 h-4 mr-2" />
-                  Edit
-                </DropdownMenuItem>
-                <DropdownMenuItem 
-                  className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50 font-medium"
-                  onClick={() => setIsDeleteDialogOpen(true)}
-                >
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
         </div>
-        <div className="flex flex-col sm:items-end gap-2 shrink-0">
-          <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-sm capitalize">
-            <span className="w-2 h-2 rounded-full bg-gray-900"></span>
-            Status: {assignment.status.replace(/_/g, ' ')}
-          </span>
-          <span className="text-xs text-gray-500 font-medium flex items-center gap-1.5">
-            <Clock size={12} className="text-gray-400" />
-            {formatDeadline(assignment.deadline, showDeadlineCountdown)}
-          </span>
-        </div>
+        {isAssignmentStudent && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Assignment options"
+              className="shrink-0 rounded-xl border border-gray-200 bg-white p-2 text-gray-500 transition-colors hover:border-primary-200 hover:text-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-200"
+            >
+              <MoreVertical className="h-5 w-5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              <DropdownMenuItem className="cursor-pointer text-gray-700 font-medium">
+                <Edit className="w-4 h-4 mr-2" />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50 font-medium"
+                onClick={() => setIsDeleteDialogOpen(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
 
-      {/* Shared Milestones Card */}
-      <div className="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 mb-6">
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <h3 className="whitespace-nowrap text-sm sm:text-base font-bold text-gray-900">Milestones Progress</h3>
-          <span className="whitespace-nowrap text-xs sm:text-sm font-semibold text-gray-500">
-            {Math.round((currentStepIndex / (workflowSteps.length - 1)) * 100)}% Complete
+      {/* Progress: five steps that fit every screen width */}
+      <div className="mb-6 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h3 className="text-sm font-bold text-gray-900 sm:text-base">Milestones Progress</h3>
+          <span className="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-semibold text-primary-700">
+            {progressPercent}% Complete
           </span>
         </div>
-        <div ref={timelineRef} className="relative overflow-x-auto pb-4 pt-2 no-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-          <style>{`
-            .no-scrollbar::-webkit-scrollbar {
-              display: none;
+        <ol className="grid grid-cols-5">
+          {workflowSteps.map((step, index) => {
+            const isComplete = isAssignmentCompleted ? true : index < currentStepIndex;
+            const isActive = !isAssignmentCompleted && index === currentStepIndex;
+            const isSelected = step.id === activeStep;
+            const isReachable = index <= currentStepIndex;
+            const IconComponent = step.icon;
+
+            let circleClass = 'border-gray-200 bg-white text-gray-300';
+            if (isComplete) {
+              circleClass = 'border-primary-600 bg-primary-600 text-white hover:bg-primary-700';
+            } else if (isActive) {
+              circleClass = 'border-primary-600 bg-white text-primary-700';
             }
-          `}</style>
-          <div className="min-w-[768px] flex items-center justify-between overflow-visible px-2">
-            {workflowSteps.map((step, index) => {
-              const isComplete = isAssignmentCompleted ? true : index < currentStepIndex;
-              const isActive = !isAssignmentCompleted && index === currentStepIndex;
-              const isSelected = step.id === activeStep;
-              const IconComponent = step.icon;
+            const ringClass = isSelected ? 'ring-4 ring-primary-100' : '';
 
-              let pillClass = "";
-              if (isComplete) {
-                pillClass = isSelected
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-200 shadow-sm cursor-pointer"
-                  : "border-emerald-500/80 bg-emerald-50/50 text-emerald-700 hover:bg-emerald-100/30 cursor-pointer";
-              } else if (isActive) {
-                pillClass = "border-amber-400 bg-white text-gray-800 ring-2 ring-amber-100/50 cursor-pointer";
-              } else {
-                pillClass = "border-gray-200 bg-gray-50/30 text-gray-400 cursor-not-allowed";
-              }
-
-              return (
-                <React.Fragment key={step.id}>
-                  {/* Step Pill */}
-                  <button
-                    ref={(el) => {
-                      stepRefs.current[step.id] = el;
-                    }}
-                    onClick={() => {
-                      if (index <= currentStepIndex) {
-                        if (isActive) {
-                          setSelectedStep(null);
-                        } else {
-                          setSelectedStep(step.id);
-                        }
-                      }
-                    }}
-                    disabled={index > currentStepIndex}
-                    className={`relative flex items-center gap-2 px-5 py-2.5 border rounded-full text-xs font-semibold transition-all focus:outline-none shrink-0 ${pillClass}`}
-                  >
-                    {isComplete ? (
-                      <CheckCircle size={14} className="text-emerald-600 shrink-0" />
-                    ) : (
-                      <IconComponent size={14} className={`shrink-0 ${isActive ? 'text-gray-500' : 'text-gray-300'}`} />
-                    )}
-                    <span>{step.label}</span>
-
-                    {/* Active Step Info Badge */}
-                    {isActive && (
-                      <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-amber-500 text-white rounded-full flex items-center justify-center text-[8px] font-bold shadow-sm border border-white">
-                        i
-                      </span>
-                    )}
-                  </button>
-
-                  {/* Connecting Line Segment */}
-                  {index < workflowSteps.length - 1 && (
-                    <div
-                      className={`flex-1 min-w-[20px] mx-1 transition-all duration-500 ${
-                        index < currentStepIndex
-                          ? 'h-[4px] bg-emerald-500 rounded-full'
-                          : 'h-[2px] bg-gray-200 rounded-full'
-                      }`}
-                    />
+            return (
+              <li key={step.id} className="relative flex flex-col items-center">
+                {index < workflowSteps.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute left-1/2 top-[15px] h-0.5 w-full sm:top-[17px] ${
+                      isAssignmentCompleted || index < currentStepIndex ? 'bg-primary-500' : 'bg-gray-200'
+                    }`}
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isReachable) {
+                      setSelectedStep(isActive ? null : step.id);
+                    }
+                  }}
+                  disabled={!isReachable}
+                  aria-current={isActive ? 'step' : undefined}
+                  aria-label={`${step.label}${isComplete ? ' (done)' : isActive ? ' (current step)' : ''}`}
+                  className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 transition-all focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-200 disabled:cursor-not-allowed sm:h-9 sm:w-9 ${circleClass} ${ringClass}`}
+                >
+                  {isComplete ? (
+                    <Check size={16} strokeWidth={3} />
+                  ) : (
+                    <IconComponent size={15} />
                   )}
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
+                </button>
+                <span
+                  className={`mt-2 whitespace-nowrap text-center text-[10px] font-semibold sm:text-xs ${
+                    isSelected || isActive ? 'text-primary-700' : isComplete ? 'text-gray-700' : 'text-gray-400'
+                  }`}
+                >
+                  {step.label}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </div>
 
       {/* Phase-Specific Layout */}
@@ -559,4 +529,35 @@ export const ViewDetailsClient = () => {
       </AlertDialog>
     </div>
   );
+};
+
+const STATUS_TONES: Record<string, { pill: string; dot: string }> = {
+  neutral: { pill: 'border border-gray-200 bg-white text-gray-700', dot: 'bg-gray-400' },
+  active: { pill: 'bg-primary-50 text-primary-700', dot: 'bg-primary-500' },
+  waiting: { pill: 'bg-amber-50 text-amber-700', dot: 'bg-amber-500' },
+  done: { pill: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
+  problem: { pill: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' },
+};
+
+const getStatusTone = (status?: string) => {
+  switch (status) {
+    case 'proposal_received':
+    case 'proposal_accepted':
+    case 'assigned':
+    case 'in_progress':
+    case 'submission_pending':
+      return STATUS_TONES.active;
+    case 'submitted':
+    case 'revision_requested':
+      return STATUS_TONES.waiting;
+    case 'completed':
+    case 'resolved':
+      return STATUS_TONES.done;
+    case 'overdue':
+    case 'disputed':
+    case 'cancelled':
+      return STATUS_TONES.problem;
+    default:
+      return STATUS_TONES.neutral;
+  }
 };
