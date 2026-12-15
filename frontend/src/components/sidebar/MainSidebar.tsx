@@ -66,7 +66,13 @@ export default function MainSidebar({ activeItem, onToggle }: Props) {
         isCollapsed ? 'md:w-16 w-64' : 'w-64'
       }`}
     >
-      <SidebarHeader isCollapsed={isCollapsed} onToggle={handleToggle} />
+      <SidebarHeader
+        isCollapsed={isCollapsed}
+        onToggle={handleToggle}
+        onLogoClick={() => {
+          if (isMobile) dispatch(setMobileMenuOpen(false));
+        }}
+      />
 
       <SidebarMenu items={items} isCollapsed={isCollapsed} />
 

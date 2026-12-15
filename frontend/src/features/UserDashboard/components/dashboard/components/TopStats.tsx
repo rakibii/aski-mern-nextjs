@@ -50,29 +50,38 @@ export default function TopStats({
     },
   ];
 
+  // Sized by the space the dashboard actually has (container queries), not the
+  // screen width, so the cards also fit when the sidebar or calendar is open.
+  // Narrow: icon above the number. Medium: icon left, number over label.
+  // Wide: icon, number and label in one row.
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 ">
-      {stats.map((stat, index) => (
-        <div
-          key={index}
-          className="flex items-center flex-col md:flex-row gap-4 bg-white p-8 rounded-3xl"
-        >
-          <div className="w-[40px] h-[40px] overflow-hidden">
-            <Image
-              src={stat.icon}
-              alt={stat.label}
-              width={40}
-              height={40}
-              className="h-full object-cover"
-            />
+    <div className="@container mb-6 md:mb-8">
+      <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4 @3xl:gap-4">
+        {stats.map((stat) => (
+          <div
+            key={stat.label}
+            className="flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-white p-4 text-center @xs:flex-row @xs:gap-3 @xs:text-left @6xl:gap-4 @6xl:rounded-3xl @6xl:p-6"
+          >
+            <div className="h-8 w-8 shrink-0 overflow-hidden @6xl:h-10 @6xl:w-10">
+              <Image
+                src={stat.icon}
+                alt=""
+                width={40}
+                height={40}
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div className="flex min-w-0 flex-col items-center @xs:items-start @6xl:flex-row @6xl:items-center @6xl:gap-3">
+              <div className="text-xl font-semibold leading-tight text-gray-900 @6xl:text-2xl">
+                {stat.count}
+              </div>
+              <div className="max-w-full break-words text-sm text-black @6xl:text-base">
+                {stat.label}
+              </div>
+            </div>
           </div>
-          <div className="flex flex-col md:flex-row md:gap-4 items-center">
-            {' '}
-            <div className="text-2xl font-semibold text-gray-900">{stat.count}</div>
-            <div className="text-md text-black">{stat.label}</div>
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
