@@ -18,8 +18,9 @@ const rememberStudentMessaged = (chatKey) => {
  * Whether a user may send a message in a chat.
  *
  * Tutors may write once a student has written first, or when they are linked
- * to the chat's work (an active proposal on a direct chat, or being the
- * assigned tutor / a proposer on a group chat's assignment). The rule applies
+ * to the chat's work (an active proposal on a direct chat, being the tutor of
+ * the paid assignment whose chat it is, or being the assigned tutor / a
+ * proposer on a group chat's assignment). The rule applies
  * to every chat type, so a tutor cannot reach a student first by creating a
  * group chat. With CHAT_TUTOR_MESSAGE_GATE=proposal_accepted, a linked
  * proposal must also be accepted. Used by both the live (Socket.IO) and the
@@ -58,11 +59,18 @@ export const canTutorSendMessage = async (chat, user, sideRoles) => {
 
     if (otherIds.length > 0 && studentHasMessaged) rememberStudentMessaged(chatKey);
 
+    // The chat opened when the student paid for this tutor's work: the tutor
+    // may write in it without waiting for the student.
+    const tutorOfPaidWork = () =>
+      AssignmentModel.exists({ chatId: chat._id, assignedTutor: user._id, paymentStatus: 'paid' });
+
     if (proposal && gate === 'proposal_accepted' && proposal.status !== 'accepted') {
+      if (await tutorOfPaidWork()) return { allowed: true };
       return { allowed: false, reason: 'Proposal must be accepted before messaging' };
     }
 
     if (!proposal && !studentHasMessaged) {
+      if (await tutorOfPaidWork()) return { allowed: true };
       return { allowed: false, reason: 'Wait for the student to start the conversation' };
     }
 

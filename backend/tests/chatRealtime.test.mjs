@@ -6,6 +6,7 @@ import { SocketManager, userRoom } from "../config/socket.js";
 import ChatModel from "../models/Chat.js";
 import MessageModel from "../models/Message.js";
 import ProposalModel from "../models/Proposal.js";
+import AssignmentModel from "../models/Assignment.js";
 import NotificationModel from "../models/Notification.js";
 import { canTutorSendMessage } from "../utils/chatGate.js";
 
@@ -217,7 +218,7 @@ test("empty and invalid messages are refused with a reason", async () => {
   assert.equal(acks[1].code, "EMPTY_MESSAGE");
 });
 
-test("tutor rule: reply after the student writes, or with a proposal", async () => {
+test("tutor rule: reply after the student writes, with a proposal, or once the student has paid", async () => {
   const tutor = makeUser("Tutor", ["user", "tutor"]);
   const student = makeUser("Student");
   const chat = {
@@ -228,10 +229,17 @@ test("tutor rule: reply after the student writes, or with a proposal", async () 
 
   const originalProposalFindOne = ProposalModel.findOne;
   const originalExists = MessageModel.exists;
+  const originalAssignmentExists = AssignmentModel.exists;
   let proposal = null;
   let studentWrote = false;
+  let paidWork = null;
+  const assignmentQueries = [];
   ProposalModel.findOne = () => ({ select: () => ({ lean: async () => proposal }) });
   MessageModel.exists = async () => (studentWrote ? { _id: 1 } : null);
+  AssignmentModel.exists = async (filter) => {
+    assignmentQueries.push(filter);
+    return paidWork;
+  };
 
   try {
     assert.deepEqual(await canTutorSendMessage(chat, student), { allowed: true });
@@ -240,12 +248,22 @@ test("tutor rule: reply after the student writes, or with a proposal", async () 
     proposal = { status: "pending" };
     assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
 
+    // The chat that opened when the student paid for this tutor's work.
     proposal = null;
+    paidWork = { _id: 1 };
+    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+    const lastQuery = assignmentQueries[assignmentQueries.length - 1];
+    assert.equal(String(lastQuery.chatId), String(chat._id));
+    assert.equal(String(lastQuery.assignedTutor), String(tutor._id));
+    assert.equal(lastQuery.paymentStatus, "paid");
+
+    paidWork = null;
     studentWrote = true;
     assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
   } finally {
     ProposalModel.findOne = originalProposalFindOne;
     MessageModel.exists = originalExists;
+    AssignmentModel.exists = originalAssignmentExists;
   }
 });
 

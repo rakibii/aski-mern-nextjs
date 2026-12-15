@@ -442,7 +442,12 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
         return senderId === studentId;
       })
     : true;
-  const tutorBlocked = Boolean(isTutor && selectedChat.type === 'direct' && !studentHasMessaged);
+  // A chat that opened when the student paid starts with the tutor's
+  // automatic greeting; the tutor may write in it without waiting.
+  const openedByPayment = messages.some((msg) => msg.meta?.kind === 'payment_greeting');
+  const tutorBlocked = Boolean(
+    isTutor && selectedChat.type === 'direct' && !studentHasMessaged && !openedByPayment
+  );
 
   // Accept and Decline are only for the student the offer was sent to. Every
   // account has the "user" role, so the role alone said yes for tutors too.
@@ -1102,6 +1107,9 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
                     </span>
                     {!msg.isDeleted && msg.editedAt && (
                       <span className="text-[10px] text-gray-400">Edited</span>
+                    )}
+                    {!msg.isDeleted && msg.meta?.automatic && (
+                      <span className="text-[10px] text-gray-400">Automatic message</span>
                     )}
                     {isMe && (
                       <span className="text-[10px] text-gray-400">{isRead ? 'Read' : 'Sent'}</span>
