@@ -22,8 +22,17 @@ import {
 } from "../utils/assignmentChat.js";
 import { canTutorSendMessage } from "../utils/chatGate.js";
 
-const databaseUrl = process.env.DATABASE_URL || "";
-const skip = !databaseUrl ? "Set DATABASE_URL to run DB integration tests" : false;
+// These tests write to the database, so they run only through
+// `npm run test:db`, which starts a throwaway in-memory MongoDB and sets
+// RUN_DB_TESTS=1. Without it they are skipped, even when a config module
+// loads DATABASE_URL from backend/.env (which points at the real database),
+// and they never run against a database that isn't on this machine.
+const isLocalDatabase = (url) => /^mongodb:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url);
+const databaseUrl =
+  process.env.RUN_DB_TESTS === "1" && isLocalDatabase(process.env.DATABASE_URL || "")
+    ? process.env.DATABASE_URL
+    : "";
+const skip = !databaseUrl ? "Run npm run test:db to run the database tests" : false;
 
 test.after(async () => {
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
