@@ -6,6 +6,7 @@ import { useChatContext } from '@/contexts/ChatContext';
 import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RoleBadge } from '@/components/common/RoleBadge';
+import { messageTextFor } from '../systemMessage';
 
 interface ChatSidebarProps {
   onSelectChat?: (chat: any) => void;
@@ -193,10 +194,11 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
             const isOnline = isUserOnline(chat);
             const lastMessage = chat.lastMessage;
             const typing = typingUsers[chat._id] || [];
+            const lastText = messageTextFor(lastMessage, currentUserId);
             const previewText = typing.length
               ? `${typing[0]?.name || 'Someone'} is typing...`
-              : lastMessage?.content
-                ? lastMessage.content
+              : lastText
+                ? lastText
                 : lastMessage?.type === 'offer'
                   ? 'Custom offer'
                   : lastMessage?.type

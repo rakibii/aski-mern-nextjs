@@ -15,6 +15,7 @@ import TutorSubmissionPanel from '../TutorSubmissionPanel';
 import OverdueBanner from '../OverdueBanner';
 import { Assignment } from '@/types/assignment';
 import { MatchedUserCard } from './MatchedUserCard';
+import { isAssignmentChatOpen } from '../../chatAccess';
 
 interface ActiveWorkspaceViewProps {
   assignment: Assignment;
@@ -166,6 +167,7 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
                     : undefined
                 }
                 chatId={assignment.chatId}
+                canMessage={isAssignmentChatOpen(assignment)}
                 onReport={() => (isTutorRole ? setReportStudentOpen(true) : setReportOpen(true))}
               />
             )}

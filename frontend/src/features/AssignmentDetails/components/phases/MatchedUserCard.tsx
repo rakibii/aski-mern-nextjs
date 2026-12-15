@@ -11,17 +11,23 @@ interface MatchedUserCardProps {
   profileHref?: string;
   /** The assignment's conversation, opened by the message button. */
   chatId?: string;
+  /**
+   * Whether the message button is shown. The chat only opens once the
+   * student has paid, so before that there is no message button.
+   */
+  canMessage: boolean;
   onReport?: () => void;
 }
 
 // The other person on an assignment: "View Profile" opens their profile, the
-// message button opens the conversation, and reporting is its own button
-// (the message icon used to open the report form).
+// message button opens the conversation (only after payment), and reporting is
+// its own button (the message icon used to open the report form).
 export const MatchedUserCard: React.FC<MatchedUserCardProps> = ({
   user,
   roleLabel,
   profileHref,
   chatId,
+  canMessage,
   onReport,
 }) => {
   const messagesHref = chatId
@@ -41,25 +47,34 @@ export const MatchedUserCard: React.FC<MatchedUserCardProps> = ({
       </p>
       <h4 className="text-base font-bold text-gray-900">{user.name}</h4>
       <p className="text-xs text-gray-400 mb-4 truncate">{user.email}</p>
-      <div className="flex gap-2">
-        {profileHref && (
-          <Link
-            href={profileHref}
-            className="flex-1 bg-black hover:bg-gray-900 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors"
-          >
-            View Profile
-          </Link>
-        )}
-        <Link
-          href={messagesHref}
-          aria-label="Open conversation"
-          title="Open conversation"
-          className={`${profileHref ? 'w-10' : 'flex-1 gap-2 text-xs font-semibold'} bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center py-2.5 transition-colors`}
-        >
-          <MessageSquare size={14} />
-          {!profileHref && <span>Message</span>}
-        </Link>
-      </div>
+      {(profileHref || canMessage) && (
+        <div className="flex gap-2">
+          {profileHref && (
+            <Link
+              href={profileHref}
+              className="flex-1 bg-black hover:bg-gray-900 text-white text-xs font-semibold py-2.5 rounded-xl transition-colors"
+            >
+              View Profile
+            </Link>
+          )}
+          {canMessage && (
+            <Link
+              href={messagesHref}
+              aria-label="Open conversation"
+              title="Open conversation"
+              className={`${profileHref ? 'w-10' : 'flex-1 gap-2 text-xs font-semibold'} bg-black hover:bg-gray-900 text-white rounded-xl flex items-center justify-center py-2.5 transition-colors`}
+            >
+              <MessageSquare size={14} />
+              {!profileHref && <span>Message</span>}
+            </Link>
+          )}
+        </div>
+      )}
+      {!canMessage && (
+        <p className={`${profileHref ? 'mt-3' : ''} text-[11px] text-gray-400`}>
+          Chat opens after payment
+        </p>
+      )}
       {onReport && (
         <button
           type="button"

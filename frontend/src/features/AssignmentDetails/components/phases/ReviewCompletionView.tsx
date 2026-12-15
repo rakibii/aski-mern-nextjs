@@ -12,6 +12,7 @@ import CompletionFeedback from '../completionFeedback/CompletionFeedback';
 import SubmissionReviewSummary from '../SubmissionReviewSummary';
 import { Assignment } from '@/types/assignment';
 import { MatchedUserCard } from './MatchedUserCard';
+import { isAssignmentChatOpen } from '../../chatAccess';
 
 interface ReviewCompletionViewProps {
   assignment: Assignment;
@@ -106,6 +107,7 @@ export const ReviewCompletionView: React.FC<ReviewCompletionViewProps> = ({
                 : undefined
             }
             chatId={assignment.chatId}
+            canMessage={isAssignmentChatOpen(assignment)}
             onReport={() => (isTutorRole ? setReportStudentOpen(true) : setReportOpen(true))}
           />
         )}

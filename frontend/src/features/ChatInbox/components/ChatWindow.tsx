@@ -64,6 +64,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
 import { RoleBadge } from '@/components/common/RoleBadge';
+import { isSystemMessage, messageTextFor } from '../systemMessage';
 
 const MAX_MESSAGE_LENGTH = 1000;
 
@@ -442,7 +443,13 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
         return senderId === studentId;
       })
     : true;
-  const tutorBlocked = Boolean(isTutor && selectedChat.type === 'direct' && !studentHasMessaged);
+  // A chat that opened when the student paid starts with Aski's automatic
+  // message (older ones, with the tutor's greeting); the tutor may write in it
+  // without waiting.
+  const openedByPayment = messages.some((msg) => msg.meta?.kind === 'payment_greeting');
+  const tutorBlocked = Boolean(
+    isTutor && selectedChat.type === 'direct' && !studentHasMessaged && !openedByPayment
+  );
 
   // Accept and Decline are only for the student the offer was sent to. Every
   // account has the "user" role, so the role alone said yes for tutors too.
@@ -793,6 +800,26 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
         {!messagesLoading &&
           !Boolean(messagesError) &&
           messages.map((msg, index) => {
+            // Automatic messages from Aski: a small notice in the middle, in
+            // the words meant for this person (student or tutor).
+            if (isSystemMessage(msg)) {
+              return (
+                <div key={msg._id} className="flex justify-center px-2">
+                  <div className="max-w-[90%] sm:max-w-[75%] rounded-2xl border border-primary-100 bg-primary-50 px-4 py-2.5 text-center">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-primary-600">
+                      Aski
+                    </span>
+                    <p className="mt-0.5 text-sm leading-relaxed text-gray-700 break-words whitespace-pre-wrap">
+                      {messageTextFor(msg, currentUserId)}
+                    </p>
+                    <span className="mt-1 block text-[10px] text-gray-400">
+                      {format(new Date(msg.createdAt), 'hh:mm a')}
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
             const sender =
               typeof msg.sender === 'object' && msg.sender
                 ? msg.sender
@@ -1102,6 +1129,9 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
                     </span>
                     {!msg.isDeleted && msg.editedAt && (
                       <span className="text-[10px] text-gray-400">Edited</span>
+                    )}
+                    {!msg.isDeleted && msg.meta?.automatic && (
+                      <span className="text-[10px] text-gray-400">Automatic message</span>
                     )}
                     {isMe && (
                       <span className="text-[10px] text-gray-400">{isRead ? 'Read' : 'Sent'}</span>

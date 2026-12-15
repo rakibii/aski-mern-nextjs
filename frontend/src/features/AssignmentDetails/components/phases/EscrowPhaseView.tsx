@@ -12,6 +12,7 @@ import {
 import PaymentComponent from '../PaymentComponent';
 import { Assignment } from '@/types/assignment';
 import { MatchedUserCard } from './MatchedUserCard';
+import { isAssignmentChatOpen } from '../../chatAccess';
 
 interface EscrowPhaseViewProps {
   assignment: Assignment;
@@ -139,6 +140,7 @@ export const EscrowPhaseView: React.FC<EscrowPhaseViewProps> = ({
                 : undefined
             }
             chatId={assignment.chatId}
+            canMessage={isAssignmentChatOpen(assignment)}
             onReport={() => (isTutorRole ? setReportStudentOpen(true) : setReportOpen(true))}
           />
         )}

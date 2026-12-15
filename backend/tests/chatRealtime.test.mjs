@@ -217,7 +217,7 @@ test("empty and invalid messages are refused with a reason", async () => {
   assert.equal(acks[1].code, "EMPTY_MESSAGE");
 });
 
-test("tutor rule: reply after the student writes, or with a proposal", async () => {
+test("tutor rule: reply after the student writes, with a proposal, or once the student has paid", async () => {
   const tutor = makeUser("Tutor", ["user", "tutor"]);
   const student = makeUser("Student");
   const chat = {
@@ -230,8 +230,12 @@ test("tutor rule: reply after the student writes, or with a proposal", async () 
   const originalExists = MessageModel.exists;
   let proposal = null;
   let studentWrote = false;
+  let greeted = false;
   ProposalModel.findOne = () => ({ select: () => ({ lean: async () => proposal }) });
-  MessageModel.exists = async () => (studentWrote ? { _id: 1 } : null);
+  MessageModel.exists = async (filter) =>
+    filter["meta.kind"] === "payment_greeting"
+      ? (greeted ? { _id: 1 } : null)
+      : (studentWrote ? { _id: 1 } : null);
 
   try {
     assert.deepEqual(await canTutorSendMessage(chat, student), { allowed: true });
@@ -240,9 +244,16 @@ test("tutor rule: reply after the student writes, or with a proposal", async () 
     proposal = { status: "pending" };
     assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
 
+    // A chat that opened when the student paid (it starts with the tutor's
+    // automatic greeting).
     proposal = null;
-    studentWrote = true;
+    greeted = true;
     assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+
+    const other = { ...chat, _id: new mongoose.Types.ObjectId() };
+    greeted = false;
+    studentWrote = true;
+    assert.equal((await canTutorSendMessage(other, tutor)).allowed, true);
   } finally {
     ProposalModel.findOne = originalProposalFindOne;
     MessageModel.exists = originalExists;

@@ -29,9 +29,11 @@ export interface Chat {
   isActive: boolean;
   lastMessage?: {
     content: string;
-    sender: ChatUser;
+    /** No sender on automatic messages from Aski (type "system") */
+    sender: ChatUser | null;
     createdAt: string;
-    type?: 'text' | 'file' | 'image' | 'offer';
+    type?: 'text' | 'file' | 'image' | 'offer' | 'system';
+    meta?: Record<string, any> | null;
     attachments?: {
       filename: string;
       originalName: string;
@@ -57,9 +59,10 @@ export interface Chat {
 export interface Message {
   _id: string;
   chat: string | { _id?: string };
-  sender: ChatUser | string;
+  /** No sender on automatic messages from Aski (type "system") */
+  sender: ChatUser | string | null;
   content?: string;
-  type: 'text' | 'file' | 'image' | 'offer';
+  type: 'text' | 'file' | 'image' | 'offer' | 'system';
   attachments?: {
     filename: string;
     originalName: string;

@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import SendProposalModal from '@/components/common/SendProposalModal';
+import { isAssignmentChatOpen } from '../chatAccess';
 
 interface ProposalsListProps {
   assignmentId: string;
@@ -71,6 +72,10 @@ const ProposalsList = ({
   const [acceptProposal] = useAcceptProposalMutation();
   const [rejectProposal] = useRejectProposalMutation();
   const [createChat, { isLoading: isCreatingChat }] = useCreateChatMutation();
+
+  // Messaging opens once the student has paid, and only with the hired tutor.
+  const chatOpen = isAssignmentChatOpen(assignment);
+  const hiredTutorId = String(assignment?.assignedTutor?._id || assignment?.assignedTutor || '');
 
   // Filter proposals so a tutor only sees their own proposal
   const proposals = useMemo(() => {
@@ -197,6 +202,12 @@ const ProposalsList = ({
         <div className="space-y-4">
           {proposals.map((proposal) => {
             const tutor = proposal.tutor as any;
+            const conversation = assignment?.chatId || proposal.conversation;
+            const canMessageTutor =
+              chatOpen &&
+              Boolean(hiredTutorId) &&
+              String(tutor?._id || '') === hiredTutorId &&
+              Boolean(isStudent || conversation);
             return (
               <div
                 key={proposal._id}
@@ -233,10 +244,10 @@ const ProposalsList = ({
                 {/* Right Info: Mail + Budget + Review button */}
                 <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto gap-3 shrink-0 pt-3 sm:pt-0 border-t border-gray-100 sm:border-none">
                   <div className="flex items-center gap-2">
-                    {/* Mail button (Only relevant for student reviewing or if conversation exists) */}
-                    {(isStudent || proposal.conversation) && (
+                    {/* Mail button: only after payment, with the hired tutor */}
+                    {canMessageTutor && (
                       <button
-                        onClick={() => handleMessageTutor(tutor._id, proposal.conversation)}
+                        onClick={() => handleMessageTutor(tutor._id, conversation)}
                         disabled={isCreatingChat}
                         className="w-9 h-9 sm:w-10 sm:h-10 bg-gray-105 hover:bg-gray-200 text-gray-800 rounded-xl flex items-center justify-center transition-colors shrink-0 disabled:opacity-50"
                         title="Message Tutor"

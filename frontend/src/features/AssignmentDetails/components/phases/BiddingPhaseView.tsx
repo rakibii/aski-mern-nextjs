@@ -16,6 +16,7 @@ import SendProposalModal from '@/components/common/SendProposalModal';
 import ProposalsList from '../ProposalsList';
 import { Assignment } from '@/types/assignment';
 import { MatchedUserCard } from './MatchedUserCard';
+import { isAssignmentChatOpen } from '../../chatAccess';
 
 interface BiddingPhaseViewProps {
   assignment: Assignment;
@@ -177,6 +178,7 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
                 : undefined
             }
             chatId={assignment.chatId}
+            canMessage={isAssignmentChatOpen(assignment)}
             onReport={() => (isTutorRole ? setReportStudentOpen(true) : setReportOpen && setReportOpen(true))}
           />
         )}

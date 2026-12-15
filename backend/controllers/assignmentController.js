@@ -30,6 +30,7 @@ import {
   verifyUddoktaPayment,
 } from "../utils/uddoktaPay.js";
 import { effectiveRoles } from '../utils/authSide.js';
+import { openChatAfterPayment } from '../utils/assignmentChat.js';
 
 const parseNumber = (value, fallback = 0) => {
   const parsed = Number(value);
@@ -626,6 +627,17 @@ const verifyAndApplyAssignmentPayment = async ({
   }
 
   if (result?.didTransitionToPaid) {
+    // The student and tutor can talk once the payment has cleared: open their
+    // chat with a greeting from the tutor. The payment is already saved, so a
+    // problem here is logged and never fails the payment.
+    const openChatFn = deps.openChatAfterPaymentFn || openChatAfterPayment;
+    try {
+      const chatId = await openChatFn({ assignment: result.assignment, app });
+      if (chatId && result.assignment) result.assignment.chatId = chatId;
+    } catch (error) {
+      console.error("Open chat after payment error:", error?.message || error);
+    }
+
     await emitPaymentNotificationFn({ assignment: result.assignment, app });
   }
 
