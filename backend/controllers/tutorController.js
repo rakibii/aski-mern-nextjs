@@ -5,54 +5,10 @@ import UserModel from "../models/User.js";
 import { EMAIL_ROLE_CONFLICT, emailRoleConflict, isApprovedTutor } from "../utils/authRole.js";
 import { claimQuizAttempt } from "./quizController.js";
 import { gradeQuiz } from "../utils/quizGrading.js";
-import multer from "multer";
-import path from "path";
-import fs from "fs";
-import { fileURLToPath } from "url";
+import { uploadTutorDocuments, storedFileName, storedFileUrl } from "../config/s3Config.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-// Configure multer for document uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const uploadPath = path.join(__dirname, "../uploads/tutor-documents");
-    if (!fs.existsSync(uploadPath)) {
-      fs.mkdirSync(uploadPath, { recursive: true });
-    }
-    cb(null, uploadPath);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, uniqueSuffix + path.extname(file.originalname));
-  },
-});
-
-const fileFilter = (req, file, cb) => {
-  const allowedTypes = [
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "application/pdf",
-  ];
-
-  if (allowedTypes.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(
-      new Error("Invalid file type. Only images and PDF files are allowed."),
-      false
-    );
-  }
-};
-
-export const uploadDocuments = multer({
-  storage,
-  fileFilter,
-  limits: {
-    fileSize: 10 * 1024 * 1024, // 10MB limit
-  },
-});
+// Certificates and profile pictures go to S3 like every other upload.
+export const uploadDocuments = uploadTutorDocuments;
 
 class TutorController {
   // Submit tutor application
@@ -225,22 +181,22 @@ class TutorController {
         if (files.certificate && files.certificate[0]) {
           const cert = files.certificate[0];
           documents.certificate = {
-            filename: cert.filename,
+            filename: storedFileName(cert),
             originalName: cert.originalname,
             mimetype: cert.mimetype,
             size: cert.size,
-            url: `/uploads/tutor-documents/${cert.filename}`,
+            url: storedFileUrl(cert),
           };
         }
 
         if (files.profilePicture && files.profilePicture[0]) {
           const profile = files.profilePicture[0];
           documents.profilePicture = {
-            filename: profile.filename,
+            filename: storedFileName(profile),
             originalName: profile.originalname,
             mimetype: profile.mimetype,
             size: profile.size,
-            url: `/uploads/tutor-documents/${profile.filename}`,
+            url: storedFileUrl(profile),
           };
         }
       }

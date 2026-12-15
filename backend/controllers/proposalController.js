@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import { effectiveRoles } from '../utils/authSide.js';
 import { isApprovedTutor } from '../utils/authRole.js';
 import { OPEN_STATUSES } from '../utils/assignmentRules.js';
+import { storedFileName, storedFileUrl } from '../config/s3Config.js';
 
 const emitProposalRealtimeUpdate = async ({
   req,
@@ -183,11 +184,11 @@ class ProposalController {
       let attachments = [];
       if (req.files && req.files.length > 0) {
         attachments = req.files.map(file => ({
-          filename: file.filename,
+          filename: storedFileName(file),
           originalName: file.originalname,
           mimetype: file.mimetype,
           size: file.size,
-          url: `/uploads/proposals/${file.filename}`
+          url: storedFileUrl(file)
         }));
       }
 
@@ -550,11 +551,11 @@ class ProposalController {
       // Process new attachments if they exist
       if (req.files && req.files.length > 0) {
         const newAttachments = req.files.map(file => ({
-          filename: file.filename,
+          filename: storedFileName(file),
           originalName: file.originalname,
           mimetype: file.mimetype,
           size: file.size,
-          url: `/uploads/proposals/${file.filename}`
+          url: storedFileUrl(file)
         }));
         updateData.attachments = [...proposal.attachments, ...newAttachments];
       }
