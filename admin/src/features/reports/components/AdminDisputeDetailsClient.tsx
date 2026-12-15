@@ -127,7 +127,7 @@ export const AdminDisputeDetailsClient = () => {
                       {chatHistory.map((message: Record<string, any>) => (
                         <div key={message._id} className="rounded-lg border border-gray-100 p-2">
                           <p className="text-xs text-gray-500">
-                            {message.sender?.name || 'User'} | {formatDate(message.createdAt)}
+                            {message.type === 'system' ? 'Aski' : message.sender?.name || 'User'} | {formatDate(message.createdAt)}
                           </p>
                           <p className="text-gray-700">{message.content || 'Attachment'}</p>
                         </div>

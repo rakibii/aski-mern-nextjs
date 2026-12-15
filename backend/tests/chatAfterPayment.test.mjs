@@ -1,6 +1,7 @@
 // The student and tutor of an assignment get their chat only once the
 // student's payment clears: no chat is opened when a proposal is accepted,
-// and paying opens one with an automatic greeting from the tutor.
+// and paying opens one with an automatic message from Aski, which the
+// student and the tutor each see in their own words.
 import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
@@ -17,10 +18,11 @@ import ProposalController from "../controllers/proposalController.js";
 import { __verifyAndApplyAssignmentPaymentForTest as verifyAndApply } from "../controllers/assignmentController.js";
 import {
   openChatAfterPayment,
-  buildPaymentGreeting,
+  buildPaymentGreetings,
   PAYMENT_GREETING_KIND,
 } from "../utils/assignmentChat.js";
 import { canTutorSendMessage } from "../utils/chatGate.js";
+import { countUnreadMessages } from "../utils/chatNotifications.js";
 
 // These tests write to the database, so they run only through
 // `npm run test:db`, which starts a throwaway in-memory MongoDB and sets
@@ -114,14 +116,42 @@ const cleanup = async ({ student, tutor, assignment }) => {
 const chatsOfPair = (a, b) =>
   ChatModel.find({ "participants.user": { $all: [a, b] }, isActive: true }).lean();
 
-test("the greeting thanks the student and says the tutor has started", () => {
-  const text = buildPaymentGreeting({ studentName: "Rahim Uddin", assignmentTitle: "Physics lab report" });
-  assert.match(text, /^Hi Rahim!/);
-  assert.match(text, /Thanks for your payment for "Physics lab report"/);
-  assert.match(text, /I've started working on your assignment/);
-  assert.match(buildPaymentGreeting({}), /^Hi! Thanks for your payment\./);
-  const long = buildPaymentGreeting({ studentName: "A", assignmentTitle: "x".repeat(200) });
-  assert.ok(long.includes(`"${"x".repeat(77)}..."`), "long titles are shortened");
+// One emoji, at the very end (the messages Ashikur asked for).
+const EMOJI = /\p{Extended_Pictographic}/gu;
+const endsWithOneEmoji = (text) =>
+  (text.match(EMOJI) || []).length === 1 && /\p{Extended_Pictographic}\uFE0F?$/u.test(text);
+
+test("Aski's message has a short text for the student and one for the tutor", () => {
+  const texts = buildPaymentGreetings({
+    studentName: "Rahim Uddin",
+    tutorName: "Karim Hasan",
+    assignmentTitle: "Physics lab report",
+  });
+  assert.equal(texts.student, 'Thanks for your payment! Karim has started working on "Physics lab report" 🚀');
+  assert.equal(texts.tutor, 'Rahim has paid for "Physics lab report". You can start working now 💪');
+  assert.equal(texts.content, 'Payment confirmed for "Physics lab report". This chat is now open 💬');
+  for (const text of Object.values(texts)) {
+    assert.ok(endsWithOneEmoji(text), `one emoji at the end: ${text}`);
+    assert.ok(text.length <= 100, `short: ${text}`);
+  }
+
+  const long = buildPaymentGreetings({ studentName: "A", tutorName: "B", assignmentTitle: "x".repeat(200) });
+  assert.ok(long.student.includes(`"${"x".repeat(37)}..."`), "long titles are shortened");
+  assert.ok(long.student.length <= 100 && long.tutor.length <= 100);
+
+  const blank = buildPaymentGreetings({});
+  assert.equal(blank.student, "Thanks for your payment! Your tutor has started working on your assignment 🚀");
+  assert.equal(blank.tutor, "Your student has paid for the assignment. You can start working now 💪");
+  assert.equal(blank.content, "Payment confirmed. This chat is now open 💬");
+});
+
+test("only Aski's own messages may have no sender", async () => {
+  const chat = new mongoose.Types.ObjectId();
+  await new MessageModel({ chat, type: "system", content: "Payment confirmed 💬" }).validate();
+  await assert.rejects(
+    new MessageModel({ chat, type: "text", content: "Hello" }).validate(),
+    /sender/
+  );
 });
 
 test("accepting a proposal does not open a chat any more", { skip }, async () => {
@@ -165,7 +195,7 @@ test("accepting a proposal does not open a chat any more", { skip }, async () =>
   }
 });
 
-test("paying opens the chat with a greeting from the tutor", { skip }, async (t) => {
+test("paying opens the chat with a message from Aski for each of them", { skip }, async (t) => {
   await connect();
   if (!(await supportsTransactions())) {
     t.skip("Payment verification needs a MongoDB replica set");
@@ -205,21 +235,39 @@ test("paying opens the chat with a greeting from the tutor", { skip }, async (t)
     const messages = await MessageModel.find({ chat: chat._id }).lean();
     assert.equal(messages.length, 1);
     const [greeting] = messages;
-    assert.equal(String(greeting.sender), String(ctx.tutor._id), "sent from the tutor's side");
+    assert.equal(greeting.type, "system", "posted by Aski");
+    assert.equal(greeting.sender, undefined, "not sent by the tutor or the student");
     assert.equal(greeting.meta.kind, PAYMENT_GREETING_KIND);
     assert.equal(greeting.meta.automatic, true);
-    assert.match(greeting.content, /^Hi Rahim!/);
-    assert.ok(greeting.content.includes(`Thanks for your payment for "Calculus homework ${ctx.tag}"`));
-    assert.equal(String(chat.lastMessage), String(greeting._id), "the greeting is the chat preview");
+    assert.equal(greeting.meta.studentId, String(ctx.student._id));
+    assert.equal(greeting.meta.tutorId, String(ctx.tutor._id));
+    const title = `Calculus homework ${ctx.tag}`;
+    assert.equal(greeting.meta.text.student, `Thanks for your payment! Karim has started working on "${title}" 🚀`);
+    assert.equal(greeting.meta.text.tutor, `Rahim has paid for "${title}". You can start working now 💪`);
+    assert.equal(greeting.content, `Payment confirmed for "${title}". This chat is now open 💬`);
+    assert.equal(String(chat.lastMessage), String(greeting._id), "the message is the chat preview");
 
+    // Both of them have it as an unread message.
+    assert.equal((await countUnreadMessages(ctx.student._id)).unreadMessages, 1);
+    assert.equal((await countUnreadMessages(ctx.tutor._id)).unreadMessages, 1);
+
+    // The student gets a bell with their text; the tutor's bell for this is
+    // the "Payment confirmed" one sent with the payment.
     const bell = await NotificationModel.findOne({ user: ctx.student._id, type: "new_message" }).lean();
-    assert.ok(bell, "the student is notified of the greeting");
+    assert.ok(bell, "the student is notified");
     assert.equal(bell.side, "student");
+    assert.equal(bell.title, "New message from Aski");
+    assert.equal(bell.message, greeting.meta.text.student);
     assert.equal(bell.data.chatId, String(chat._id));
+    assert.equal(bell.data.senderId, undefined);
+    assert.equal(await NotificationModel.exists({ user: ctx.tutor._id, type: "new_message" }), null);
 
     const join = socket.events.find((e) => e.type === "join");
     assert.deepEqual(join.userIds.map(String).sort(), [String(ctx.student._id), String(ctx.tutor._id)].sort());
-    assert.ok(socket.events.some((e) => e.type === "chat" && e.event === "new_message"));
+    const live = socket.events.find((e) => e.type === "chat" && e.event === "new_message");
+    assert.ok(live, "the message reaches open chat windows");
+    assert.equal(live.data.message.sender, null);
+    assert.equal(live.data.message.meta.text.tutor, greeting.meta.text.tutor);
     const updated = socket.events.filter((e) => e.type === "user" && e.event === "chat_updated");
     assert.equal(updated.length, 2, "both chat lists refresh");
     assert.equal(updated[0].data.type, "chat_created");
@@ -231,7 +279,7 @@ test("paying opens the chat with a greeting from the tutor", { skip }, async (t)
     // Running it again (for example a repeated callback) sends nothing new.
     const again = await openChatAfterPayment({ assignment, app: appWith(fakeSocketManager()) });
     assert.equal(again, String(chat._id));
-    assert.equal(await MessageModel.countDocuments({ chat: chat._id }), 1, "the greeting is sent once");
+    assert.equal(await MessageModel.countDocuments({ chat: chat._id }), 1, "the message is posted once");
   } finally {
     await cleanup(ctx);
   }
