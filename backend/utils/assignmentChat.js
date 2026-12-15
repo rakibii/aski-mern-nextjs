@@ -5,11 +5,13 @@ import UserModel from '../models/User.js';
 import AssignmentModel from '../models/Assignment.js';
 import { notifyNewChatMessage } from './chatNotifications.js';
 
-// Marks the automatic greeting a tutor "sends" when the student's payment
-// clears, so it is sent once per assignment and the chat window can label it.
+// Marks the automatic message Aski posts in the chat when the student's
+// payment clears, so it is sent once per assignment and the chat window can
+// show it as a notice from Aski.
 export const PAYMENT_GREETING_KIND = 'payment_greeting';
 
-const MAX_TITLE_LENGTH = 80;
+// Kept short: the messages are one line in the chat and the inbox preview.
+const MAX_TITLE_LENGTH = 40;
 
 const idOf = (value) => (value && value._id ? value._id : value);
 
@@ -20,25 +22,32 @@ const shortTitle = (title) => {
   return text.length > MAX_TITLE_LENGTH ? `${text.slice(0, MAX_TITLE_LENGTH - 3)}...` : text;
 };
 
-/** The greeting the tutor sends when the student has paid. */
-export const buildPaymentGreeting = ({ studentName, assignmentTitle } = {}) => {
-  const firstName = firstNameOf(studentName);
+/**
+ * The automatic message Aski posts when the student has paid: a short text
+ * for the student, another for the tutor (each ends with one emoji), and a
+ * neutral one stored as the message content for anyone else (admins).
+ */
+export const buildPaymentGreetings = ({ studentName, tutorName, assignmentTitle } = {}) => {
+  const student = firstNameOf(studentName);
+  const tutor = firstNameOf(tutorName);
   const title = shortTitle(assignmentTitle);
-  const hello = firstName ? `Hi ${firstName}!` : 'Hi!';
-  const thanks = title
-    ? `Thanks for your payment for "${title}".`
-    : 'Thanks for your payment.';
-  return `${hello} ${thanks} I've started working on your assignment and I'll keep you updated here. If you have any questions or extra details, just send me a message.`;
+  const work = title ? `"${title}"` : 'your assignment';
+  return {
+    student: `Thanks for your payment! ${tutor || 'Your tutor'} has started working on ${work} 🚀`,
+    tutor: `${student || 'Your student'} has paid for ${title ? `"${title}"` : 'the assignment'}. You can start working now 💪`,
+    content: `Payment confirmed${title ? ` for "${title}"` : ''}. This chat is now open 💬`,
+  };
 };
 
 /**
  * Open the chat between a student and their tutor once the student's payment
- * for an assignment has cleared, and send an automatic greeting from the tutor.
+ * for an assignment has cleared, and post an automatic message from Aski
+ * (a system message with no sender) that each of them sees in their own words.
  *
  * Before payment there is no chat for the pair (the Message buttons stay
  * hidden). Their existing chat is reused if they already have one; otherwise a
  * new one is created. The chat is linked to the assignment, comes back for
- * anyone who had deleted it, and the greeting is sent once per assignment, so
+ * anyone who had deleted it, and the message is posted once per assignment, so
  * calling this again changes nothing. Returns the chat ID, or null when the
  * assignment has no tutor or is not paid.
  */
@@ -59,7 +68,7 @@ export const openChatAfterPayment = async ({ assignment, app, deps = {} } = {}) 
 
   const [student, tutor] = await Promise.all([
     User.findById(studentId).select('name').lean(),
-    User.findById(tutorId).select('name email avatar').lean(),
+    User.findById(tutorId).select('name').lean(),
   ]);
   if (!student || !tutor) return null;
 
@@ -108,26 +117,31 @@ export const openChatAfterPayment = async ({ assignment, app, deps = {} } = {}) 
   });
 
   let message = null;
+  let texts = null;
   if (!alreadyGreeted) {
+    texts = buildPaymentGreetings({
+      studentName: student.name,
+      tutorName: tutor.name,
+      assignmentTitle: assignment.title,
+    });
     const greeting = await Message.create({
       chat: chatId,
-      sender: tutorId,
-      content: buildPaymentGreeting({
-        studentName: student.name,
-        assignmentTitle: assignment.title,
-      }),
-      type: 'text',
+      type: 'system',
+      content: texts.content,
       meta: {
         kind: PAYMENT_GREETING_KIND,
         automatic: true,
         assignmentId: String(assignmentId),
+        studentId: String(studentId),
+        tutorId: String(tutorId),
+        text: { student: texts.student, tutor: texts.tutor },
       },
     });
     message = typeof greeting.toObject === 'function' ? greeting.toObject() : greeting;
-    message.sender = { _id: tutor._id, name: tutor.name, email: tutor.email, avatar: tutor.avatar };
+    message.sender = null;
   }
 
-  // Show the chat (again) for both people, with the greeting as its preview.
+  // Show the chat (again) for both people, with the message as its preview.
   await Chat.updateOne(
     { _id: chatId },
     {
@@ -158,14 +172,15 @@ export const openChatAfterPayment = async ({ assignment, app, deps = {} } = {}) 
     }
   }
 
-  // The student gets the usual "new message" bell (and email) for the greeting.
+  // The student gets a "New message from Aski" bell with their text. The
+  // tutor already gets a "Payment confirmed" bell for the same event.
   if (message) {
     await notify({
       socketManager,
       chatId: String(chatId),
-      participants: chat.participants || members.map((user) => ({ user })),
-      message,
-      sender: tutor,
+      participants: [String(studentId)],
+      message: { _id: message._id, content: texts.student },
+      sender: { name: 'Aski' },
       senderSide: 'tutor',
     }).catch((error) =>
       console.error('Payment greeting notification error:', error?.message || error)
