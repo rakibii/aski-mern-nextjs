@@ -15,6 +15,7 @@ import {
   User,
 } from '@/lib/services/chat';
 import { useGetUserQuery } from '@/lib/services/auth';
+import { messageTextFor } from '@/features/ChatInbox/systemMessage';
 import {
   mergeOlderMessages,
   dedupeOlderAgainstLive,
@@ -238,7 +239,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         const nextUnread = isOwnMessage ? currentUnread : isSelectedChat ? 0 : currentUnread + 1;
 
         const previewContent = message.content?.trim()
-          ? message.content
+          ? messageTextFor(message, currentUserId)
           : message.type === 'offer'
             ? 'Custom offer'
             : message.attachments && message.attachments.length > 0
@@ -252,6 +253,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
             sender: message.sender,
             createdAt: message.createdAt,
             type: message.type,
+            meta: message.meta,
             attachments: message.attachments,
           },
           unreadCount: nextUnread,

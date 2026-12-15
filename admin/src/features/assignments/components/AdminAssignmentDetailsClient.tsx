@@ -455,7 +455,7 @@ export const AdminAssignmentDetailsClient = () => {
                           className="rounded-lg border border-gray-100 bg-white p-3 text-sm"
                         >
                           <div className="flex items-center justify-between text-xs text-gray-500 mb-2">
-                            <span>{message.sender?.name || 'User'}</span>
+                            <span>{message.type === 'system' ? 'Aski' : message.sender?.name || 'User'}</span>
                             <span>{formatDate(message.createdAt)}</span>
                           </div>
                           {message.content && (

@@ -6,10 +6,14 @@ const messageSchema = new mongoose.Schema({
     ref: 'chat',
     required: true
   },
+  // Every message has a sender except automatic messages from Aski itself
+  // (type "system"), such as the one posted when a student's payment clears.
   sender: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'user',
-    required: true
+    required: function () {
+      return this.type !== 'system';
+    }
   },
   content: {
     type: String,
@@ -17,7 +21,7 @@ const messageSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['text', 'file', 'image', 'video', 'offer'],
+    enum: ['text', 'file', 'image', 'video', 'offer', 'system'],
     default: 'text'
   },
   meta: {
