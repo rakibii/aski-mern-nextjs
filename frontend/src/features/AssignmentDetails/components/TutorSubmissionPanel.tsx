@@ -244,7 +244,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
                 value={submissionTitle}
                 onChange={(event) => setSubmissionTitle(event.target.value)}
                 placeholder="Final report + solution files"
-                className="w-full rounded-lg border border-gray-200 pl-9 pr-3 py-2 text-sm focus:border-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-200"
+                className="w-full rounded-lg border border-gray-200 pl-9 pr-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
               />
             </div>
           </div>
@@ -256,7 +256,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
               value={submissionDescription}
               onChange={(event) => setSubmissionDescription(event.target.value)}
               placeholder="What you delivered and key highlights"
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-200"
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
             />
           </div>
         </div>
@@ -267,7 +267,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
             type="file"
             multiple
             onChange={handleFileChange}
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
           />
           <p className="mt-2 text-xs text-gray-500">
             Up to {maxFiles} files. Executable formats are blocked.
@@ -327,7 +327,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
                       value={link.url}
                       onChange={(event) => updateLink(index, 'url', event.target.value)}
                       placeholder="https://drive.google.com/..."
-                      className="w-full rounded-lg border border-gray-200 pl-9 pr-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-gray-200 pl-9 pr-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
                     />
                   </div>
                 </div>
@@ -336,7 +336,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
                     value={link.label || ''}
                     onChange={(event) => updateLink(index, 'label', event.target.value)}
                     placeholder="Label (optional)"
-                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
                   />
                   <button
                     type="button"
@@ -377,7 +377,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
                       onChange={(e) => setVideoExplanationLink(e.target.value)}
                       placeholder="https://youtu.be/..."
                       disabled={!!videoExplanationFile}
-                      className="w-full rounded-lg border border-gray-200 pl-9 pr-3 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-400"
+                      className="w-full rounded-lg border border-gray-200 pl-9 pr-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:bg-gray-100 disabled:text-gray-400"
                     />
                   </div>
                   <span className="text-xs font-medium text-gray-400 text-center uppercase">OR</span>
@@ -426,7 +426,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             rows={4}
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-200"
+            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200"
             placeholder="Describe what you delivered and any instructions for the student."
           />
         </div>
@@ -451,7 +451,7 @@ const TutorSubmissionPanel: React.FC<TutorSubmissionPanelProps> = ({ assignment,
         type="button"
         onClick={handleSubmit}
         disabled={isUploading}
-        className="mt-6 w-full rounded-lg bg-primary-500 px-4 py-3 text-sm font-semibold text-white hover:bg-primary-600 disabled:opacity-60"
+        className="mt-6 w-full rounded-xl bg-primary-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-primary-600/20 hover:bg-primary-700 disabled:opacity-60"
       >
         {isUploading ? 'Submitting...' : 'Submit work'}
       </button>

@@ -51,7 +51,7 @@ export default function FeedbackActions({
           value={comments}
           onChange={(e) => setComments(e.target.value)}
           placeholder="Share your experience working with this tutor..."
-          className="w-full border border-gray-200 rounded-xl p-3 text-sm focus:border-primary-300 focus:ring-2 focus:ring-primary-100 outline-none transition-all resize-none"
+          className="w-full border border-gray-200 rounded-xl p-3 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 outline-none transition-all resize-none"
         />
       </div>
 
@@ -59,7 +59,7 @@ export default function FeedbackActions({
       <button
         disabled={loading || !rating}
         onClick={onComplete}
-        className="w-full rounded-xl bg-primary-500 hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-3 text-sm font-bold text-white transition-colors"
+        className="w-full rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-primary-600/20 transition-colors"
       >
         {loading ? 'Submitting...' : 'Approve & Complete Assignment'}
       </button>

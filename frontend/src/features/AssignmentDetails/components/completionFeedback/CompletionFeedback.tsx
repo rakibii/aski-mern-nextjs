@@ -22,7 +22,7 @@ const CompletionFeedbackComponent = ({ assignment, onCompleted }: any) => {
   const existingFeedback = assignment.feedback;
 
   return (
-    <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+    <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100">
       <h2 className="text-lg font-bold text-gray-900 mb-4">
         {isCompleted ? 'Completed — Your Feedback' : 'Submission Review'}
       </h2>
@@ -92,13 +92,13 @@ const CompletionFeedbackComponent = ({ assignment, onCompleted }: any) => {
               onChange={(e) => setRevisionNote(e.target.value)}
               placeholder="Describe what needs to be revised..."
               rows={3}
-              className="w-full rounded-xl border border-gray-200 p-3 text-sm text-gray-900 focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition-all"
+              className="w-full rounded-xl border border-gray-200 p-3 text-sm text-gray-900 outline-none focus:ring-4 focus:ring-amber-100 focus:border-amber-400 transition-all resize-none"
             />
             <button
               type="button"
               onClick={handleRequestRevision}
               disabled={revisionLoading}
-              className="mt-3 w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-2.5 rounded-xl transition-colors disabled:opacity-50"
+              className="mt-3 w-full rounded-xl border border-amber-300 bg-white py-2.5 text-sm font-semibold text-amber-700 transition-colors hover:bg-amber-50 disabled:opacity-50"
             >
               {revisionLoading ? 'Requesting...' : 'Request Revision'}
             </button>
