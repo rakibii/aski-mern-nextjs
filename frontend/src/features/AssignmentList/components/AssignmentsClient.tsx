@@ -153,8 +153,9 @@ export const AssignmentsClient = () => {
           <p className="text-gray-500 text-sm sm:text-base">Discover and manage assignment opportunities.</p>
         </div>
 
-        {/* Status Tabs: one swipeable row on phones, wrapping from 640px. */}
-        <div className="no-scrollbar -mx-4 mb-6 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        {/* Status Tabs: one swipeable row on phones (the fade on the right shows
+            there is more), wrapping from 640px. */}
+        <div className="no-scrollbar -mx-4 mb-6 flex items-center gap-2 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_85%,transparent)] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
           {tabs.map((tab) => {
             const isActive = activeTabId === tab.id;
             return (
@@ -181,6 +182,8 @@ export const AssignmentsClient = () => {
               </button>
             );
           })}
+          {/* Lets the last tab scroll clear of the fade. */}
+          <span aria-hidden="true" className="w-8 shrink-0 sm:hidden" />
         </div>
 
         <div className="mb-6">
