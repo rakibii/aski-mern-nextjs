@@ -143,7 +143,7 @@ const CustomOfferCard = ({
         </div>
 
         {meta.message && (
-          <div className="rounded-xl border-l-[3px] border-primary-300 bg-primary-50/40 px-3 py-2">
+          <div className="rounded-xl border-l-[3px] border-primary-400 bg-primary-50/40 px-3 py-2">
             <p className="text-[11px] font-medium text-gray-500">Note from the tutor</p>
             <p className="mt-0.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-gray-700">
               {meta.message}

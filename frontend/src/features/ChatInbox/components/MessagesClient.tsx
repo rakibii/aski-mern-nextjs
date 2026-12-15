@@ -29,7 +29,7 @@ export const MessagesClient = () => {
             : mobileView === 'chat'
               ? 'hidden lg:flex'
               : 'hidden xl:flex'
-        } w-full lg:w-80 min-w-0`}
+        } w-full lg:w-80 xl:w-[22rem] min-w-0`}
       >
         <ChatSidebar onSelectChat={handleSelectChat} />
       </div>
@@ -47,11 +47,12 @@ export const MessagesClient = () => {
         <ChatWindow
           onBackToList={handleBackToList}
           onOpenDetails={handleOpenDetails}
+          detailsOpen={showRightSidebar}
         />
       </div>
 
-      {/* Right Sidebar — always visible on xl+, full-screen overlay on mobile */}
-      {/* Desktop: standard side panel */}
+      {/* Details panel. From 1280px it sits beside the chat (open by itself
+          from 1536px); below that it replaces the chat, full screen. */}
       <div className="hidden xl:flex">
         <ChatRightSidebar
           isOpen={showRightSidebar}

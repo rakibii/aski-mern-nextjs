@@ -1,11 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useChatContext } from '@/contexts/ChatContext';
 
 export type MobileView = 'list' | 'chat' | 'details';
 
+// The details panel opens by itself only on very wide screens (1536px+).
+// On a normal laptop it starts closed so the chat itself gets the room, and
+// the info button in the chat header opens it.
+const VERY_WIDE_QUERY = '(min-width: 1536px)';
+const subscribeToVeryWide = (onChange: () => void) => {
+  const query = window.matchMedia(VERY_WIDE_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+};
+const useIsVeryWide = () =>
+  useSyncExternalStore(
+    subscribeToVeryWide,
+    () => window.matchMedia(VERY_WIDE_QUERY).matches,
+    () => false
+  );
+
 export const useMessagesLogic = () => {
-  const [showRightSidebar, setShowRightSidebar] = useState(true);
+  // null until the person opens or closes the panel themselves.
+  const [panelChoice, setShowRightSidebar] = useState<boolean | null>(null);
+  const isVeryWide = useIsVeryWide();
+  const showRightSidebar = panelChoice ?? isVeryWide;
   const [mobileView, setMobileView] = useState<MobileView>('list');
   const searchParams = useSearchParams();
   const { chats, selectChat, selectedChat, clearSelectedChat } = useChatContext();

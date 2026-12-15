@@ -169,7 +169,9 @@ export const useTutorProfileLogic = () => {
       ),
       teachingMode: tutor.tutorProfile?.teachingMode,
       response_time: responseTime ? `${responseTime}-hour` : 'Flexible',
-      booked_stats: completedProjects ? `${completedProjects} lessons completed` : 'New tutor',
+      booked_stats: completedProjects
+        ? `${completedProjects} ${completedProjects === 1 ? 'lesson' : 'lessons'} completed`
+        : 'New tutor',
       profileImage: tutor.profileImage || '/assets/tutor-profile.svg',
       location,
       languages: tutor.languages || [],

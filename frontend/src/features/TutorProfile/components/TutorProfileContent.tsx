@@ -161,7 +161,9 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
       ),
       teachingMode: tutor.tutorProfile?.teachingMode,
       response_time: responseTime ? `${responseTime}-hour` : 'Flexible',
-      booked_stats: completedProjects ? `${completedProjects} lessons completed` : 'New tutor',
+      booked_stats: completedProjects
+        ? `${completedProjects} ${completedProjects === 1 ? 'lesson' : 'lessons'} completed`
+        : 'New tutor',
       profileImage: tutor.profileImage || '/assets/tutor-profile.svg',
       location,
       languages: tutor.languages || [],
@@ -254,12 +256,14 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
 
   return (
     <div className="mx-auto px-4 py-8 bg-[#FAFAFA] min-h-screen font-sans">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
+        {/* On phones this wrapper steps aside (display: contents) so the
+            booking card can sit right after the profile card. */}
+        <div className="contents lg:block lg:col-span-2 lg:space-y-6">
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
             <div className="flex flex-col sm:flex-row gap-5 mb-6">
-              <div className="relative shrink-0">
-                <div className="w-22 h-22 rounded-2xl overflow-hidden relative">
+              <div className="relative shrink-0 self-start w-22 h-22">
+                <div className="w-22 h-22 rounded-2xl overflow-hidden relative bg-gray-100">
                   <Image
                     src={tutorData.profileImage}
                     alt={tutorData.name}
@@ -269,14 +273,14 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                 </div>
                 {tutorData.isVerified && (
                   <div className="absolute -bottom-1 -right-1 bg-white rounded-full p-0.5">
-                    <ShieldCheck className="w-5 h-5 text-purple-600 fill-white" />
+                    <ShieldCheck className="w-5 h-5 text-primary-600 fill-white" />
                   </div>
                 )}
               </div>
 
-              <div className="grow">
+              <div className="grow min-w-0">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
                       {tutorData.isTopTutor && (
                         <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded flex items-center gap-1 bg-emerald-100 text-emerald-700">
@@ -284,22 +288,33 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                           TOP Tutor
                         </span>
                       )}
-                      <div className="flex items-center gap-1 text-sm font-bold text-amber-500">
-                        <Star className="w-3.5 h-3.5 fill-current" />
-                        {tutorData.rating}
-                      </div>
-                      <span className="text-xs text-gray-500 underline decoration-gray-300">
-                        based on {tutorData.reviewsCount} reviews
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <h1 className="text-2xl font-bold text-gray-900">{tutorData.name}</h1>
-                      {tutorData.isVerified && (
-                        <div className="text-purple-600" title="Verified tutor">
-                          <CheckCircle className="w-5 h-5 fill-purple-600 text-white" />
-                        </div>
+                      {tutorData.reviewsCount > 0 ? (
+                        <>
+                          <div className="flex items-center gap-1 text-sm font-bold text-amber-500">
+                            <Star className="w-3.5 h-3.5 fill-current" />
+                            {tutorData.rating}
+                          </div>
+                          <span className="text-xs text-gray-500 underline decoration-gray-300">
+                            based on {tutorData.reviewsCount}{' '}
+                            {tutorData.reviewsCount === 1 ? 'review' : 'reviews'}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="rounded bg-primary-50 px-2 py-0.5 text-[10px] font-bold uppercase text-primary-700">
+                          New tutor
+                        </span>
                       )}
                     </div>
+                    {/* The tick sits inside the heading, so it stays next to
+                        the last word when a long name wraps. */}
+                    <h1 className="text-2xl font-bold text-gray-900 break-words">
+                      {tutorData.name}
+                      {tutorData.isVerified && (
+                        <span className="ml-1.5 inline-flex align-middle" title="Verified tutor">
+                          <CheckCircle className="-mt-1 w-5 h-5 fill-primary-600 text-white" />
+                        </span>
+                      )}
+                    </h1>
                     <p className="text-gray-500 font-medium">{tutorData.subject}</p>
                     {(tutorData.location || tutorData.languages.length > 0) && (
                       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-500">
@@ -328,7 +343,7 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                   <div className="flex shrink-0 items-center gap-2">
                     <button
                       onClick={handleShareProfile}
-                      className="px-4 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                      className="px-4 py-2 bg-primary-100 hover:bg-primary-100 text-primary-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                     >
                       {copied ? <Check size={16} /> : <Share2 size={16} />}
                       <span>{copied ? 'Link copied' : 'Share'}</span>
@@ -346,12 +361,12 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                     ) : (
                       <button
                         onClick={handleToggleBookmark}
-                        className="text-gray-400 hover:text-purple-600 transition-colors"
+                        className="text-gray-400 hover:text-primary-600 transition-colors"
                         aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
                       >
                         <div
                           className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                            isBookmarked ? 'bg-amber-50 text-amber-600' : 'bg-purple-50'
+                            isBookmarked ? 'bg-amber-50 text-amber-600' : 'bg-primary-50'
                           }`}
                         >
                           <Bookmark className={`w-5 h-5 ${isBookmarked ? 'fill-amber-500' : ''}`} />
@@ -370,7 +385,7 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                 {tutorData.tags.map((tag, i) => (
                   <span
                     key={`${tag}-${i}`}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-full text-white bg-[#18181b]"
+                    className="text-xs font-semibold px-3 py-1.5 rounded-full bg-primary-50 text-primary-700"
                   >
                     {tag}
                   </span>
@@ -382,32 +397,38 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
               <div className="flex items-center gap-2 text-gray-600">
                 <Award className="w-4 h-4 text-gray-400" />
                 <span className="text-sm font-medium">
-                  {tutorData.stats.experience} of experience
+                  {tutorData.stats.experience === 'N/A'
+                    ? 'Experience not listed'
+                    : `${tutorData.stats.experience} of experience`}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-gray-600">
                 <MonitorPlay className="w-4 h-4 text-gray-400" />
-                <span className="text-sm font-medium">{tutorData.stats.courses} courses</span>
+                <span className="text-sm font-medium">
+                  {tutorData.stats.courses} {tutorData.stats.courses === 1 ? 'course' : 'courses'}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-gray-600">
                 <User className="w-4 h-4 text-gray-400" />
-                <span className="text-sm font-medium">{tutorData.stats.students} students</span>
+                <span className="text-sm font-medium">
+                  {tutorData.stats.students} {tutorData.stats.students === 1 ? 'student' : 'students'}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-gray-600">
                 <GraduationCap className="w-4 h-4 text-gray-400" />
                 <span className="text-sm font-medium">
-                  {tutorData.stats.lessons} lessons conducted
+                  {tutorData.stats.lessons} {tutorData.stats.lessons === 1 ? 'lesson' : 'lessons'} conducted
                 </span>
               </div>
             </div>
           </div>
 
           {detailItems.length > 0 && (
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
-              <div className="flex items-center justify-between mb-4">
+            <div className="order-2 lg:order-none bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h2 className="text-xl font-bold text-gray-900">Qualifications &amp; credentials</h2>
                 {tutorData.isVerified && (
-                  <span className="flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700">
+                  <span className="flex items-center gap-1 whitespace-nowrap rounded-full bg-primary-50 px-2.5 py-1 text-xs font-semibold text-primary-700">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     Verified by Aski
                   </span>
@@ -423,7 +444,7 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                         item.wide ? 'sm:col-span-2' : ''
                       }`}
                     >
-                      <div className="rounded-xl bg-purple-50 p-2 text-purple-600">
+                      <div className="rounded-xl bg-primary-50 p-2 text-primary-600">
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
@@ -442,7 +463,7 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
           )}
 
           {availability.length > 0 && (
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+            <div className="order-2 lg:order-none bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xl font-bold text-gray-900">Availability</h2>
                 <div className="flex items-center gap-2 text-xs text-gray-500">
@@ -456,7 +477,9 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                     <div className="flex items-center justify-between mb-3">
                       <span className="text-sm font-semibold text-gray-900">{slot.day}</span>
                       <span className="text-xs text-gray-500">
-                        {slot.slots.length ? `${slot.slots.length} slots` : 'No slots listed'}
+                        {slot.slots.length
+                          ? `${slot.slots.length} ${slot.slots.length === 1 ? 'slot' : 'slots'}`
+                          : 'No slots listed'}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -480,10 +503,12 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
           )}
 
           {tutorData.reviewsCount > 0 && (
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+            <div className="order-2 lg:order-none bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xl font-bold text-gray-900">Reviews</h2>
-                <span className="text-sm text-gray-500">{tutorData.reviewsCount} reviews</span>
+                <span className="text-sm text-gray-500">
+                  {tutorData.reviewsCount} {tutorData.reviewsCount === 1 ? 'review' : 'reviews'}
+                </span>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
                 <div className="text-3xl font-bold text-gray-900">
@@ -502,15 +527,16 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                   ))}
                 </div>
                 <div className="text-sm text-gray-500">
-                  Based on {tutorData.reviewsCount} reviews
+                  Based on {tutorData.reviewsCount}{' '}
+                  {tutorData.reviewsCount === 1 ? 'review' : 'reviews'}
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        <div className="lg:col-span-1 space-y-6">
-          <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+        <div className="order-1 lg:order-none lg:col-span-1 space-y-6">
+          <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 lg:sticky lg:top-24">
             <div className="flex justify-between items-end mb-4">
               <span className="text-gray-500 font-medium">Hourly rate</span>
               <div className="text-right">
@@ -560,7 +586,7 @@ const TutorProfileContent = ({ publicView = false }: TutorProfileContentProps) =
                   tutor?._id && router.push(`/user/assignments/request-proposal/${tutor._id}`)
                 }
                 disabled={!canRequestProposal}
-                className="w-full bg-[#C084FC] hover:bg-[#A855F7] text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-purple-100 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full bg-primary-600 hover:bg-primary-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm shadow-primary-600/20 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Zap className="w-5 h-5 fill-white" />
                 Request proposal
