@@ -68,7 +68,8 @@ const SUCCESS_MESSAGES: Record<string, string> = {
 
   // Custom offers
   createOffer: 'Offer sent',
-  acceptOffer: 'Offer accepted',
+  // Accept only starts the payment; the offer is accepted once it is paid.
+  acceptOffer: 'Taking you to payment',
   declineOffer: 'Offer declined',
 
   // Reports

@@ -63,6 +63,7 @@ const setupPayment = ({
         }),
         emitPaymentNotificationFn: async () => notified.push("paid"),
         notifyUnappliedPaymentFn: async ({ reason }) => notified.push(reason),
+        completeOfferAfterPaymentFn: async () => null,
         openChatAfterPaymentFn: async ({ assignment: paid }) => {
           if (openChatError) throw openChatError;
           chatsOpened.push(String(paid._id));

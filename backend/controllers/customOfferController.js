@@ -7,6 +7,14 @@ import MessageModel from "../models/Message.js";
 import { effectiveRoles } from '../utils/authSide.js';
 import { isApprovedTutor } from '../utils/authRole.js';
 import { isBeforePayment } from '../utils/assignmentRules.js';
+import TransactionModel from "../models/Transaction.js";
+import {
+  ACTIVE_OFFER_STATUSES,
+  applyOfferTerms,
+  completeOfferAfterPayment,
+  restoreAssignmentFromOffer,
+  snapshotAssignment,
+} from "../utils/customOfferPayment.js";
 
 const CUSTOM_OFFER_EXPIRY_DAYS = Number(process.env.CUSTOM_OFFER_EXPIRY_DAYS || 3);
 
@@ -19,6 +27,26 @@ const buildExpiry = () => {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + Math.max(1, CUSTOM_OFFER_EXPIRY_DAYS));
   return expiresAt;
+};
+
+// Send the offer's card again to everyone in the chat, so its status (and the
+// student's buttons) change live on both sides.
+const broadcastOfferMessages = async (req, offer) => {
+  const socketManager = req.app?.get?.("socketManager");
+  if (!socketManager || !offer?.conversation) return;
+  try {
+    const chatId = String(offer.conversation);
+    const messages = await MessageModel.find({
+      chat: offer.conversation,
+      type: "offer",
+      "meta.offerId": offer._id,
+    }).populate("sender", "name email avatar");
+    messages.forEach((message) =>
+      socketManager.sendToChat(chatId, "message_edited", { message, chatId })
+    );
+  } catch (error) {
+    console.error("Offer live update error:", error?.message || error);
+  }
 };
 
 class CustomOfferController {
@@ -42,8 +70,9 @@ class CustomOfferController {
 
       const offer = await CustomOfferModel.findOne({
         conversation: chatId,
-        status: "pending",
+        status: { $in: ACTIVE_OFFER_STATUSES },
       })
+        .select("-stagedFrom")
         .populate("tutor", "name email profileImage")
         .populate("student", "name email profileImage")
         .lean();
@@ -55,16 +84,33 @@ class CustomOfferController {
         });
       }
 
-      if (offer.expiresAt && offer.expiresAt.getTime() < Date.now()) {
-        await CustomOfferModel.updateOne(
-          { _id: offer._id },
-          { $set: { status: "expired" } }
+      // Only an unanswered offer expires. One waiting for payment stays, so a
+      // payment that is still on its way can complete it.
+      if (offer.status === "pending" && offer.expiresAt && offer.expiresAt.getTime() < Date.now()) {
+        await MessageModel.updateMany(
+          { chat: offer.conversation, type: "offer", "meta.offerId": offer._id },
+          { $set: { "meta.status": "expired" } }
         );
         await CustomOfferModel.deleteOne({ _id: offer._id });
+        await broadcastOfferMessages(req, offer);
         return res.status(200).json({
           status: "success",
           data: null,
         });
+      }
+
+      // Paid, but the step after payment did not finish: finish it now.
+      if (offer.status === "awaiting_payment") {
+        const assignment = await AssignmentModel.findById(offer.assignment)
+          .select("paymentStatus assignedTutor")
+          .lean();
+        if (assignment?.paymentStatus === "paid") {
+          await completeOfferAfterPayment({ assignment, app: req.app });
+          return res.status(200).json({
+            status: "success",
+            data: null,
+          });
+        }
       }
 
       return res.status(200).json({
@@ -136,11 +182,37 @@ class CustomOfferController {
 
 
 
+      const openOffer = await CustomOfferModel.findOne({
+        conversation: conversationId,
+        status: { $in: ACTIVE_OFFER_STATUSES },
+      });
+
+      if (openOffer) {
+        return res.status(400).json({
+          status: "failed",
+          message:
+            openOffer.status === "awaiting_payment"
+              ? "The student accepted your last offer and is paying for it"
+              : "There is already a pending custom offer for this conversation",
+        });
+      }
+
+      // A new offer with its own title is a new assignment. Only an offer
+      // without a title falls back to the chat's assignment: reusing it for a
+      // new title used to overwrite the student's earlier assignment.
+      const hasNewTitle = typeof title === "string" && title.trim().length > 0;
       let assignment = assignmentId
         ? await AssignmentModel.findById(assignmentId)
-        : chat.assignment
+        : !hasNewTitle && chat.assignment
           ? await AssignmentModel.findById(chat.assignment)
           : null;
+
+      if (assignmentId && !assignment) {
+        return res.status(404).json({
+          status: "failed",
+          message: "Assignment not found",
+        });
+      }
 
       const studentParticipant = chat.participants.find(
         (participant) => {
@@ -225,20 +297,6 @@ class CustomOfferController {
         });
       }
 
-      const pendingOffer = await CustomOfferModel.findOne({
-        conversation: conversationId,
-        status: "pending",
-      });
-
-      if (pendingOffer) {
-        return res.status(400).json({
-          status: "failed",
-          message: "There is already a pending custom offer for this conversation",
-        });
-      }
-
-
-
       const offer = await CustomOfferModel.create({
         assignment: assignment._id,
         conversation: conversationId,
@@ -260,6 +318,10 @@ class CustomOfferController {
         content: "",
         meta: {
           offerId: offer._id,
+          // Who may answer it, so the student's buttons show as soon as the
+          // card arrives, without reloading the chat.
+          student: String(offer.student),
+          tutor: String(offer.tutor),
           title: offer.title,
           description: offer.description,
           proposedBudget: offer.proposedBudget,
@@ -297,6 +359,11 @@ class CustomOfferController {
     }
   };
 
+  // Accept on a custom offer does not accept it yet: it puts the offer's terms
+  // on the assignment and sends the student to payment. The offer counts as
+  // accepted once that payment clears (completeOfferAfterPayment). Pressing
+  // Accept again (for example after leaving the payment page) returns the same
+  // assignment to pay for.
   static acceptOffer = async (req, res) => {
     const session = await mongoose.startSession();
     const shouldFallbackToNoTransaction = (error) => {
@@ -320,13 +387,15 @@ class CustomOfferController {
       }
 
       let responsePayload;
-      let confirmationMessage = null;
-      let conversationId = null;
+      let stagedOffer = null;
+      let paidAssignment = null;
 
       const processAccept = async (activeSession) => {
+        stagedOffer = null;
+        paidAssignment = null;
         const offerQuery = CustomOfferModel.findOne({
           _id: offerId,
-          status: "pending",
+          status: { $in: ACTIVE_OFFER_STATUSES },
         });
         const offer = activeSession ? await offerQuery.session(activeSession) : await offerQuery;
 
@@ -336,10 +405,6 @@ class CustomOfferController {
 
         if (offer.student.toString() !== userId.toString()) {
           throw new Error("Not authorized to accept this offer");
-        }
-
-        if (offer.expiresAt && offer.expiresAt.getTime() < Date.now()) {
-          throw new Error("Offer has expired");
         }
 
         const assignmentQuery = AssignmentModel.findById(offer.assignment);
@@ -356,80 +421,55 @@ class CustomOfferController {
         if (String(assignment.student) !== String(offer.student)) {
           throw new Error("Not authorized to accept this offer");
         }
-        if (!isBeforePayment(assignment) || assignment.isActive === false) {
-          throw new Error("OFFER_ASSIGNMENT_NOT_OPEN");
-        }
-        if (assignment.assignedTutor && String(assignment.assignedTutor) !== String(offer.tutor)) {
-          throw new Error("OFFER_ASSIGNMENT_HAS_TUTOR");
-        }
 
-        assignment.title = offer.title || assignment.title;
-        assignment.description = offer.description || assignment.description;
-        assignment.budget = offer.proposedBudget;
-        assignment.estimatedCost = offer.proposedBudget;
-        assignment.deadline = offer.proposedDeadline;
-        // Offer-created assignments start in draft; accepting the offer moves
-        // them on like any other, so the tutor can submit after payment.
-        if (["draft", "pending", "created", "proposal_received", "assigned"].includes(assignment.status)) {
-          assignment.status = "proposal_accepted";
-        }
-        assignment.assignedTutor = offer.tutor;
-        assignment.paymentStatus = "pending";
-        assignment.paymentAmount = offer.proposedBudget;
-        assignment.agreedPrice = offer.proposedBudget;
-        assignment.chatId = assignment.chatId || offer.conversation;
-        await assignment.save(activeSession ? { session: activeSession } : undefined);
-
-        // Other open proposals on this assignment are closed.
-        await ProposalModel.updateMany(
-          { assignment: assignment._id, status: "pending", tutor: { $ne: offer.tutor } },
-          { $set: { status: "rejected", rejectedAt: new Date() } },
-          activeSession ? { session: activeSession } : undefined
-        );
-
-        await ProposalModel.updateOne(
-          { conversation: offer.conversation, status: "pending" },
-          { $set: { status: "accepted", acceptedAt: new Date() } },
-          activeSession ? { session: activeSession } : undefined
-        );
-
-        await MessageModel.updateMany(
-          { chat: offer.conversation, type: "offer", "meta.offerId": offer._id },
-          { $set: { "meta.status": "accepted" } },
-          activeSession ? { session: activeSession } : undefined
-        );
-
-        const confirmation = await MessageModel.create(
-          [
-            {
-              chat: offer.conversation,
-              sender: userId,
-              content: "Custom offer accepted.",
-              type: "text",
-            },
-          ],
-          activeSession ? { session: activeSession } : undefined
-        );
-
-        await ChatModel.updateOne(
-          { _id: offer.conversation },
-          { $set: { lastMessage: confirmation[0]._id, lastActivity: new Date() }, $unset: { hiddenFor: "" } },
-          activeSession ? { session: activeSession } : undefined
-        );
-
-        if (activeSession) {
-          await CustomOfferModel.deleteOne({ _id: offer._id }).session(activeSession);
+        if (offer.status === "awaiting_payment") {
+          // Already accepted and sent to payment.
+          if (assignment.paymentStatus === "paid") {
+            paidAssignment = assignment.toObject();
+            return;
+          }
+          if (!isBeforePayment(assignment) || assignment.isActive === false) {
+            throw new Error("OFFER_ASSIGNMENT_NOT_OPEN");
+          }
+          if (String(assignment.assignedTutor || "") !== String(offer.tutor)) {
+            throw new Error("OFFER_ASSIGNMENT_HAS_TUTOR");
+          }
         } else {
-          await CustomOfferModel.deleteOne({ _id: offer._id });
+          if (offer.expiresAt && offer.expiresAt.getTime() < Date.now()) {
+            throw new Error("Offer has expired");
+          }
+          if (!isBeforePayment(assignment) || assignment.isActive === false) {
+            throw new Error("OFFER_ASSIGNMENT_NOT_OPEN");
+          }
+          if (assignment.assignedTutor && String(assignment.assignedTutor) !== String(offer.tutor)) {
+            throw new Error("OFFER_ASSIGNMENT_HAS_TUTOR");
+          }
+
+          offer.stagedFrom = snapshotAssignment(assignment);
+          applyOfferTerms(assignment, offer);
+          await assignment.save(activeSession ? { session: activeSession } : undefined);
+
+          offer.status = "awaiting_payment";
+          offer.acceptedAt = new Date();
+          offer.markModified("stagedFrom");
+          await offer.save(activeSession ? { session: activeSession } : undefined);
+
+          await MessageModel.updateMany(
+            { chat: offer.conversation, type: "offer", "meta.offerId": offer._id },
+            { $set: { "meta.status": "awaiting_payment" } },
+            activeSession ? { session: activeSession } : undefined
+          );
+          stagedOffer = offer;
         }
 
         responsePayload = {
+          offerId: offer._id,
+          status: "awaiting_payment",
           assignmentId: assignment._id,
+          amount: assignment.agreedPrice ?? offer.proposedBudget,
           budget: assignment.budget,
           deadline: assignment.deadline,
         };
-        confirmationMessage = confirmation[0];
-        conversationId = offer.conversation?.toString();
       };
 
       try {
@@ -444,23 +484,22 @@ class CustomOfferController {
         }
       }
 
-      if (confirmationMessage && conversationId) {
-        const socketManager = req.app.get("socketManager");
-        if (socketManager) {
-          const populated = await MessageModel.findById(confirmationMessage._id).populate(
-            "sender",
-            "name email avatar"
-          );
-          socketManager.sendToChat(conversationId, "new_message", {
-            message: populated || confirmationMessage,
-            chatId: conversationId,
-          });
-        }
+      if (paidAssignment) {
+        // Paid already (the step after payment did not finish): finish it.
+        await completeOfferAfterPayment({ assignment: paidAssignment, app: req.app });
+        return res.status(409).json({
+          status: "failed",
+          message: "This offer is already paid and accepted",
+        });
+      }
+
+      if (stagedOffer) {
+        await broadcastOfferMessages(req, stagedOffer);
       }
 
       return res.status(200).json({
         status: "success",
-        message: "Custom offer accepted",
+        message: "Complete the payment to accept this offer",
         data: responsePayload,
       });
     } catch (error) {
@@ -515,11 +554,14 @@ class CustomOfferController {
 
       let declineMessage = null;
       let conversationId = null;
+      let declinedOffer = null;
 
       const processDecline = async (activeSession) => {
+        declineMessage = null;
+        declinedOffer = null;
         const offerQuery = CustomOfferModel.findOne({
           _id: offerId,
-          status: "pending",
+          status: { $in: ACTIVE_OFFER_STATUSES },
         });
         const offer = activeSession ? await offerQuery.session(activeSession) : await offerQuery;
 
@@ -529,6 +571,56 @@ class CustomOfferController {
 
         if (offer.student.toString() !== userId.toString()) {
           throw new Error("Not authorized to decline this offer");
+        }
+
+        if (offer.status === "awaiting_payment") {
+          // Accepted but not paid: the assignment gets its earlier terms back.
+          // Once paid, the offer can no longer be declined.
+          const assignmentQuery = AssignmentModel.findById(offer.assignment).select("paymentStatus");
+          const assignment = activeSession
+            ? await assignmentQuery.session(activeSession)
+            : await assignmentQuery;
+          if (assignment?.paymentStatus && assignment.paymentStatus !== "pending") {
+            throw new Error("OFFER_ALREADY_PAID");
+          }
+          const restored = await restoreAssignmentFromOffer({ offer, session: activeSession });
+          if (!restored) {
+            const latestQuery = AssignmentModel.findById(offer.assignment).select("paymentStatus");
+            const latest = activeSession ? await latestQuery.session(activeSession) : await latestQuery;
+            if (latest?.paymentStatus && latest.paymentStatus !== "pending") {
+              throw new Error("OFFER_ALREADY_PAID");
+            }
+          } else {
+            // The checkout started for this offer is closed; a payment that
+            // still arrives for it no longer matches and is flagged for refund.
+            await AssignmentModel.updateOne(
+              { _id: offer.assignment, paymentStatus: "pending", "paymentGateway.status": "pending" },
+              {
+                $set: {
+                  "paymentGateway.status": "cancelled",
+                  "paymentGateway.metadata.cancelSource": "offer_declined",
+                },
+                $unset: { "paymentGateway.metadata.cancelToken": "" },
+              },
+              activeSession ? { session: activeSession } : undefined
+            );
+            await TransactionModel.updateMany(
+              {
+                type: "escrow_hold",
+                "relatedTo.model": "Assignment",
+                "relatedTo.id": offer.assignment,
+                status: "pending",
+              },
+              {
+                $set: {
+                  status: "cancelled",
+                  "metadata.cancelledAt": new Date().toISOString(),
+                  "metadata.cancellationSource": "offer_declined",
+                },
+              },
+              activeSession ? { session: activeSession } : undefined
+            );
+          }
         }
 
         await MessageModel.updateMany(
@@ -562,6 +654,7 @@ class CustomOfferController {
         }
 
         declineMessage = decline[0];
+        declinedOffer = offer;
         conversationId = offer.conversation?.toString();
       };
 
@@ -578,6 +671,7 @@ class CustomOfferController {
       }
 
       if (declineMessage && conversationId) {
+        await broadcastOfferMessages(req, declinedOffer);
         const socketManager = req.app.get("socketManager");
         if (socketManager) {
           const populated = await MessageModel.findById(declineMessage._id).populate(
@@ -596,6 +690,12 @@ class CustomOfferController {
         message: "Custom offer declined",
       });
     } catch (error) {
+      if (error.message === "OFFER_ALREADY_PAID") {
+        return res.status(409).json({
+          status: "failed",
+          message: "This offer is already paid, so it can no longer be declined",
+        });
+      }
       const message =
         error.message === "Offer not found"
           ? "Offer not found"
