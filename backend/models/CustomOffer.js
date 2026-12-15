@@ -46,8 +46,24 @@ const customOfferSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "accepted", "declined", "expired"],
+      // awaiting_payment: the student pressed Accept and was sent to pay; the
+      // offer counts as accepted only once that payment clears.
+      enum: ["pending", "awaiting_payment", "accepted", "declined", "expired"],
       default: "pending",
+    },
+    // When the student pressed Accept (and was sent to payment).
+    acceptedAt: {
+      type: Date,
+    },
+    // When the student's payment for the offer cleared.
+    paidAt: {
+      type: Date,
+    },
+    // The assignment's terms before Accept, so declining an unpaid offer can
+    // put them back (see utils/customOfferPayment.js).
+    stagedFrom: {
+      type: mongoose.Schema.Types.Mixed,
+      default: undefined,
     },
     expiresAt: {
       type: Date,

@@ -41,7 +41,10 @@ import {
   useDeclineOfferMutation,
   useGetActiveOfferQuery,
 } from '@/lib/services/customOffers';
+import { useProcessPaymentMutation } from '@/lib/services/assignments';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import CustomOfferCard, { type OfferMeta } from './CustomOfferCard';
+import OfferPaymentDialog from './OfferPaymentDialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -175,6 +178,10 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
   const [offerNote, setOfferNote] = useState('');
   const [offerError, setOfferError] = useState('');
   const [offerActionId, setOfferActionId] = useState<string | null>(null);
+  // The offer the student is paying for (Accept opens the payment step).
+  const [payOffer, setPayOffer] = useState<OfferMeta | null>(null);
+  const [payMethod, setPayMethod] = useState('bkash');
+  const [openingPayment, setOpeningPayment] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState('');
   const [messageToDelete, setMessageToDelete] = useState<any | null>(null);
@@ -208,6 +215,7 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
   const [createOffer, { isLoading: isSendingOffer }] = useCreateOfferMutation();
   const [acceptOffer] = useAcceptOfferMutation();
   const [declineOffer] = useDeclineOfferMutation();
+  const [processPayment] = useProcessPaymentMutation();
   const [editMessage] = useEditMessageMutation();
   const [deleteMessage] = useDeleteMessageMutation();
   const [leaveChat, { isLoading: leavingChat }] = useLeaveChatMutation();
@@ -417,6 +425,27 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
     return () => window.removeEventListener('open-edit-offer', handleOpenEdit);
   }, []);
 
+  // An offer card that arrives, or changes status, over the live connection
+  // also refreshes the chat's open offer and its assignments, so the tutor's
+  // "Send Custom Offer" button and the side panel are right without a reload.
+  const offerSignature = messages
+    .filter((msg) => msg.type === 'offer' && msg.meta?.offerId)
+    .map((msg) => `${msg.meta?.offerId}:${msg.meta?.status || 'pending'}`)
+    .join('|');
+  const lastOfferSignatureRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedChat?._id) return;
+    const key = `${selectedChat._id}#${offerSignature}`;
+    if (lastOfferSignatureRef.current === null) {
+      lastOfferSignatureRef.current = key;
+      return;
+    }
+    if (lastOfferSignatureRef.current === key) return;
+    lastOfferSignatureRef.current = key;
+    refetchOffer();
+    refetchAssignments();
+  }, [offerSignature, selectedChat?._id, refetchOffer, refetchAssignments]);
+
   if (!selectedChat) {
     return (
       <div className="flex-1 flex items-center justify-center bg-gray-50">
@@ -453,8 +482,12 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
 
   // Accept and Decline are only for the student the offer was sent to. Every
   // account has the "user" role, so the role alone said yes for tutors too.
-  const isOfferRecipient = (offerId: string) => {
-    if (!activeOffer || String(activeOffer._id) !== String(offerId)) return false;
+  // New offer cards name their student, so the buttons show the moment the
+  // card arrives; older cards are checked against the chat's open offer.
+  const isOfferRecipient = (meta?: OfferMeta | null) => {
+    if (!meta?.offerId || !currentUserId) return false;
+    if (meta.student) return String(meta.student) === String(currentUserId);
+    if (!activeOffer || String(activeOffer._id) !== String(meta.offerId)) return false;
     const offerStudent = activeOffer.student as unknown;
     const offerStudentId =
       typeof offerStudent === 'string'
@@ -462,6 +495,14 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
         : (offerStudent as { _id?: string } | null)?._id;
     return Boolean(offerStudentId) && String(offerStudentId) === String(currentUserId);
   };
+  const isOfferTutor = Boolean(
+    activeOffer &&
+      String(
+        typeof activeOffer.tutor === 'string'
+          ? activeOffer.tutor
+          : (activeOffer.tutor as { _id?: string } | null)?._id
+      ) === String(currentUserId)
+  );
   const typingList = typingUsers[selectedChat._id] || [];
 
   const getChatName = () => {
@@ -581,19 +622,50 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
     }
   };
 
-  const handleOfferDecision = async (offerId: string, action: 'accept' | 'decline') => {
+  const handleDeclineOffer = async (offerId: string) => {
     try {
       setOfferActionId(offerId);
-      if (action === 'accept') {
-        await acceptOffer(offerId).unwrap();
-      } else {
-        await declineOffer(offerId).unwrap();
-      }
+      await declineOffer(offerId).unwrap();
       await refetchOffer();
+      refetchAssignments();
       await refreshMessages();
     } catch (error) {
       console.error('Custom offer action failed:', error);
     } finally {
+      setOfferActionId(null);
+    }
+  };
+
+  // Accept takes the student to payment. The server keeps the offer's terms
+  // for the payment; the offer counts as accepted once the payment clears.
+  const handleConfirmOfferPayment = async () => {
+    const offerId = payOffer?.offerId;
+    if (!offerId) return;
+    setOpeningPayment(true);
+    setOfferActionId(offerId);
+    try {
+      const accepted = await acceptOffer(offerId).unwrap();
+      const assignmentId = accepted?.data?.assignmentId;
+      if (!assignmentId) {
+        toast.error('Could not start the payment. Please try again.');
+        return;
+      }
+      const checkout = await processPayment({ id: String(assignmentId), method: payMethod }).unwrap();
+      const checkoutUrl = checkout?.data?.checkoutUrl;
+      if (!checkoutUrl) {
+        toast.error('Payment link not available. Please try again.');
+        refreshMessages();
+        return;
+      }
+      window.location.href = checkoutUrl;
+      return;
+    } catch (error) {
+      // Error toasts come from the shared middleware.
+      console.error('Custom offer payment failed:', error);
+      refetchOffer();
+      refreshMessages();
+    } finally {
+      setOpeningPayment(false);
       setOfferActionId(null);
     }
   };
@@ -872,81 +944,18 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
                   )}
 
                   {msg.type === 'offer' ? (
-                    <div
-                      className={`rounded-2xl border ${isMe ? 'border-primary-200 bg-primary-50' : 'border-gray-200 bg-white'} p-4 text-sm w-full`}
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="font-semibold text-gray-900">Custom Offer</div>
-                        <span className="text-xs uppercase tracking-wide text-gray-500">
-                          {msg.meta?.status || 'pending'}
-                        </span>
-                      </div>
-                      <div className="space-y-3 text-gray-700">
-                        {(msg.meta?.title || assignmentTitle) && (
-                          <div className="pb-2 border-b border-gray-100/50">
-                            <span className="text-xs text-gray-400 block mb-1 uppercase tracking-tight font-medium">
-                              Assignment
-                            </span>
-                            <span className="font-bold text-gray-900 line-clamp-2">
-                              {msg.meta?.title || assignmentTitle}
-                            </span>
-                          </div>
-                        )}
-                        {msg.meta?.description && (
-                          <p className="text-sm text-gray-600 line-clamp-4 italic leading-snug">
-                            {msg.meta.description}
-                          </p>
-                        )}
-                        <div className="pt-1 flex flex-col gap-2">
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="text-gray-500 uppercase font-medium">Budget</span>
-                            <span className="font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">
-                              {formatAmount(msg.meta?.proposedBudget ?? 0)}
-                            </span>
-                          </div>
-                          {msg.meta?.proposedDeadline && (
-                            <div className="flex justify-between items-center text-xs">
-                              <span className="text-gray-500 uppercase font-medium">Deadline</span>
-                              <span className="font-semibold text-gray-900">
-                                {format(new Date(msg.meta.proposedDeadline), 'MMM dd, yyyy')}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                        {msg.meta?.message && (
-                          <div className="mt-3 p-3 bg-gray-50/80 rounded-xl border border-gray-100 relative group">
-                            <p className="text-xs italic text-gray-600 break-words leading-relaxed">
-                              <span className="text-indigo-600 font-bold mr-1">&quot;</span>
-                              {msg.meta.message}
-                              <span className="text-indigo-600 font-bold ml-1">&quot;</span>
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                      {msg.meta?.status === 'pending' &&
-                        offerId &&
-                        isOfferRecipient(offerId) && (
-                        <div className="mt-4 flex gap-2">
-                          <Button
-                            size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700"
-                            disabled={offerActionId === offerId}
-                            onClick={() => handleOfferDecision(offerId, 'accept')}
-                          >
-                            <Check className="h-4 w-4 mr-1" /> Accept
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="border-rose-200 text-rose-600 hover:text-rose-700"
-                            disabled={offerActionId === offerId}
-                            onClick={() => handleOfferDecision(offerId, 'decline')}
-                          >
-                            <X className="h-4 w-4 mr-1" /> Decline
-                          </Button>
-                        </div>
-                      )}
-                    </div>
+                    <CustomOfferCard
+                      meta={(msg.meta || {}) as OfferMeta}
+                      fallbackTitle={assignmentTitle}
+                      isRecipient={isOfferRecipient(msg.meta as OfferMeta)}
+                      counterpartName={getChatName()}
+                      formatAmount={formatAmount}
+                      busy={Boolean(offerId) && offerActionId === offerId}
+                      onAccept={() => {
+                        setPayOffer((msg.meta || null) as OfferMeta | null);
+                      }}
+                      onDecline={() => offerId && handleDeclineOffer(String(offerId))}
+                    />
                   ) : (
                     <div className="relative group w-full">
                       <div
@@ -1159,9 +1168,11 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
             Waiting for the student to start the conversation.
           </div>
         )}
-        {activeOffer && (
+        {activeOffer && isOfferTutor && (
           <div className="mb-3 rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 text-xs text-primary-700">
-            You already have a pending custom offer in this conversation.
+            {activeOffer.status === 'awaiting_payment'
+              ? 'The student accepted your custom offer and is paying for it.'
+              : 'Your custom offer is waiting for the student. You can send a new one once they answer.'}
           </div>
         )}
 
@@ -1245,6 +1256,20 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
           </div>
         </form>
       </div>
+
+      <OfferPaymentDialog
+        open={Boolean(payOffer)}
+        offer={payOffer}
+        tutorName={getChatName()}
+        formatAmount={formatAmount}
+        method={payMethod}
+        onMethodChange={setPayMethod}
+        submitting={openingPayment}
+        onOpenChange={(open) => {
+          if (!open) setPayOffer(null);
+        }}
+        onConfirm={handleConfirmOfferPayment}
+      />
 
       <Dialog open={offerModalOpen} onOpenChange={setOfferModalOpen}>
         <DialogContent className="sm:max-w-[650px] p-0 overflow-hidden border-none shadow-2xl rounded-3xl">
