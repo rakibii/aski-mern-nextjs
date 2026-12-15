@@ -1,9 +1,11 @@
 import ProposalModel from '../models/Proposal.js';
 import MessageModel from '../models/Message.js';
 import AssignmentModel from '../models/Assignment.js';
+import { PAYMENT_GREETING_KIND } from './assignmentChat.js';
 
-// Chats where someone other than the tutor has already written. Once true it
-// stays true, so we can skip that lookup on every later tutor message.
+// Chats where someone other than the tutor has already written, or that opened
+// when the student paid. Once true it stays true, so we can skip those lookups
+// on every later tutor message.
 const studentMessagedChats = new Set();
 const MAX_CACHED_CHATS = 5000;
 
@@ -18,9 +20,9 @@ const rememberStudentMessaged = (chatKey) => {
  * Whether a user may send a message in a chat.
  *
  * Tutors may write once a student has written first, or when they are linked
- * to the chat's work (an active proposal on a direct chat, being the tutor of
- * the paid assignment whose chat it is, or being the assigned tutor / a
- * proposer on a group chat's assignment). The rule applies
+ * to the chat's work (an active proposal on a direct chat, a direct chat that
+ * opened when the student paid, or being the assigned tutor / a proposer on a
+ * group chat's assignment). The rule applies
  * to every chat type, so a tutor cannot reach a student first by creating a
  * group chat. With CHAT_TUTOR_MESSAGE_GATE=proposal_accepted, a linked
  * proposal must also be accepted. Used by both the live (Socket.IO) and the
@@ -59,18 +61,22 @@ export const canTutorSendMessage = async (chat, user, sideRoles) => {
 
     if (otherIds.length > 0 && studentHasMessaged) rememberStudentMessaged(chatKey);
 
-    // The chat opened when the student paid for this tutor's work: the tutor
-    // may write in it without waiting for the student.
-    const tutorOfPaidWork = () =>
-      AssignmentModel.exists({ chatId: chat._id, assignedTutor: user._id, paymentStatus: 'paid' });
+    // A chat that opened when the student paid for the tutor's work starts
+    // with the tutor's automatic greeting (only the server writes it): the
+    // tutor may write in it without waiting for the student.
+    const openedByPayment = async () => {
+      const greeted = await MessageModel.exists({ chat: chat._id, 'meta.kind': PAYMENT_GREETING_KIND });
+      if (greeted) rememberStudentMessaged(chatKey);
+      return Boolean(greeted);
+    };
 
     if (proposal && gate === 'proposal_accepted' && proposal.status !== 'accepted') {
-      if (await tutorOfPaidWork()) return { allowed: true };
+      if (await openedByPayment()) return { allowed: true };
       return { allowed: false, reason: 'Proposal must be accepted before messaging' };
     }
 
     if (!proposal && !studentHasMessaged) {
-      if (await tutorOfPaidWork()) return { allowed: true };
+      if (await openedByPayment()) return { allowed: true };
       return { allowed: false, reason: 'Wait for the student to start the conversation' };
     }
 

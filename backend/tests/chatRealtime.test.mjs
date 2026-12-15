@@ -6,7 +6,6 @@ import { SocketManager, userRoom } from "../config/socket.js";
 import ChatModel from "../models/Chat.js";
 import MessageModel from "../models/Message.js";
 import ProposalModel from "../models/Proposal.js";
-import AssignmentModel from "../models/Assignment.js";
 import NotificationModel from "../models/Notification.js";
 import { canTutorSendMessage } from "../utils/chatGate.js";
 
@@ -229,17 +228,14 @@ test("tutor rule: reply after the student writes, with a proposal, or once the s
 
   const originalProposalFindOne = ProposalModel.findOne;
   const originalExists = MessageModel.exists;
-  const originalAssignmentExists = AssignmentModel.exists;
   let proposal = null;
   let studentWrote = false;
-  let paidWork = null;
-  const assignmentQueries = [];
+  let greeted = false;
   ProposalModel.findOne = () => ({ select: () => ({ lean: async () => proposal }) });
-  MessageModel.exists = async () => (studentWrote ? { _id: 1 } : null);
-  AssignmentModel.exists = async (filter) => {
-    assignmentQueries.push(filter);
-    return paidWork;
-  };
+  MessageModel.exists = async (filter) =>
+    filter["meta.kind"] === "payment_greeting"
+      ? (greeted ? { _id: 1 } : null)
+      : (studentWrote ? { _id: 1 } : null);
 
   try {
     assert.deepEqual(await canTutorSendMessage(chat, student), { allowed: true });
@@ -248,22 +244,19 @@ test("tutor rule: reply after the student writes, with a proposal, or once the s
     proposal = { status: "pending" };
     assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
 
-    // The chat that opened when the student paid for this tutor's work.
+    // A chat that opened when the student paid (it starts with the tutor's
+    // automatic greeting).
     proposal = null;
-    paidWork = { _id: 1 };
+    greeted = true;
     assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
-    const lastQuery = assignmentQueries[assignmentQueries.length - 1];
-    assert.equal(String(lastQuery.chatId), String(chat._id));
-    assert.equal(String(lastQuery.assignedTutor), String(tutor._id));
-    assert.equal(lastQuery.paymentStatus, "paid");
 
-    paidWork = null;
+    const other = { ...chat, _id: new mongoose.Types.ObjectId() };
+    greeted = false;
     studentWrote = true;
-    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+    assert.equal((await canTutorSendMessage(other, tutor)).allowed, true);
   } finally {
     ProposalModel.findOne = originalProposalFindOne;
     MessageModel.exists = originalExists;
-    AssignmentModel.exists = originalAssignmentExists;
   }
 });
 
