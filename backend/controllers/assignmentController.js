@@ -630,7 +630,7 @@ const verifyAndApplyAssignmentPayment = async ({
   if (result?.didTransitionToPaid) {
     // A custom offer the student accepted counts as accepted only now that it
     // is paid: its card in the chat turns to Accepted. Runs before the chat
-    // greeting, so the chat reads "accepted and paid", then the tutor's hello.
+    // message, so the chat reads "accepted and paid", then Aski's note that work has started.
     const completeOfferFn = deps.completeOfferAfterPaymentFn || completeOfferAfterPayment;
     try {
       await completeOfferFn({ assignment: result.assignment, app });
@@ -639,7 +639,7 @@ const verifyAndApplyAssignmentPayment = async ({
     }
 
     // The student and tutor can talk once the payment has cleared: open their
-    // chat with a greeting from the tutor. The payment is already saved, so a
+    // chat with an automatic message from Aski. The payment is already saved, so a
     // problem here is logged and never fails the payment.
     const openChatFn = deps.openChatAfterPaymentFn || openChatAfterPayment;
     try {

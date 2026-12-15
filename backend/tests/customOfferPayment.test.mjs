@@ -263,13 +263,16 @@ test("Accept sends the student to payment; the offer is accepted only when the p
     assert.equal(card.meta.status, "accepted");
     assert.ok(card.meta.paidAt);
 
-    const texts = await MessageModel.find({ chat: ctx.chat._id, type: "text" }).sort({ createdAt: 1, _id: 1 }).lean();
+    // The after-payment message comes from Aski as a "system" message.
+    const texts = await MessageModel.find({ chat: ctx.chat._id, type: { $in: ["text", "system"] } })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
     const acceptedIndex = texts.findIndex((m) => m.meta?.kind === OFFER_ACCEPTED_KIND);
     const greetingIndex = texts.findIndex((m) => m.meta?.kind === PAYMENT_GREETING_KIND);
     assert.ok(acceptedIndex > 0, "an accepted message is posted");
     assert.equal(String(texts[acceptedIndex].sender), String(ctx.student._id));
     assert.equal(texts[acceptedIndex].meta.automatic, true);
-    assert.ok(greetingIndex > acceptedIndex, "the tutor's greeting follows in the same chat");
+    assert.ok(greetingIndex > acceptedIndex, "the after-payment message follows in the same chat");
 
     assert.equal((await ProposalModel.findById(otherProposal._id).lean()).status, "rejected");
     const own = await ProposalModel.findOne({ conversation: ctx.chat._id, tutor: ctx.tutor._id }).lean();
