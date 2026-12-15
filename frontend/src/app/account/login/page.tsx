@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { LoginClient } from '@/features/Authentication/components/LoginClient';
 
 export const metadata = {
-  title: 'Login | Aski',
+  title: 'Login',
   description: 'Sign in to your account',
 };
 

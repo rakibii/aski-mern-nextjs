@@ -2,7 +2,7 @@ import AssignmentsClient from '@/features/AssignmentList/components/AssignmentsC
 import React, { Suspense } from 'react';
 
 export const metadata = {
-  title: 'Assignments | Aski',
+  title: 'Assignments',
   description: 'Manage and view all assignment requests',
 };
 

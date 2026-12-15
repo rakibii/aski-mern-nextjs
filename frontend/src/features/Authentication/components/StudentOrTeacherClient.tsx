@@ -1,9 +1,14 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element */
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'nextjs-toploader/app';
 import axiosInstance from '@/lib/axiosInstance';
+import {
+  AuthShell,
+  authErrorClass,
+  authPrimaryButtonClass,
+  authSecondaryButtonClass,
+} from './AuthLayout';
 
 type Profile = {
   email?: string;
@@ -82,61 +87,53 @@ export const StudentOrTeacherClient = () => {
 
   if (!profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="flex min-h-dvh items-center justify-center bg-[#f7f6fb]">
         <p className="text-sm text-gray-500">Loading…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-3 sm:p-4">
-      <div className="w-full max-w-lg bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-10">
-        <img
-          src="/assets/main-logo.svg"
-          alt="Aski"
-          className="h-auto w-24 object-contain sm:w-[120px] mb-8 sm:mb-10"
-        />
+    <AuthShell compact>
+      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+        Your teacher application is under review
+      </h1>
+      <p className="mb-6 mt-3 text-sm text-gray-600 sm:text-base">
+        You signed in as a student, but{' '}
+        {profile.email ? (
+          <span className="break-all font-medium text-gray-900">{profile.email}</span>
+        ) : (
+          'this account'
+        )}{' '}
+        has a teacher application waiting for review. How do you want to use Aski with this
+        account?
+      </p>
 
-        <h1 className="text-2xl sm:text-3xl font-bold mb-3">
-          Your teacher application is under review
-        </h1>
-        <p className="text-black text-base mb-6">
-          You signed in as a student, but{' '}
-          {profile.email ? <span className="font-medium break-all">{profile.email}</span> : 'this account'}{' '}
-          has a teacher application waiting for review. How do you want to use Aski with this
-          account?
+      {errorMessage && <div className={`mb-4 ${authErrorClass}`}>{errorMessage}</div>}
+
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={continueAsStudent}
+          disabled={switching}
+          className={authPrimaryButtonClass}
+        >
+          {switching ? 'Switching…' : 'Continue as a student'}
+        </button>
+        <p className="px-2 text-center text-xs text-gray-500">
+          This withdraws your teacher application. You can apply again later with “Sign in as a
+          teacher”.
         </p>
 
-        {errorMessage && (
-          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">
-            {errorMessage}
-          </div>
-        )}
-
-        <div className="space-y-3">
-          <button
-            type="button"
-            onClick={continueAsStudent}
-            disabled={switching}
-            className="w-full bg-primary-500 text-white py-3 rounded-full font-medium hover:bg-black hover:text-white transition-colors disabled:bg-gray-400"
-          >
-            {switching ? 'Switching…' : 'Continue as a student'}
-          </button>
-          <p className="text-xs text-gray-500 text-center px-2">
-            This withdraws your teacher application. You can apply again later with “Sign in as a
-            teacher”.
-          </p>
-
-          <button
-            type="button"
-            onClick={() => router.replace('/account/tutor-onboarding')}
-            disabled={switching}
-            className="w-full border border-gray-300 py-3 rounded-full font-medium text-black hover:bg-gray-50 transition-colors disabled:opacity-60"
-          >
-            Go to my teacher application
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => router.replace('/account/tutor-onboarding')}
+          disabled={switching}
+          className={authSecondaryButtonClass}
+        >
+          Go to my teacher application
+        </button>
       </div>
-    </div>
+    </AuthShell>
   );
 };

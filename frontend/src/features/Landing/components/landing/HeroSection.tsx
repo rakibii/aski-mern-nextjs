@@ -12,21 +12,21 @@ export const HeroSection = () => {
       ></div>
       <div
         aria-hidden="true"
-        className="absolute top-20 left-0 w-[250px] sm:w-[400px] h-[250px] sm:h-[400px] bg-blue-100/50 rounded-full blur-[60px] sm:blur-[80px] -z-10 -translate-x-1/3"
+        className="absolute top-20 left-0 w-[250px] sm:w-[400px] h-[250px] sm:h-[400px] bg-primary-100/40 rounded-full blur-[60px] sm:blur-[80px] -z-10 -translate-x-1/3"
       ></div>
 
       <div className="max-w-7xl mx-auto grid lg:grid-cols-[1.1fr_1fr] gap-12 lg:gap-12 xl:gap-20 items-center">
         <div className="max-w-2xl mx-auto lg:mx-0 text-center lg:text-left">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-[10px] sm:text-xs font-semibold mb-6 border border-blue-100 mx-auto lg:mx-0">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-50 text-primary-700 text-[10px] sm:text-xs font-semibold mb-6 border border-primary-100 mx-auto lg:mx-0">
             <span
               aria-hidden="true"
-              className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"
+              className="w-2 h-2 rounded-full bg-primary-500 animate-pulse"
             ></span>
             Now open for students and tutors
           </div>
           <h1 className="text-4xl sm:text-5xl lg:text-[3.25rem] xl:text-6xl font-bold leading-[1.1] mb-6 tracking-tight text-balance">
             Master Your <br className="hidden sm:block" />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#7c5cff] to-[#4f35e8]">
               Academic Journey
             </span>{' '}
             <br className="hidden sm:block" />
@@ -110,7 +110,7 @@ export const HeroSection = () => {
           {/* Decorative elements behind the form */}
           <div
             aria-hidden="true"
-            className="absolute -inset-4 bg-gradient-to-r from-blue-500/20 to-purple-500/20 rounded-[2rem] blur-xl -z-10"
+            className="absolute -inset-4 bg-gradient-to-r from-[#7c5cff]/20 to-[#4f35e8]/15 rounded-[2rem] blur-xl -z-10"
           ></div>
         </div>
       </div>

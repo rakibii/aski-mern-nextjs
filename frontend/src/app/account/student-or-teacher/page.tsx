@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { StudentOrTeacherClient } from '@/features/Authentication/components/StudentOrTeacherClient';
 
 export const metadata = {
-  title: 'Student or teacher? | Aski',
+  title: 'Student or teacher?',
   description: 'Choose how to use Aski with this account',
   robots: { index: false, follow: false },
 };

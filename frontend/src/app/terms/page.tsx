@@ -8,12 +8,12 @@ import {
 } from '@/features/Legal/components/LegalPage';
 
 export const metadata = {
-  title: 'Terms of Service | Aski',
+  title: 'Terms of Service',
   description: 'The rules for using Aski.',
 };
 
 const privacyLink = (
-  <Link href="/privacy" className="text-blue-600 underline hover:text-blue-700">
+  <Link href="/privacy" className="text-primary-600 underline underline-offset-2 hover:text-primary-800">
     Privacy Policy
   </Link>
 );

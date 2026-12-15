@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { SettingsClient } from '@/features/Settings/components/SettingsClient';
 
 export const metadata = {
-  title: 'Profile | Aski',
+  title: 'Profile',
   description: 'View and edit your profile',
 };
 

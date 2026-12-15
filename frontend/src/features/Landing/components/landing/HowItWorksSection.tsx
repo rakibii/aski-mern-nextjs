@@ -4,7 +4,7 @@ import { CheckCircle2, BookOpen, Users, ArrowRight, CalendarCheck } from 'lucide
 
 export const HowItWorksSection = () => {
   return (
-    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-gray-50">
+    <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 bg-gray-50 overflow-hidden">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-14 lg:gap-20 items-center">
         <div className="flex-1 w-full max-w-xl lg:max-w-none">
           {/* Sample dashboard preview (decorative) */}

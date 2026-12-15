@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import TutorComponent from '@/features/TutorProfile/components/TutorComponent';
 
 export const metadata = {
-  title: 'Tutors | Aski',
+  title: 'Tutors',
   description: 'Browse and find tutors',
 };
 

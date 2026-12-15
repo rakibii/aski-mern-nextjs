@@ -2,7 +2,7 @@ import React from 'react';
 import { ResetPasswordConfirmClient } from '@/features/Authentication/components/ResetPasswordConfirmClient';
 
 export const metadata = {
-  title: 'Set new password | Aski',
+  title: 'Set new password',
   description: 'Set a new password',
 };
 

@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { TutorOnboardingClient } from '@/features/Onboarding/components/TutorOnboardingClient';
 
 export const metadata = {
-  title: 'Tutor Onboarding | Aski',
+  title: 'Tutor Onboarding',
   description: 'Apply to become a tutor',
 };
 
