@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { RequestProposalClient } from '@/features/RequestProposal/components/RequestProposalClient';
 
 export const metadata = {
-  title: 'Request Proposal | Aski',
+  title: 'Request Proposal',
   description: 'Request a proposal from a tutor',
 };
 

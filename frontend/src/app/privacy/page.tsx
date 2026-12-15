@@ -9,7 +9,7 @@ import {
 } from '@/features/Legal/components/LegalPage';
 
 export const metadata = {
-  title: 'Privacy Policy | Aski',
+  title: 'Privacy Policy',
   description: 'How Aski collects, uses and protects your information.',
 };
 
@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
           </p>
           <p>
             By using Aski you agree to this policy and to our{' '}
-            <Link href="/terms" className="text-blue-600 underline hover:text-blue-700">
+            <Link href="/terms" className="text-primary-600 underline underline-offset-2 hover:text-primary-800">
               Terms of Service
             </Link>
             . If you have any questions, email us at <MailLink />.

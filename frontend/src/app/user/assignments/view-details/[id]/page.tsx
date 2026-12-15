@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { ViewDetailsClient } from '@/features/AssignmentDetails/components/ViewDetailsClient';
 
 export const metadata = {
-  title: 'Assignment Details | Aski',
+  title: 'Assignment Details',
   description: 'View assignment details',
 };
 

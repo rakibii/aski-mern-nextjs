@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { VerifyEmailClient } from '@/features/Authentication/components/VerifyEmailClient';
 
 export const metadata = {
-  title: 'Verify Email | Aski',
+  title: 'Verify Email',
   description: 'Verify your email address',
 };
 

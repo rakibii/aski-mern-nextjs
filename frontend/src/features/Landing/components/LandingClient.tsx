@@ -14,7 +14,7 @@ import { LandingFooter } from '@/features/Landing/components/landing/LandingFoot
 
 export const LandingClient = () => {
   return (
-    <div className="min-h-screen bg-white font-sans text-gray-900 selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen bg-white font-sans text-gray-900 selection:bg-primary-100 selection:text-primary-950">
       <LandingNavbar />
       <main>
         <HeroSection />

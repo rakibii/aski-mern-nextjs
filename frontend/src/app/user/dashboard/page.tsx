@@ -2,7 +2,7 @@ import React from 'react';
 import { UserDashboardClient } from '@/features/UserDashboard/components/UserDashboardClient';
 
 export const metadata = {
-  title: 'Dashboard | Aski',
+  title: 'Dashboard',
   description: 'User and Tutor Dashboard',
 };
 

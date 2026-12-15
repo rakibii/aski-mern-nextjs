@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { TutorProfileClient } from '@/features/TutorProfile/components/TutorProfileClient';
 
 export const metadata = {
-  title: 'Tutor Profile | Aski',
+  title: 'Tutor Profile',
   description: 'View tutor profile details',
 };
 

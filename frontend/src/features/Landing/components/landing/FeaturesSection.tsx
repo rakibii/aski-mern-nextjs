@@ -11,9 +11,9 @@ export const FeaturesSection = () => {
           subtitle="Powerful tools designed to help you excel in your studies."
         />
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+        <div className="grid gap-5 sm:gap-6 md:grid-cols-3 lg:gap-8">
           <FeatureCard
-            icon={<GraduationCap className="text-blue-600" />}
+            icon={<GraduationCap className="text-primary-600" />}
             title="Expert Tutors"
             description="Get help from verified experts in every subject, from Mathematics to Computer Science."
           />

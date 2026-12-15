@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { RegisterClient } from '@/features/Authentication/components/RegisterClient';
 
 export const metadata = {
-  title: 'Register | Aski',
+  title: 'Register',
   description: 'Create a new account',
 };
 

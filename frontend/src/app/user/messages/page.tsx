@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { MessagesClient } from '@/features/ChatInbox/components/MessagesClient';
 
 export const metadata = {
-  title: 'Messages | Aski',
+  title: 'Messages',
   description: 'Chat with your tutors and clients',
 };
 

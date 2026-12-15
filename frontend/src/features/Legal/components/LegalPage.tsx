@@ -38,7 +38,7 @@ export const LegalPage = ({ title, lastUpdated, intro, children }: LegalPageProp
           </Link>
           <Link
             href="/account/login?role=user"
-            className="text-gray-900 hover:text-blue-600 transition-colors"
+            className="text-gray-900 hover:text-primary-600 transition-colors"
           >
             Log In
           </Link>
@@ -85,7 +85,7 @@ export const LegalList = ({ children }: { children: React.ReactNode }) => (
 );
 
 export const MailLink = () => (
-  <a href={`mailto:${CONTACT_EMAIL}`} className="text-blue-600 underline hover:text-blue-700">
+  <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary-600 underline underline-offset-2 hover:text-primary-800">
     {CONTACT_EMAIL}
   </a>
 );
@@ -95,7 +95,7 @@ export const ExternalLink = ({ href, children }: { href: string; children: React
     href={href}
     target="_blank"
     rel="noopener noreferrer"
-    className="text-blue-600 underline hover:text-blue-700"
+    className="text-primary-600 underline underline-offset-2 hover:text-primary-800"
   >
     {children}
   </a>

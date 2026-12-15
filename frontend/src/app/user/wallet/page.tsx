@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { WalletClient } from '@/features/Wallet/components/WalletClient';
 
 export const metadata = {
-  title: 'Wallet | Aski',
+  title: 'Wallet',
   description: 'Your earnings dashboard and wallet',
 };
 

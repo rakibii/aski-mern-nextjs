@@ -59,13 +59,13 @@ export const LandingNavbar = () => {
             <div className="hidden sm:flex items-center gap-4">
               <Link
                 href="/account/login?role=user"
-                className="text-gray-900 hover:text-blue-600 font-medium text-sm transition-colors"
+                className="text-gray-900 hover:text-primary-600 font-medium text-sm transition-colors"
               >
                 Log In
               </Link>
               <Link
                 href="/account/register?role=user"
-                className="bg-blue-600 text-white px-5 py-2.5 rounded-full font-medium text-sm hover:bg-blue-700 transition-all shadow-lg shadow-blue-200"
+                className="bg-primary-600 text-white px-5 py-2.5 rounded-full font-medium text-sm hover:bg-primary-700 transition-all shadow-lg shadow-primary-600/20"
               >
                 Get Started
               </Link>
@@ -97,7 +97,7 @@ export const LandingNavbar = () => {
                 <a
                   key={link.name}
                   href={link.href}
-                  className="block px-3 py-3 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-lg transition-colors"
+                  className="block px-3 py-3 text-base font-medium text-gray-700 hover:text-primary-600 hover:bg-primary-50/60 rounded-lg transition-colors"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   {link.name}
@@ -106,7 +106,7 @@ export const LandingNavbar = () => {
                 <Link
                   key={link.name}
                   href={link.href}
-                  className="block px-3 py-3 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-lg transition-colors"
+                  className="block px-3 py-3 text-base font-medium text-gray-700 hover:text-primary-600 hover:bg-primary-50/60 rounded-lg transition-colors"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   {link.name}
@@ -123,7 +123,7 @@ export const LandingNavbar = () => {
               </Link>
               <Link
                 href="/account/register?role=user"
-                className="flex items-center justify-center px-4 py-3 text-base font-medium text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-200"
+                className="flex items-center justify-center px-4 py-3 text-base font-medium text-white bg-primary-600 rounded-xl hover:bg-primary-700 transition-colors shadow-lg shadow-primary-600/20"
                 onClick={() => setIsMenuOpen(false)}
               >
                 Get Started

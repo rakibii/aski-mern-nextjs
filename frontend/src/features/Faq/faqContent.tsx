@@ -30,7 +30,7 @@ export type FaqItem = {
   details?: React.ReactNode;
 };
 
-const linkClass = 'text-blue-600 underline hover:text-blue-700';
+const linkClass = 'text-primary-600 underline underline-offset-2 hover:text-primary-800';
 
 const TermsLink = ({ section }: { section: string }) => (
   <Link href="/terms" className={linkClass}>

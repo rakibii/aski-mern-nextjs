@@ -4,7 +4,7 @@ import { CalendarSkeleton } from '@/components/calendar/skeletons/calendar-skele
 import { FeatureGate } from '@/components/common/FeatureGate';
 
 export const metadata = {
-  title: 'Calendar | Aski',
+  title: 'Calendar',
   description: 'View your timeline and schedule',
 };
 
