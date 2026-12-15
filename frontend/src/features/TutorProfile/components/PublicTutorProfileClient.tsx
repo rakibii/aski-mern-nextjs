@@ -23,13 +23,13 @@ export const PublicTutorProfileClient = () => {
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
               href="/account/login?role=user"
-              className="rounded-xl px-3 py-2 text-sm font-semibold text-gray-700 transition-colors hover:text-purple-700"
+              className="rounded-xl px-3 py-2 text-sm font-semibold text-gray-700 transition-colors hover:text-primary-700"
             >
               Sign in
             </Link>
             <Link
               href="/account/register?role=user"
-              className="rounded-xl bg-black px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-gray-800"
+              className="rounded-xl bg-primary-600 px-4 py-2 text-sm font-bold text-white shadow-sm shadow-primary-600/20 transition-colors hover:bg-primary-700"
             >
               Join Aski
             </Link>
@@ -42,7 +42,7 @@ export const PublicTutorProfileClient = () => {
       </main>
 
       <footer className="border-t border-gray-100 bg-white px-4 py-6 text-center text-xs text-gray-500">
-        Shared from <Link href="/" className="font-semibold text-purple-600 hover:text-purple-700">aski.study</Link>
+        Shared from <Link href="/" className="font-semibold text-primary-600 hover:text-primary-700">aski.study</Link>
         {' '}· Get help from verified tutors with secure escrow payments.
       </footer>
     </div>

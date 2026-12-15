@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import Image from 'next/image';
 import { Search } from 'lucide-react';
 import { useChatContext } from '@/contexts/ChatContext';
-import { format } from 'date-fns';
+import { differenceInCalendarDays, format, isToday, isYesterday } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RoleBadge } from '@/components/common/RoleBadge';
 import { messageTextFor } from '../systemMessage';
@@ -75,6 +75,15 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
 
 
 
+  // Time for today's messages, then "Yesterday", the weekday, or the date.
+  const formatListTime = (value: string | Date) => {
+    const date = new Date(value);
+    if (isToday(date)) return format(date, 'h:mm a');
+    if (isYesterday(date)) return 'Yesterday';
+    if (differenceInCalendarDays(new Date(), date) < 7) return format(date, 'EEE');
+    return format(date, 'MMM d');
+  };
+
   const getInitials = (name: string) => {
     return name
       .split(' ')
@@ -91,7 +100,7 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
   };
 
   return (
-    <div className="w-full lg:w-80 h-full flex flex-col bg-white border-r border-gray-100 min-w-0">
+    <div className="w-full h-full flex flex-col bg-white border-r border-gray-100 min-w-0">
       {/* Header */}
       <div className="px-5 pt-5 pb-4 border-b border-gray-100">
         <div className="flex items-center justify-between">
@@ -108,7 +117,9 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
           )}
         </div>
         <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
-          <span>{chats.length} chats</span>
+          <span>
+            {chats.length} {chats.length === 1 ? 'chat' : 'chats'}
+          </span>
           <span className="h-1 w-1 rounded-full bg-gray-300" />
           <span>{unreadTotal} unread</span>
         </div>
@@ -123,16 +134,18 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
             placeholder="Search conversations"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-11 pr-4 py-3 bg-[#F3F4F9] rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/10 transition-all text-gray-600 placeholder-gray-400"
+            aria-label="Search conversations"
+            className="w-full pl-11 pr-4 py-3 bg-[#F3F4F9] border border-transparent rounded-2xl text-sm focus:outline-none focus:bg-white focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 transition-all text-gray-600 placeholder-gray-400"
           />
         </div>
         <div className="mt-3 flex items-center gap-2">
           <button
             type="button"
             onClick={() => setFilter('all')}
+            aria-pressed={filter === 'all'}
             className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
               filter === 'all'
-                ? 'bg-gray-900 text-white'
+                ? 'bg-primary-600 text-white'
                 : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
           >
@@ -141,9 +154,10 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
           <button
             type="button"
             onClick={() => setFilter('unread')}
+            aria-pressed={filter === 'unread'}
             className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
               filter === 'unread'
-                ? 'bg-gray-900 text-white'
+                ? 'bg-primary-600 text-white'
                 : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
           >
@@ -209,10 +223,11 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
               <button
                 key={chat._id}
                 onClick={() => handleChatSelect(chat)}
-                className={`group w-full text-left p-3 rounded-2xl cursor-pointer transition-all duration-200 ${
+                aria-current={isActive ? 'true' : undefined}
+                className={`group w-full text-left p-3 rounded-2xl cursor-pointer transition-all duration-200 text-gray-700 ${
                   isActive
-                    ? 'bg-gray-900 text-white shadow-lg shadow-black/5'
-                    : 'hover:bg-gray-50 text-gray-700'
+                    ? 'bg-primary-50/40 ring-1 ring-inset ring-primary-200'
+                    : 'hover:bg-gray-50'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -229,7 +244,7 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
                     ) : (
                       <div
                         className={`w-12 h-12 rounded-full flex items-center justify-center text-sm font-medium ${
-                          isActive ? 'bg-white/10 text-white' : 'bg-primary-100 text-primary-600'
+                          isActive ? 'bg-white text-primary-600' : 'bg-primary-100 text-primary-600'
                         }`}
                       >
                         {getInitials(chatName)}
@@ -242,25 +257,23 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
 
                   {/* Content */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex justify-between items-start mb-0.5">
+                    <div className="flex justify-between items-start gap-2 mb-0.5">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <h3
-                          className={`text-sm font-semibold truncate ${isActive ? 'text-white' : 'text-gray-900'}`}
-                        >
+                        <h3 className="text-sm font-semibold truncate text-gray-900">
                           {chatName}
                         </h3>
                         {chat.type === 'direct' && (
                           <RoleBadge
                             roles={chat.participants.find((p: any) => p._id !== currentUserId)?.roles}
-                            onDark={isActive}
+                            className="px-1.5 text-[10px] leading-4"
                           />
                         )}
                       </div>
                       {lastMessage && (
                         <span
-                          className={`text-xs whitespace-nowrap ${isActive ? 'text-gray-300' : 'text-gray-400'}`}
+                          className={`shrink-0 pt-0.5 text-xs whitespace-nowrap ${isActive ? 'text-primary-600' : 'text-gray-400'}`}
                         >
-                          {format(new Date(lastMessage.createdAt), 'h:mm a')}
+                          {formatListTime(lastMessage.createdAt)}
                         </span>
                       )}
                     </div>
@@ -269,38 +282,24 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
                     {(chat.assignment || chat.session) && (
                       <div className="flex flex-wrap gap-1 mb-1.5">
                         {chat.assignment && (
-                          <span
-                            className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-wider ${
-                              isActive
-                                ? 'bg-white/15 text-white border border-white/10'
-                                : 'bg-indigo-50 text-indigo-600 border border-indigo-100/50'
-                            }`}
-                          >
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-wider bg-indigo-50 text-indigo-600 border border-indigo-100/50">
                             Active Task
                           </span>
                         )}
                         {chat.session && (
-                          <span
-                            className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-wider ${
-                              isActive
-                                ? 'bg-white/10 text-emerald-300 border border-white/10'
-                                : 'bg-emerald-50 text-emerald-600 border border-emerald-100/50'
-                            }`}
-                          >
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-md uppercase tracking-wider bg-emerald-50 text-emerald-600 border border-emerald-100/50">
                             Booking
                           </span>
                         )}
                       </div>
                     )}
 
-                    <div className="flex justify-between items-end">
-                      <p
-                        className={`text-xs truncate max-w-[160px] ${isActive ? 'text-gray-300' : 'text-gray-500'}`}
-                      >
+                    <div className="flex justify-between items-end gap-2">
+                      <p className={`min-w-0 flex-1 truncate text-xs ${isActive ? 'text-gray-600' : 'text-gray-500'}`}>
                         {previewText}
                       </p>
                       {typeof chat.unreadCount === 'number' && chat.unreadCount > 0 && (
-                        <div className="flex items-center justify-center min-w-[20px] h-5 rounded-full bg-[#FF6B6B] text-white text-[10px] font-bold px-1">
+                        <div className="flex shrink-0 items-center justify-center min-w-[20px] h-5 rounded-full bg-[#FF6B6B] text-white text-[10px] font-bold px-1">
                           {chat.unreadCount > 9 ? '9+' : chat.unreadCount}
                         </div>
                       )}

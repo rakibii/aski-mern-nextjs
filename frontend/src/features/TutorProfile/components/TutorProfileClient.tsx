@@ -228,8 +228,10 @@ export const TutorProfileClient = () => {
 
   return (
     <div className="mx-auto px-4 py-8 bg-[#FAFAFA] min-h-screen font-sans">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
+        {/* On phones this wrapper steps aside (display: contents) so the
+            booking card can sit right after the profile card. */}
+        <div className="contents lg:block lg:col-span-2 lg:space-y-6">
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
             <div className="flex flex-col sm:flex-row gap-5 mb-6">
               <div className="relative shrink-0 self-start w-22 h-22">
@@ -243,7 +245,7 @@ export const TutorProfileClient = () => {
                 </div>
                 {tutorData.isVerified && (
                   <div className="absolute -bottom-1 -right-1 bg-white rounded-full p-0.5">
-                    <ShieldCheck className="w-5 h-5 text-purple-600 fill-white" />
+                    <ShieldCheck className="w-5 h-5 text-primary-600 fill-white" />
                   </div>
                 )}
               </div>
@@ -258,22 +260,33 @@ export const TutorProfileClient = () => {
                           TOP Tutor
                         </span>
                       )}
-                      <div className="flex items-center gap-1 text-sm font-bold text-amber-500">
-                        <Star className="w-3.5 h-3.5 fill-current" />
-                        {tutorData.rating}
-                      </div>
-                      <span className="text-xs text-gray-500 underline decoration-gray-300">
-                        based on {tutorData.reviewsCount} reviews
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <h1 className="text-2xl font-bold text-gray-900 break-words">{tutorData.name}</h1>
-                      {tutorData.isVerified && (
-                        <div className="shrink-0 text-purple-600" title="Verified tutor">
-                          <CheckCircle className="w-5 h-5 fill-purple-600 text-white" />
-                        </div>
+                      {tutorData.reviewsCount > 0 ? (
+                        <>
+                          <div className="flex items-center gap-1 text-sm font-bold text-amber-500">
+                            <Star className="w-3.5 h-3.5 fill-current" />
+                            {tutorData.rating}
+                          </div>
+                          <span className="text-xs text-gray-500 underline decoration-gray-300">
+                            based on {tutorData.reviewsCount}{' '}
+                            {tutorData.reviewsCount === 1 ? 'review' : 'reviews'}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="rounded bg-primary-50 px-2 py-0.5 text-[10px] font-bold uppercase text-primary-700">
+                          New tutor
+                        </span>
                       )}
                     </div>
+                    {/* The tick sits inside the heading, so it stays next to
+                        the last word when a long name wraps. */}
+                    <h1 className="text-2xl font-bold text-gray-900 break-words">
+                      {tutorData.name}
+                      {tutorData.isVerified && (
+                        <span className="ml-1.5 inline-flex align-middle" title="Verified tutor">
+                          <CheckCircle className="-mt-1 w-5 h-5 fill-primary-600 text-white" />
+                        </span>
+                      )}
+                    </h1>
                     <p className="text-gray-500 font-medium">{tutorData.subject}</p>
                     {(tutorData.location || tutorData.languages.length > 0) && (
                       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-500">
@@ -319,11 +332,11 @@ export const TutorProfileClient = () => {
                     )}
                     <button
                       onClick={handleToggleBookmark}
-                      className="text-gray-400 hover:text-purple-600 transition-colors"
+                      className="text-gray-400 hover:text-primary-600 transition-colors"
                       aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
                     >
                       <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center ${isBookmarked ? 'bg-amber-50 text-amber-600' : 'bg-purple-50'
+                        className={`w-10 h-10 rounded-full flex items-center justify-center ${isBookmarked ? 'bg-amber-50 text-amber-600' : 'bg-primary-50'
                           }`}
                       >
                         <Bookmark className={`w-5 h-5 ${isBookmarked ? 'fill-amber-500' : ''}`} />
@@ -341,7 +354,7 @@ export const TutorProfileClient = () => {
                 {tutorData.tags.map((tag, i) => (
                   <span
                     key={`${tag}-${i}`}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-full text-white bg-[#18181b]"
+                    className="text-xs font-semibold px-3 py-1.5 rounded-full bg-primary-50 text-primary-700"
                   >
                     {tag}
                   </span>
@@ -353,32 +366,38 @@ export const TutorProfileClient = () => {
               <div className="flex items-center gap-2 text-gray-600">
                 <Award className="w-4 h-4 text-gray-400" />
                 <span className="text-sm font-medium">
-                  {tutorData.stats.experience} of experience
+                  {tutorData.stats.experience === 'N/A'
+                    ? 'Experience not listed'
+                    : `${tutorData.stats.experience} of experience`}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-gray-600">
                 <MonitorPlay className="w-4 h-4 text-gray-400" />
-                <span className="text-sm font-medium">{tutorData.stats.courses} courses</span>
+                <span className="text-sm font-medium">
+                  {tutorData.stats.courses} {tutorData.stats.courses === 1 ? 'course' : 'courses'}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-gray-600">
                 <User className="w-4 h-4 text-gray-400" />
-                <span className="text-sm font-medium">{tutorData.stats.students} students</span>
+                <span className="text-sm font-medium">
+                  {tutorData.stats.students} {tutorData.stats.students === 1 ? 'student' : 'students'}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-gray-600">
                 <GraduationCap className="w-4 h-4 text-gray-400" />
                 <span className="text-sm font-medium">
-                  {tutorData.stats.lessons} lessons conducted
+                  {tutorData.stats.lessons} {tutorData.stats.lessons === 1 ? 'lesson' : 'lessons'} conducted
                 </span>
               </div>
             </div>
           </div>
 
           {detailItems.length > 0 && (
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+            <div className="order-2 lg:order-none bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h2 className="text-xl font-bold text-gray-900">Qualifications &amp; credentials</h2>
                 {tutorData.isVerified && (
-                  <span className="flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700">
+                  <span className="flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 text-xs font-semibold text-primary-700">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     Verified by Aski
                   </span>
@@ -394,7 +413,7 @@ export const TutorProfileClient = () => {
                         item.wide ? 'sm:col-span-2' : ''
                       }`}
                     >
-                      <div className="rounded-xl bg-purple-50 p-2 text-purple-600">
+                      <div className="rounded-xl bg-primary-50 p-2 text-primary-600">
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
@@ -413,7 +432,7 @@ export const TutorProfileClient = () => {
           )}
 
           {availability.length > 0 && (
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+            <div className="order-2 lg:order-none bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xl font-bold text-gray-900">Availability</h2>
                 <div className="flex items-center gap-2 text-xs text-gray-500">
@@ -452,7 +471,7 @@ export const TutorProfileClient = () => {
                     {availability.map((slot) => (
                       <span
                         key={slot.day}
-                        className="rounded-full bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700"
+                        className="rounded-full bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary-700"
                       >
                         {slot.day}
                       </span>
@@ -469,10 +488,12 @@ export const TutorProfileClient = () => {
           )}
 
           {tutorData.reviewsCount > 0 && (
-            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+            <div className="order-2 lg:order-none bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xl font-bold text-gray-900">Reviews</h2>
-                <span className="text-sm text-gray-500">{tutorData.reviewsCount} reviews</span>
+                <span className="text-sm text-gray-500">
+                  {tutorData.reviewsCount} {tutorData.reviewsCount === 1 ? 'review' : 'reviews'}
+                </span>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
                 <div className="text-3xl font-bold text-gray-900">
@@ -490,14 +511,15 @@ export const TutorProfileClient = () => {
                   ))}
                 </div>
                 <div className="text-sm text-gray-500">
-                  Based on {tutorData.reviewsCount} reviews
+                  Based on {tutorData.reviewsCount}{' '}
+                  {tutorData.reviewsCount === 1 ? 'review' : 'reviews'}
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        <div className="lg:col-span-1 space-y-6">
+        <div className="order-1 lg:order-none lg:col-span-1 space-y-6">
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 lg:sticky lg:top-6">
             <div className="flex flex-wrap justify-between items-end gap-2 mb-4">
               <span className="text-gray-500 font-medium">Hourly rate</span>
@@ -547,7 +569,7 @@ export const TutorProfileClient = () => {
                 {features.sessions && (
                 <button
                   onClick={handleOpenBooking}
-                  className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-lg shadow-purple-100"
+                  className="w-full bg-primary-600 hover:bg-primary-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-lg shadow-primary-100"
                 >
                   <CalendarIcon className="w-5 h-5" />
                   Book Live Session
@@ -559,9 +581,13 @@ export const TutorProfileClient = () => {
                     tutor?._id && router.push(`/user/assignments/request-proposal/${tutor._id}`)
                   }
                   disabled={!canRequestProposal}
-                  className="w-full bg-[#C084FC] hover:bg-[#A855F7] text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-purple-100 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className={`w-full font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                    features.sessions
+                      ? 'bg-primary-50 text-primary-700 hover:bg-primary-100'
+                      : 'bg-primary-600 text-white hover:bg-primary-700 shadow-sm shadow-primary-600/20'
+                  }`}
                 >
-                  <Zap className="w-5 h-5 fill-white" />
+                  <Zap className={`w-5 h-5 ${features.sessions ? 'fill-primary-600' : 'fill-white'}`} />
                   Request proposal
                 </button>
                 <button
@@ -569,7 +595,7 @@ export const TutorProfileClient = () => {
                   disabled={isCreatingChat}
                   className="w-full bg-white text-gray-900 font-bold py-3.5 rounded-xl border border-gray-200 flex items-center justify-center gap-2 transition-all hover:bg-gray-50 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <MessageSquare className="w-5 h-5 text-purple-500" />
+                  <MessageSquare className="w-5 h-5 text-primary-500" />
                   {isCreatingChat ? 'Starting chat...' : 'Send message'}
                 </button>
                 <p className="text-xs text-gray-500 text-center">
@@ -655,7 +681,7 @@ export const TutorProfileClient = () => {
                 setIsModifyingSession(true);
                 setBookingOpen(true);
               }}
-              className="w-full sm:w-36 rounded-xl h-11 bg-purple-50 text-purple-700 hover:bg-purple-100 font-semibold border-none"
+              className="w-full sm:w-36 rounded-xl h-11 bg-primary-50 text-primary-700 hover:bg-primary-100 font-semibold border-none"
             >
               Modify Existing
             </Button>
@@ -665,7 +691,7 @@ export const TutorProfileClient = () => {
                 setIsModifyingSession(false);
                 setBookingOpen(true);
               }}
-              className="w-full sm:w-36 rounded-xl h-11 bg-purple-600 hover:bg-purple-700 text-white font-semibold"
+              className="w-full sm:w-36 rounded-xl h-11 bg-primary-600 hover:bg-primary-700 text-white font-semibold"
             >
               Book Another
             </Button>
@@ -742,24 +768,24 @@ export const TutorProfileClient = () => {
                         disabled={item.disabled}
                         onClick={() => setSelectedDate(item.dateString)}
                         className={`aspect-square rounded-xl text-xs font-semibold flex flex-col items-center justify-center relative transition-all ${isSelected
-                            ? 'bg-purple-600 text-white shadow-lg shadow-purple-200'
+                            ? 'bg-primary-600 text-white shadow-lg shadow-primary-100'
                             : item.disabled
                               ? 'text-gray-300 bg-gray-50/50 cursor-not-allowed line-through'
-                              : 'text-gray-700 hover:bg-purple-50 hover:text-purple-600'
+                              : 'text-gray-700 hover:bg-primary-50 hover:text-primary-600'
                           }`}
                       >
                         {item.day}
                         {item.isToday && !isSelected && (
-                          <span className="absolute bottom-1 w-1 h-1 rounded-full bg-purple-600"></span>
+                          <span className="absolute bottom-1 w-1 h-1 rounded-full bg-primary-600"></span>
                         )}
                       </button>
                     );
                   })}
                 </div>
 
-                <div className="mt-6 p-4 rounded-2xl bg-purple-50/50 border border-purple-100 space-y-2">
+                <div className="mt-6 p-4 rounded-2xl bg-primary-50/50 border border-primary-100 space-y-2">
                   <div className="flex items-center gap-2 text-xs text-gray-600">
-                    <span className="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-primary-600"></span>
                     <span>Working Weekday</span>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-gray-600">
@@ -811,10 +837,10 @@ export const TutorProfileClient = () => {
                                 }
                               }}
                               className={`px-3 py-2 text-xs font-bold rounded-xl border transition-all ${isSlotSelected
-                                  ? 'bg-purple-600 text-white border-purple-600 shadow-md shadow-purple-100'
+                                  ? 'bg-primary-600 text-white border-primary-600 shadow-md shadow-primary-100'
                                   : !item.available
                                     ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed line-through'
-                                    : 'bg-white text-gray-700 border-gray-200 hover:border-purple-300 hover:text-purple-600'
+                                    : 'bg-white text-gray-700 border-gray-200 hover:border-primary-200 hover:text-primary-600'
                                 }`}
                             >
                               {item.slot}
@@ -837,8 +863,8 @@ export const TutorProfileClient = () => {
                               <button
                                 onClick={() => setSelectedDuration(30)}
                                 className={`p-4 rounded-2xl border text-left transition-all ${selectedDuration === 30
-                                    ? 'border-purple-600 bg-purple-50/50 shadow-sm'
-                                    : 'border-gray-200 hover:border-purple-200'
+                                    ? 'border-primary-600 bg-primary-50/50 shadow-sm'
+                                    : 'border-gray-200 hover:border-primary-100'
                                   }`}
                               >
                                 <span className="block text-xs font-bold text-gray-400 uppercase">30 Minutes</span>
@@ -854,8 +880,8 @@ export const TutorProfileClient = () => {
                               <button
                                 onClick={() => setSelectedDuration(60)}
                                 className={`p-4 rounded-2xl border text-left transition-all ${selectedDuration === 60
-                                    ? 'border-purple-600 bg-purple-50/50 shadow-sm'
-                                    : 'border-gray-200 hover:border-purple-200'
+                                    ? 'border-primary-600 bg-primary-50/50 shadow-sm'
+                                    : 'border-gray-200 hover:border-primary-100'
                                   }`}
                               >
                                 <span className="block text-xs font-bold text-gray-400 uppercase">1 Hour (60 Mins)</span>
@@ -868,8 +894,8 @@ export const TutorProfileClient = () => {
                           </div>
                         </>
                       ) : (
-                        <div className="mb-4 p-4 rounded-2xl bg-purple-50/30 border border-purple-100">
-                          <span className="block text-xs font-bold text-purple-700 uppercase tracking-wide">Multi-hour booking active</span>
+                        <div className="mb-4 p-4 rounded-2xl bg-primary-50/30 border border-primary-100">
+                          <span className="block text-xs font-bold text-primary-700 uppercase tracking-wide">Multi-hour booking active</span>
                           <span className="block text-[11px] text-gray-500 mt-1">
                             You are booking {selectedSlots.length} hours of live session time slots.
                           </span>
@@ -890,7 +916,7 @@ export const TutorProfileClient = () => {
                         </div>
                         <div className="flex justify-between text-sm font-bold text-gray-900 pt-2 border-t border-gray-100">
                           <span>Total booking price:</span>
-                          <span className="text-purple-600">
+                          <span className="text-primary-600">
                             {formatAmount(
                               selectedSlots.length > 1
                                 ? selectedSlots.reduce((sum, item) => sum + (item.price || tutor?.tutorProfile?.hourlyRate || 0), 0)
@@ -911,14 +937,14 @@ export const TutorProfileClient = () => {
                   <div className="mt-auto pt-6 border-t border-gray-100 space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
 
                     {/* Direct Gateway Banner */}
-                    <div className="p-4 rounded-2xl bg-purple-50/50 border border-purple-100/80 flex items-center justify-between">
+                    <div className="p-4 rounded-2xl bg-primary-50/50 border border-primary-100/80 flex items-center justify-between">
                       <div>
                         <span className="block text-xs text-gray-400 font-bold uppercase tracking-wider">Payment Method</span>
-                        <span className="block text-sm font-extrabold text-purple-700 mt-1">
+                        <span className="block text-sm font-extrabold text-primary-700 mt-1">
                           💳 Direct Checkout (UddoktaPay MFS/Card)
                         </span>
                       </div>
-                      <span className="px-3 py-1.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold uppercase tracking-wide">
+                      <span className="px-3 py-1.5 rounded-full bg-primary-100 text-primary-800 text-[10px] font-bold uppercase tracking-wide">
                         Secure Gateway
                       </span>
                     </div>
@@ -994,7 +1020,7 @@ export const TutorProfileClient = () => {
                           }
                         }}
                         disabled={isBooking}
-                        className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-100 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
+                        className="w-full bg-primary-600 hover:bg-primary-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-primary-100 flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
                       >
                         {isBooking ? (
                           <>

@@ -10,13 +10,12 @@ import {
   FileText,
   Link as LinkIcon,
   Calendar,
-  DollarSign,
+  Wallet,
   Clipboard,
   Clock,
   ExternalLink,
   Laptop,
   Pencil,
-  Star,
   ArrowLeft,
   AlertTriangle,
 } from 'lucide-react';
@@ -27,6 +26,7 @@ import { useGetChatAssignmentsQuery } from '@/lib/services/chat';
 import { useGetUserQuery } from '@/lib/services/auth';
 import { format } from 'date-fns';
 import { RoleBadge } from '@/components/common/RoleBadge';
+import { formatCurrency } from '@/lib/currency';
 
 const ChatRightSidebar = ({
   isOpen,
@@ -159,6 +159,13 @@ const ChatRightSidebar = ({
   const avatar = getChatAvatar();
   const designation = getChatDesignation();
   const session = selectedChat.session as any;
+  const otherParticipant =
+    selectedChat.type === 'direct'
+      ? selectedChat.participants.find((p: any) => p._id !== currentUserId)
+      : null;
+  // Students can open the tutor's full profile, where the real ratings are.
+  const tutorProfileId =
+    !isTutor && otherParticipant?.roles?.includes('tutor') ? otherParticipant._id : null;
 
   const AccordionItem = ({
     id,
@@ -225,6 +232,7 @@ const ChatRightSidebar = ({
           {isMobileFullScreen && (
             <button
               onClick={onClose}
+              aria-label="Back to chat"
               className="inline-flex items-center justify-center rounded-full border border-gray-200 p-2 text-gray-500 hover:bg-gray-50"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -235,6 +243,7 @@ const ChatRightSidebar = ({
         {!isMobileFullScreen && (
           <button
             onClick={onClose}
+            aria-label="Close details"
             className="p-1.5 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
           >
             <X size={18} />
@@ -278,12 +287,14 @@ const ChatRightSidebar = ({
             {designation}
           </p>
 
-          {selectedChat.type !== 'group' && (
-            <div className="flex items-center gap-1 bg-amber-50 border border-amber-100 px-3 py-1 rounded-full text-amber-700 shadow-sm animate-in zoom-in duration-200">
-              <Star className="h-3 w-3 fill-amber-500 stroke-amber-500" />
-              <span className="text-[11px] font-bold">4.9</span>
-              <span className="text-[10px] text-amber-600 font-medium">• (14 reviews)</span>
-            </div>
+          {tutorProfileId && (
+            <Link
+              href={`/user/tutors/tutor-profile/${tutorProfileId}`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary-700 transition-colors hover:bg-primary-100"
+            >
+              View profile
+              <ExternalLink className="h-3 w-3" />
+            </Link>
           )}
         </div>
 
@@ -464,8 +475,8 @@ const ChatRightSidebar = ({
 
                         <div className="flex items-center justify-between text-[11px] text-gray-600 pt-1">
                           <span className="flex items-center gap-1 font-semibold text-gray-900">
-                            <DollarSign className="h-3 w-3 text-indigo-600" />
-                            {item.budget ?? item.estimatedCost ?? 0}
+                            <Wallet className="h-3 w-3 text-indigo-600" />
+                            {formatCurrency(item.budget ?? item.estimatedCost ?? 0)}
                           </span>
                           {item.deadline && (
                             <span
