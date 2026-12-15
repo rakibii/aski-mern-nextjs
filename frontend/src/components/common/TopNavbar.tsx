@@ -265,14 +265,16 @@ const TopNavbar = ({
               <Menu size={20} />
             </button>
           )}
-          <Image
-            src="/assets/main-logo.svg"
-            alt="Aski"
-            width={80}
-            height={20}
-            className="h-auto w-20 md:hidden"
-            priority
-          />
+          <Link href="/user/dashboard" aria-label="Aski home" className="shrink-0 md:hidden">
+            <Image
+              src="/assets/main-logo.svg"
+              alt="Aski"
+              width={80}
+              height={20}
+              className="h-auto w-20"
+              priority
+            />
+          </Link>
           <div className="hidden min-w-0 md:block">
             <h1 className="truncate text-lg font-semibold text-gray-900 lg:text-2xl">
               {greeting}, {user?.name}!
