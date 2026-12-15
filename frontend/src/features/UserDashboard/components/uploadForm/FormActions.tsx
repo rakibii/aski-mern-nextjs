@@ -28,14 +28,14 @@ export function FormActions({
           type="button"
           onClick={onCancel}
           disabled={isCreating}
-          className="flex-1 sm:flex-none px-4 sm:px-6 py-2 text-gray-600 hover:text-gray-900 font-medium transition-colors disabled:opacity-50 text-sm sm:text-base"
+          className="flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium transition-colors disabled:opacity-50 text-sm sm:text-base"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={isCreating}
-          className="flex-1 sm:flex-none px-4 sm:px-6 py-2 bg-gray-900 text-white rounded-lg font-medium hover:bg-gray-800 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed text-sm sm:text-base"
+          className="flex-1 sm:flex-none px-4 sm:px-6 py-2.5 bg-primary-600 text-white rounded-xl font-semibold hover:bg-primary-700 shadow-sm shadow-primary-600/20 transition-all flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed text-sm sm:text-base"
         >
           {isCreating ? (
             <>

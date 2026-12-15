@@ -20,7 +20,7 @@ interface TutorProfileFieldsProps {
 /* ── Shared sub-component: mini section divider ──────────────────────── */
 const SectionLabel = ({ icon: Icon, title, subtitle }: { icon: React.ComponentType<any>; title: string; subtitle?: string }) => (
   <div className="flex items-center gap-2.5 pb-3 mb-4 border-b border-gray-100">
-    <div className="w-7 h-7 rounded-lg bg-black text-white flex items-center justify-center">
+    <div className="w-7 h-7 rounded-lg bg-primary-50 text-primary-600 flex items-center justify-center">
       <Icon className="w-3.5 h-3.5" />
     </div>
     <div>
@@ -31,9 +31,9 @@ const SectionLabel = ({ icon: Icon, title, subtitle }: { icon: React.ComponentTy
 );
 
 /* ── Shared input classes ────────────────────────────────────────────── */
-const inputCx = 'w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10';
-const selectCx = 'w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-2 focus:ring-black/10';
-const textareaCx = 'w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10 resize-none leading-relaxed';
+const inputCx = 'w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15';
+const selectCx = 'w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-4 focus:ring-primary-500/15';
+const textareaCx = 'w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15 resize-none leading-relaxed';
 const labelCx = 'block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2';
 
 const TEACHING_MODES = [
@@ -357,7 +357,7 @@ const TutorProfileFields: React.FC<TutorProfileFieldsProps> = ({
                           isOffday
                             ? 'bg-rose-600 text-white font-bold shadow-md shadow-rose-200/50'
                             : isToday
-                              ? 'bg-black text-white'
+                              ? 'bg-primary-600 text-white'
                               : 'bg-gray-50 text-gray-600 hover:bg-gray-100'
                         }`}
                       >

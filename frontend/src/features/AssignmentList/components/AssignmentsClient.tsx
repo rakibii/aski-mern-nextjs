@@ -106,8 +106,8 @@ export const AssignmentsClient = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen p-6 bg-gray-50/50">
-        <div className=" mx-auto space-y-6">
+      <div className="min-h-screen">
+        <div className="mx-auto w-full max-w-400 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
           <Skeleton className="h-10 w-64 rounded-lg" />
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <Skeleton className="h-12 w-full rounded-lg" />
@@ -136,7 +136,7 @@ export const AssignmentsClient = () => {
           </p>
           <button
             onClick={() => refetch()}
-            className="bg-gray-900 text-white px-6 py-2.5 rounded-lg hover:bg-gray-800 transition-colors font-medium shadow-sm"
+            className="bg-primary-600 text-white px-6 py-2.5 rounded-xl hover:bg-primary-700 transition-colors font-semibold shadow-sm"
           >
             Try Again
           </button>
@@ -146,34 +146,34 @@ export const AssignmentsClient = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50/50 p-0 md:p-4 md:p-8">
-      <div className="max-w-400 mx-auto p-2 md:p-8  pt-2 md:pt-2">
-        
-        <div className="mb-6 sm:mb-8">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 mb-2 tracking-tight">Assignment Board</h1>
-          <p className="text-gray-500 text-base sm:text-lg">Discover and manage assignment opportunities.</p>
+    <div className="min-h-screen">
+      <div className="mx-auto w-full max-w-400 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mb-6">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1.5 tracking-tight">Assignment Board</h1>
+          <p className="text-gray-500 text-sm sm:text-base">Discover and manage assignment opportunities.</p>
         </div>
 
         {/* Status Tabs: one swipeable row on phones, wrapping from 640px. */}
-        <div className="no-scrollbar -mx-2 mb-6 flex items-center gap-2 overflow-x-auto px-2 sm:mx-0 sm:flex-wrap sm:gap-3 sm:overflow-visible sm:px-0">
+        <div className="no-scrollbar -mx-4 mb-6 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {tabs.map((tab) => {
             const isActive = activeTabId === tab.id;
             return (
               <button
                 key={tab.id}
                 onClick={() => handleTabClick(tab.value)}
-                className={`flex shrink-0 items-center gap-2 px-4 py-2 border rounded-xl text-sm font-semibold transition-all duration-200 outline-none
+                aria-pressed={isActive}
+                className={`flex shrink-0 items-center gap-2 px-3.5 py-2 border rounded-full text-sm font-semibold transition-all duration-200 outline-none focus-visible:ring-4 focus-visible:ring-primary-500/15
                   ${
                     isActive
-                      ? 'bg-black border-black text-white shadow-sm'
-                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50/50'
+                      ? 'bg-primary-600 border-primary-600 text-white shadow-sm shadow-primary-600/20'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-primary-200 hover:text-primary-700'
                   }
                 `}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`w-6 h-6 flex items-center justify-center rounded-full text-xs font-bold transition-all duration-200
-                    ${isActive ? 'bg-white text-black' : 'bg-gray-100 text-gray-500'}
+                  className={`min-w-6 h-6 px-1.5 flex items-center justify-center rounded-full text-xs font-bold transition-all duration-200
+                    ${isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'}
                   `}
                 >
                   {tab.count}
@@ -206,27 +206,31 @@ export const AssignmentsClient = () => {
           />
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 px-1">
-          <div className="text-sm font-medium text-gray-500 bg-white/60 px-3 py-1.5 rounded-lg inline-block border border-gray-200/50">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <p className="whitespace-nowrap text-sm font-medium text-gray-500">
             Showing <span className="text-gray-900 font-bold">{assignments.length}</span> assignments
-          </div>
-          
-          <div className="flex items-center gap-4">
+          </p>
+
+          <div className="flex items-center gap-3">
             {/* View Mode Switcher */}
-            <div className="flex items-center gap-1 bg-white border border-gray-200 p-1 rounded-lg shadow-sm shrink-0">
+            <div className="flex items-center gap-1 bg-white border border-gray-200 p-1 rounded-xl shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-md transition-colors ${viewMode === 'list' ? 'bg-black text-white' : 'text-gray-500 hover:text-gray-900'}`}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'list' ? 'bg-primary-50 text-primary-700' : 'text-gray-500 hover:text-gray-900'}`}
                 title="List View"
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
               >
                 <List size={16} />
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-md transition-colors ${viewMode === 'grid' ? 'bg-black text-white' : 'text-gray-500 hover:text-gray-900'}`}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'grid' ? 'bg-primary-50 text-primary-700' : 'text-gray-500 hover:text-gray-900'}`}
                 title="Grid View"
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
               >
                 <Grid size={16} />
               </button>
@@ -234,12 +238,13 @@ export const AssignmentsClient = () => {
 
             {/* Sorting */}
             <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-500 font-medium hidden sm:inline">Sort by:</span>
+              <span className="whitespace-nowrap text-sm text-gray-500 font-medium hidden sm:inline">Sort by:</span>
               <div className="relative">
                 <select
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
-                  className="pl-3 pr-8 py-1.5 bg-white border border-gray-200 rounded-lg focus:ring-2 focus:ring-black/20 focus:border-black transition-all outline-none text-sm text-gray-700 font-medium appearance-none cursor-pointer"
+                  aria-label="Sort assignments"
+                  className="h-9 pl-3 pr-8 bg-white border border-gray-200 rounded-xl focus:ring-4 focus:ring-primary-500/15 focus:border-primary-500 transition-all outline-none text-sm text-gray-700 font-medium appearance-none cursor-pointer"
                 >
                   <option value="newest">Newest First</option>
                   <option value="oldest">Oldest First</option>
@@ -254,11 +259,12 @@ export const AssignmentsClient = () => {
         </div>
 
         {/* Layout list or grid */}
-        <div className={viewMode === 'grid' ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" : "space-y-4"}>
+        <div className="@container">
+        <div className={viewMode === 'grid' ? "grid grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3 sm:gap-6" : "space-y-4"}>
           {sortedAssignments.length === 0 ? (
-            <div className={`bg-white rounded-2xl p-16 shadow-sm border border-gray-100 text-center ${viewMode === 'grid' ? 'col-span-full' : ''}`}>
-              <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                <BookOpen className="h-10 w-10 text-gray-300" />
+            <div className={`bg-white rounded-2xl px-6 py-12 sm:p-16 shadow-sm border border-gray-100 text-center ${viewMode === 'grid' ? 'col-span-full' : ''}`}>
+              <div className="w-16 h-16 bg-primary-50 rounded-2xl flex items-center justify-center mx-auto mb-5">
+                <BookOpen className="h-8 w-8 text-primary-500" />
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-2">No assignments found</h3>
               <p className="text-gray-500 max-w-md mx-auto">
@@ -274,7 +280,7 @@ export const AssignmentsClient = () => {
                     setStatusFilter('all');
                     setPriorityFilter('all');
                   }}
-                  className="mt-6 text-black font-medium hover:underline"
+                  className="mt-6 text-primary-700 font-semibold hover:underline"
                 >
                   Clear all filters
                 </button>
@@ -295,6 +301,7 @@ export const AssignmentsClient = () => {
               />
             ))
           )}
+        </div>
         </div>
 
         {/* Pagination buttons */}
@@ -327,9 +334,10 @@ export const AssignmentsClient = () => {
                   onClick={() => setPage(pageNum)}
                   className={`w-9 h-9 flex items-center justify-center rounded-lg text-xs font-bold transition-all duration-200 ${
                     isCurrent
-                      ? 'bg-black text-white shadow-sm'
+                      ? 'bg-primary-600 text-white shadow-sm shadow-primary-600/20'
                       : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
                   }`}
+                  aria-current={isCurrent ? 'page' : undefined}
                 >
                   {pageNum}
                 </button>

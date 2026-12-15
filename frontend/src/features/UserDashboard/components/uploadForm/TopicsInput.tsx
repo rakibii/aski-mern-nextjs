@@ -31,13 +31,14 @@ export function TopicsInput({
         {topics.map((topic, index) => (
           <span
             key={index}
-            className="inline-flex items-center px-2 py-0.5 sm:px-3 sm:py-1 bg-gray-900 text-white rounded-full text-[10px] sm:text-sm"
+            className="inline-flex items-center px-2 py-0.5 sm:px-3 sm:py-1 bg-primary-50 text-primary-700 border border-primary-100 rounded-full text-[10px] sm:text-sm font-medium"
           >
             {topic}
             <button
               type="button"
               onClick={() => onRemoveTopic(topic)}
-              className="ml-1.5 text-gray-300 hover:text-white"
+              aria-label={`Remove ${topic}`}
+              className="ml-1.5 text-primary-400 hover:text-primary-700"
             >
               ×
             </button>
@@ -52,7 +53,7 @@ export function TopicsInput({
           value={newTopic}
           onChange={(e) => onNewTopicChange(e.target.value)}
           onKeyPress={onKeyPress}
-          className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent text-xs sm:text-sm pr-10"
+          className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-4 focus:ring-primary-500/15 focus:border-primary-500 text-xs sm:text-sm pr-10"
         />
         <button
           type="button"

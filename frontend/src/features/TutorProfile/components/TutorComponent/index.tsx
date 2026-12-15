@@ -76,12 +76,12 @@ export const TutorComponent = () => {
   };
 
   return (
-    <div className="max-w-400 mx-auto p-2 md:p-6 pt-2 md:pt-2">
+    <div className="mx-auto w-full max-w-400 px-4 py-6 sm:px-6 lg:px-8">
       {/* Header Section */}
-      <div className="flex flex-col md:flex-row md:items-start md:justify-between mb-8 gap-4">
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between mb-6 gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Teachers</h1>
-          <p className="text-gray-500 text-[15px]">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1.5">Teachers</h1>
+          <p className="text-gray-500 text-sm sm:text-[15px]">
             Search for specific subjects and find the teachers you&apos;re ready to take a course
             with.
           </p>
@@ -103,17 +103,18 @@ export const TutorComponent = () => {
       </div>
 
       {/* Sorting & Filter Summaries Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8 px-1">
-        <div className="text-sm font-medium text-gray-500 bg-white/60 px-3 py-1.5 rounded-xl inline-block border border-gray-100">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <p className="text-sm font-medium text-gray-500">
           Found <span className="text-gray-900 font-bold">{showBookmarkedOnly ? teachers.length : total}</span> amazing teachers
-        </div>
-        
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+        </p>
+
+        <div className="flex items-center gap-2 sm:gap-3">
           <SortDropdown sortBy={sortBy} onSortChange={setSortBy} />
           
           <button
             onClick={handleToggleBookmarkedView}
-            className={`p-2.5 rounded-xl shadow-sm ring-1 transition-colors flex items-center gap-2 text-sm font-bold ${
+            aria-pressed={showBookmarkedOnly}
+            className={`px-3.5 py-3 rounded-xl ring-1 transition-colors flex items-center gap-2 text-sm font-semibold ${
               showBookmarkedOnly
                 ? 'bg-amber-50 ring-amber-200 text-amber-700 hover:bg-amber-100'
                 : 'bg-white ring-gray-100 text-gray-600 hover:bg-gray-50'
@@ -130,7 +131,8 @@ export const TutorComponent = () => {
 
       {/* Loading State */}
       {(loading || (showBookmarkedOnly && loadingBookmarks)) && (
-        <div className="mb-8 grid gap-6 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="@container mb-8">
+        <div className="grid gap-4 sm:gap-6 grid-cols-1 @2xl:grid-cols-2 @5xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, index) => (
             <div key={index} className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
               <div className="mb-4 flex items-start justify-between">
@@ -165,6 +167,7 @@ export const TutorComponent = () => {
             </div>
           ))}
         </div>
+        </div>
       )}
 
       {/* Error State */}
@@ -179,8 +182,8 @@ export const TutorComponent = () => {
 
       {/* Teachers Grid */}
       {!loading && !error && teachers.length > 0 && (
-        <div className="mb-12">
-          <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="@container mb-12">
+          <div className="grid gap-4 sm:gap-6 grid-cols-1 @2xl:grid-cols-2 @5xl:grid-cols-3">
             {teachers.map((teacher) => (
               <TeacherCard
                 key={teacher.id}

@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowUpRight, BadgeCheck, ChevronRight, Clock, Sparkles, Wallet } from 'lucide-react';
+import { ArrowUpRight, BadgeCheck, Clock, Sparkles, Wallet } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,6 +15,24 @@ import {
   weekLabels,
   txAmountLabel,
 } from '../hooks/useWalletLogic';
+
+// Shares the sign-up link (the phone's share sheet, or a copied link elsewhere).
+const shareInviteLink = async () => {
+  const url = `${window.location.origin}/account/register`;
+  const shareData = { title: 'Aski', text: 'Join me on Aski', url };
+  try {
+    if (navigator.share) {
+      await navigator.share(shareData);
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+    toast.success('Invite link copied');
+  } catch (error: any) {
+    if (error?.name !== 'AbortError') {
+      toast.error(`Could not copy the link. Share this one: ${url}`);
+    }
+  }
+};
 
 export const WalletClient = () => {
   const {
@@ -37,7 +56,7 @@ export const WalletClient = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#f4f5fb] p-6">
+      <div className="min-h-screen px-4 py-6 sm:px-6 lg:px-8">
         <div className="max-w-6xl mx-auto space-y-6">
           <div className="space-y-2">
             <Skeleton className="h-4 w-24" />
@@ -64,40 +83,47 @@ export const WalletClient = () => {
   return (
     <div className="min-h-screen">
       <div className="relative overflow-hidden">
-        <div className="relative w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-10 xl:px-14 2xl:px-20">
+        <div className="relative w-full px-4 py-6 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
             <div>
-              <p className="text-xs uppercase tracking-[0.25em] text-gray-400">Wallet</p>
-              <h1 className="text-2xl font-semibold text-gray-900 sm:text-3xl lg:text-4xl">
-                Earnings Dashboard
+              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gray-400">Wallet</p>
+              <h1 className="mt-1 text-2xl font-bold text-gray-900 sm:text-3xl">
+                {isTutor ? 'Earnings Dashboard' : 'Payments'}
               </h1>
-              <p className="text-sm text-gray-500">Track balances, payouts, and recent activity.</p>
+              <p className="text-sm text-gray-500">
+                {isTutor
+                  ? 'Track balances, payouts, and recent activity.'
+                  : 'Track your payments, escrow, and recent activity.'}
+              </p>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <span className="w-full rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-500 shadow-sm sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-gray-100 bg-white px-3.5 py-1.5 text-xs font-semibold text-gray-500">
                 Updated just now
               </span>
-              <span className="flex w-full items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-600 shadow-sm sm:w-auto">
+              <span className="flex items-center gap-2 rounded-full border border-gray-100 bg-white px-3.5 py-1.5 text-xs font-semibold text-gray-600">
                 <BadgeCheck className="h-4 w-4 text-emerald-500" />
                 Secure payouts
               </span>
             </div>
           </div>
 
-          <div className="mt-6 grid gap-4 sm:mt-8 sm:gap-6 lg:grid-cols-[1.25fr_1fr] xl:grid-cols-[1.3fr_1fr]">
+          <div className="mt-6 grid gap-4 sm:mt-8 sm:gap-6 lg:grid-cols-[1.25fr_1fr]">
             <div className="space-y-6">
-              <div className="rounded-3xl bg-gradient-to-r from-[#cfd7ff] via-[#dfe6ff] to-[#f1f4ff] p-5 shadow-[0_24px_50px_-30px_rgba(67,56,202,0.45)] sm:p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="@container rounded-3xl border border-primary-100 bg-gradient-to-r from-primary-100 via-primary-50 to-white p-5 sm:p-6">
+                <div className="flex flex-col gap-4 @md:flex-row @md:items-center @md:justify-between">
                   <div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                      <Sparkles className="h-4 w-4 text-indigo-500" />
+                    <div className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                      <Sparkles className="h-4 w-4 text-primary-600" />
                       Invite your friend
                     </div>
                     <p className="mt-2 text-sm text-gray-600">
                       Share the platform and earn rewards on every successful referral.
                     </p>
                   </div>
-                  <Button className="w-full rounded-full bg-gray-900 px-6 text-sm text-white hover:bg-black sm:w-auto">
+                  <Button
+                    onClick={shareInviteLink}
+                    className="w-full shrink-0 rounded-full bg-primary-600 px-6 text-sm text-white shadow-sm shadow-primary-600/20 hover:bg-primary-700 @md:w-auto"
+                  >
                     Invite friend
                     <ArrowUpRight className="ml-2 h-4 w-4" />
                   </Button>
@@ -105,26 +131,12 @@ export const WalletClient = () => {
               </div>
 
               <div className="rounded-3xl bg-white p-5 shadow-[0_20px_60px_-45px_rgba(15,23,42,0.35)] sm:p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-gray-400">Statistics</p>
-                    <div className="mt-2 flex items-center gap-3">
-                      <p className="text-2xl font-semibold text-gray-900">
-                        {formatAmount(wallet.availableBalance)}
-                      </p>
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-600">
-                        +12.4%
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500">Available today</p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    className="rounded-full text-xs font-semibold text-gray-500 hover:text-gray-800"
-                  >
-                    See more
-                    <ChevronRight className="ml-1 h-4 w-4" />
-                  </Button>
+                <div>
+                  <p className="text-xs uppercase tracking-[0.2em] text-gray-400">Statistics</p>
+                  <p className="mt-2 text-2xl font-semibold whitespace-nowrap text-gray-900">
+                    {formatAmount(wallet.availableBalance)}
+                  </p>
+                  <p className="text-xs text-gray-500">Available today</p>
                 </div>
 
                 <div className="mt-6 flex items-end justify-between gap-2 sm:gap-3">
@@ -164,13 +176,9 @@ export const WalletClient = () => {
               <div className="rounded-3xl bg-white p-5 shadow-[0_20px_60px_-45px_rgba(15,23,42,0.35)] sm:p-6">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-gray-900">Last transactions</h2>
-                  <Button
-                    variant="ghost"
-                    className="rounded-full text-xs font-semibold text-gray-500 hover:text-gray-800"
-                  >
-                    See more
-                    <ChevronRight className="ml-1 h-4 w-4" />
-                  </Button>
+                  {sortedHistory.length > 0 && (
+                    <span className="text-xs font-semibold text-gray-400">{sortedHistory.length}</span>
+                  )}
                 </div>
 
                 {sortedHistory.length === 0 ? (
@@ -226,11 +234,11 @@ export const WalletClient = () => {
                                 key={item.transactionId || item._id}
                                 className="border-b border-gray-100 last:border-0"
                               >
-                                <td className="py-3 text-gray-600">
+                                <td className="py-3 whitespace-nowrap text-gray-600">
                                   {formatDate(item.createdAt)}
                                 </td>
                                 <td className="py-3 text-gray-700">{item.typeLabel || 'Transaction'}</td>
-                                <td className="py-3 text-right text-gray-900">
+                                <td className="py-3 text-right whitespace-nowrap text-gray-900">
                                   {txAmountLabel(item)}
                                 </td>
                                 <td className="py-3 text-right">
@@ -274,15 +282,17 @@ export const WalletClient = () => {
             </div>
 
             <div className="space-y-6">
-              <div className="rounded-3xl bg-white p-5 shadow-[0_20px_60px_-45px_rgba(15,23,42,0.35)] sm:p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
+              <div className="@container rounded-3xl bg-white p-5 shadow-[0_20px_60px_-45px_rgba(15,23,42,0.35)] sm:p-6">
+                <div className="flex flex-col gap-4 @md:flex-row @md:items-center @md:justify-between">
+                  <div className="min-w-0">
                     <p className="text-xs uppercase tracking-[0.2em] text-gray-400">
                       Available balance
                     </p>
                     <div className="mt-2 flex items-center gap-3">
-                      <Wallet className="h-5 w-5 text-gray-500" />
-                      <p className="text-2xl font-semibold text-gray-900">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
+                        <Wallet className="h-5 w-5" />
+                      </span>
+                      <p className="text-2xl font-semibold whitespace-nowrap text-gray-900">
                         {formatAmount(wallet.availableBalance)}
                       </p>
                     </div>
@@ -295,7 +305,7 @@ export const WalletClient = () => {
                           <Button
                             onClick={() => setIsModalOpen(true)}
                             disabled={!canWithdraw}
-                            className="w-full rounded-full bg-gray-900 text-white hover:bg-black sm:w-auto"
+                            className="w-full rounded-full bg-primary-600 px-5 text-white shadow-sm shadow-primary-600/20 hover:bg-primary-700 @md:w-auto"
                           >
                             Withdraw balance
                           </Button>
@@ -306,12 +316,12 @@ export const WalletClient = () => {
                   </TooltipProvider>
                 </div>
 
-                <div className="mt-6 grid gap-3 sm:grid-cols-2 sm:gap-4">
+                <div className="mt-6 grid gap-3 @sm:grid-cols-2 @sm:gap-4">
                   <div className="rounded-2xl bg-[#f6f7fb] p-4">
                     <p className="text-xs uppercase tracking-[0.15em] text-gray-400">
                       Escrow balance
                     </p>
-                    <p className="mt-2 text-lg font-semibold text-gray-900">
+                    <p className="mt-2 text-lg font-semibold whitespace-nowrap text-gray-900">
                       {formatAmount(wallet.escrowBalance)}
                     </p>
                     <p className="text-xs text-gray-500">Held for active projects</p>
@@ -320,7 +330,7 @@ export const WalletClient = () => {
                     <p className="text-xs uppercase tracking-[0.15em] text-gray-400">
                       Total earnings
                     </p>
-                    <p className="mt-2 text-lg font-semibold text-gray-900">
+                    <p className="mt-2 text-lg font-semibold whitespace-nowrap text-gray-900">
                       {formatAmount(wallet.totalEarnings)}
                     </p>
                     <p className="text-xs text-gray-500">All time</p>
@@ -365,21 +375,12 @@ export const WalletClient = () => {
                 )}
               </div>
 
-              <div className="rounded-3xl bg-[#1b1c21] p-5 text-white shadow-[0_24px_60px_-40px_rgba(15,23,42,0.65)] sm:p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-white/60">
-                      Earnings snapshot
-                    </p>
-                    <h3 className="mt-2 text-lg font-semibold">Weekly cashflow</h3>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    className="rounded-full text-xs font-semibold text-white/70 hover:text-white"
-                  >
-                    See more
-                    <ChevronRight className="ml-1 h-4 w-4" />
-                  </Button>
+              <div className="rounded-3xl bg-gradient-to-br from-[#2a1f73] to-[#17123f] p-5 text-white shadow-[0_24px_60px_-40px_rgba(45,28,200,0.6)] sm:p-6">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.2em] text-white/60">
+                    Earnings snapshot
+                  </p>
+                  <h3 className="mt-2 text-lg font-semibold">Weekly cashflow</h3>
                 </div>
 
                 <div className="mt-6 overflow-x-auto">
