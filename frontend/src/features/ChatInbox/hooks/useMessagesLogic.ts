@@ -57,6 +57,8 @@ export const useMessagesLogic = () => {
 
   const handleOpenDetails = useCallback(() => {
     setMobileView('details');
+    // On wide screens the panel sits beside the chat; open it if it was closed.
+    setShowRightSidebar(true);
   }, []);
 
   const handleCloseDetails = useCallback(() => {

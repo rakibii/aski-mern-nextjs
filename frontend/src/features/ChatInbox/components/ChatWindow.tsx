@@ -742,15 +742,48 @@ const ChatWindow = ({ onBackToList, onOpenDetails }: ChatWindowProps) => {
         <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-gray-100 flex items-center justify-between">
           <div className="flex items-center gap-2 flex-wrap">
             {activeAssignments.length > 0 ? (
-              <>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                  In Progress
-                </span>
-                <span className="text-xs text-gray-500 font-medium mr-2">
-                  {activeAssignments.length} {activeAssignments.length === 1 ? 'Assignment' : 'Assignments'} Active
-                </span>
-              </>
+              (() => {
+                const overdueAssignments = activeAssignments.filter((a: any) => a.status === 'overdue');
+                const runningCount = activeAssignments.length - overdueAssignments.length;
+                return (
+                  <>
+                    {runningCount > 0 && (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                          In Progress
+                        </span>
+                        <span className="text-xs text-gray-500 font-medium mr-2">
+                          {runningCount} {runningCount === 1 ? 'Assignment' : 'Assignments'} Active
+                        </span>
+                      </>
+                    )}
+                    {overdueAssignments.length > 0 && (
+                      // Opens the side panel on the overdue assignment, where
+                      // the deadline can be extended or the work cancelled.
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenDetails?.();
+                          window.dispatchEvent(
+                            new CustomEvent('focus-chat-assignment', { detail: overdueAssignments[0]._id })
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 mr-2 rounded-full bg-red-50 px-2 py-0.5 ring-1 ring-inset ring-red-200 hover:bg-red-100 transition-colors"
+                        title="Show overdue work"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span>
+                        <span className="text-[10px] font-bold text-red-700 uppercase tracking-wider">
+                          Overdue
+                        </span>
+                        <span className="text-xs text-red-600 font-medium">
+                          {overdueAssignments.length} {overdueAssignments.length === 1 ? 'Assignment' : 'Assignments'}
+                        </span>
+                      </button>
+                    )}
+                  </>
+                );
+              })()
             ) : (
               <>
                 <span className="w-2 h-2 rounded-full bg-gray-300"></span>
