@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { finishLogout } from '@/lib/auth/finishLogout';
 import { Search, User, Plus, ChevronDown, LogOut, Settings, Menu } from 'lucide-react';
 import Image from 'next/image';
@@ -35,8 +35,25 @@ interface TopNavbarProps {
   onMenuClick?: () => void;
 }
 
+// Greeting for the visitor's own time of day.
+const greetingForHour = (hour: number) => {
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  return 'Good evening';
+};
+
+// The server (and the first paint in the browser) says "Hello", so the
+// server's clock and time zone never decide the greeting.
+const noSubscribe = () => () => {};
+const useTimeGreeting = () =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => greetingForHour(new Date().getHours()),
+    () => 'Hello'
+  );
+
 const TopNavbar = ({
-  greeting = 'Good morning',
+  greeting,
   notificationCount = 0,
   onSearch,
   onMenuClick,
@@ -52,6 +69,7 @@ const TopNavbar = ({
   const [logoutUser] = useLogoutUserMutation();
 
   const user = userData?.user;
+  const timeGreeting = useTimeGreeting();
   // Teachers answer questions; only students post them.
   const isTutor = Array.isArray(user?.roles) && user.roles.includes('tutor');
   const { data: notificationsData, refetch: refetchNotifications } = useGetNotificationsQuery(
@@ -281,7 +299,7 @@ const TopNavbar = ({
           </Link>
           <div className="hidden min-w-0 md:block">
             <h1 className="line-clamp-2 break-words text-lg font-semibold leading-snug text-gray-900 lg:text-2xl">
-              {greeting}, {user?.name}!
+              {greeting || timeGreeting}{user?.name ? `, ${user.name}` : ''}!
             </h1>
             <p className="hidden text-gray-600 text-sm mt-1 lg:block">Let&apos;s make today productive!</p>
           </div>

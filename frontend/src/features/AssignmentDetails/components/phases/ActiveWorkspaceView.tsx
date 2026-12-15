@@ -66,6 +66,13 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
   const matchedRoleLabel = isAssignmentStudent ? 'Assigned Tutor' : 'Student Client';
   // A budget of 0 is "no budget": `0 && ...` would render a literal 0.
   const hasBudget = Number(assignment.budget || assignment.estimatedCost || 0) > 0;
+  const priority = String(assignment.priority || 'medium').toLowerCase();
+  const priorityTone =
+    priority === 'high' || priority === 'urgent'
+      ? 'bg-rose-50 text-rose-600'
+      : priority === 'low'
+        ? 'bg-emerald-50 text-emerald-600'
+        : 'bg-amber-50 text-amber-600';
 
   return (
     <div className="space-y-6">
@@ -75,7 +82,7 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
           onClick={() => setActiveTab('workspace')}
           className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-3 border-b-2 text-sm font-semibold transition-colors focus:outline-none sm:flex-none sm:justify-start sm:px-6 ${
             activeTab === 'workspace'
-              ? 'border-black text-black'
+              ? 'border-primary-600 text-primary-700'
               : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
           }`}
         >
@@ -86,7 +93,7 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
           onClick={() => setActiveTab('details')}
           className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-3 border-b-2 text-sm font-semibold transition-colors focus:outline-none sm:flex-none sm:justify-start sm:px-6 ${
             activeTab === 'details'
-              ? 'border-black text-black'
+              ? 'border-primary-600 text-primary-700'
               : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
           }`}
         >
@@ -122,8 +129,8 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
                 'assigned',
                 'overdue',
               ].includes(assignment.status) && (
-                <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-gray-100 flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center shrink-0 text-gray-800">
+                <div className="bg-white rounded-2xl p-5 sm:p-8 shadow-sm border border-gray-100 flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-primary-50 flex items-center justify-center shrink-0 text-primary-600">
                     <Clock size={24} />
                   </div>
                   <div>
@@ -174,24 +181,24 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
 
             {/* Required Deliverables */}
             {(assignment.requestOneToOneSession || assignment.videoExplanation) && (
-              <div className="bg-gray-50 rounded-2xl p-6 shadow-sm border border-gray-200">
+              <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
                 <div className="flex items-center gap-2 mb-4">
-                  <CheckCircle size={15} className="text-black shrink-0" />
+                  <CheckCircle size={15} className="text-primary-600 shrink-0" />
                   <h4 className="text-sm font-bold text-gray-900">Required Deliverables</h4>
                 </div>
                 <div className="space-y-3">
                   {assignment.requestOneToOneSession && (
                     <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                      <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-gray-200 flex items-center justify-center">
-                        <div className="w-1.5 h-1.5 rounded-full bg-gray-600"></div>
+                      <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
                       </div>
                       <span>1:1 Session with Student</span>
                     </div>
                   )}
                   {assignment.videoExplanation && (
                     <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                      <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-gray-200 flex items-center justify-center">
-                        <div className="w-1.5 h-1.5 rounded-full bg-gray-600"></div>
+                      <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
                       </div>
                       <span>Video Explanation</span>
                     </div>
@@ -211,12 +218,12 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className={`bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 ${hasBudget ? 'md:col-span-2' : 'md:col-span-3'}`}>
                 <h3 className="text-base font-bold text-gray-900 mb-4">Description</h3>
-                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">{assignment.description}</p>
+                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line break-words">{assignment.description}</p>
                 {assignment.topics && assignment.topics.length > 0 && (
                   <div className="mt-5 pt-5 border-t border-gray-100">
                     <div className="flex flex-wrap gap-2">
                       {assignment.topics.map((topic: string, index: number) => (
-                        <span key={index} className="px-3 py-1 bg-gray-150 text-gray-800 rounded-full text-xs font-medium">{topic}</span>
+                        <span key={index} className="px-3 py-1 bg-primary-50 text-primary-700 rounded-full text-xs font-medium">{topic}</span>
                       ))}
                     </div>
                   </div>
@@ -224,19 +231,20 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
               </div>
 
               {hasBudget && (
-                <div className="md:col-span-1 flex flex-col gap-6">
-                  <div className="bg-black text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between flex-1 min-h-[160px]">
-                    <div className="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center">
+                <div className="md:col-span-1 grid grid-cols-2 gap-4 md:flex md:flex-col md:gap-6">
+                  <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 to-[#4f35e8] text-white rounded-2xl p-5 shadow-sm shadow-primary-600/20 flex flex-col justify-between gap-6 flex-1 md:min-h-[160px]">
+                    <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10" aria-hidden="true" />
+                    <div className="w-9 h-9 bg-white/15 rounded-lg flex items-center justify-center">
                       <CreditCard size={18} />
                     </div>
                     <div className="mt-auto">
-                      <p className="text-[10px] font-semibold uppercase tracking-widest opacity-80 mb-1">Estimated Budget</p>
-                      <p className="text-2xl font-bold">{formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-widest text-white/80 mb-1">Estimated Budget</p>
+                      <p className="text-base font-bold break-words min-[400px]:text-lg sm:text-2xl">{formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}</p>
                     </div>
                   </div>
-                  <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col justify-between flex-1 min-h-[130px]">
-                    <div className="w-9 h-9 bg-red-50 rounded-lg flex items-center justify-center">
-                      <AlertCircle size={18} className="text-red-500" />
+                  <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col justify-between gap-6 flex-1 md:min-h-[130px]">
+                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${priorityTone}`}>
+                      <AlertCircle size={18} />
                     </div>
                     <div className="mt-auto">
                       <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Priority</p>
@@ -259,11 +267,11 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
                 {assignment.attachments && assignment.attachments.length > 0 ? (
                   assignment.attachments.map((attachment: any, index: number) => (
                     <a key={index} href={attachment.url} target="_blank" rel="noopener noreferrer"
-                      className="flex items-center gap-3 p-2.5 bg-gray-50 hover:bg-gray-100 rounded-xl transition-colors border border-gray-100 group">
-                      <div className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center shrink-0">
-                        <FileText size={14} className="text-gray-500" />
+                      className="flex items-center gap-3 p-2.5 bg-gray-50 hover:bg-primary-50/60 rounded-xl transition-colors border border-gray-100 hover:border-primary-100 group">
+                      <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shrink-0 border border-gray-100">
+                        <FileText size={14} className="text-primary-600" />
                       </div>
-                      <span className="text-xs font-medium text-gray-700 truncate group-hover:text-black transition-colors">{attachment.originalName}</span>
+                      <span className="text-xs font-medium text-gray-700 truncate group-hover:text-primary-700 transition-colors">{attachment.originalName}</span>
                     </a>
                   ))
                 ) : (

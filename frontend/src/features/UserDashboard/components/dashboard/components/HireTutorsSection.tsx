@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Star, ArrowRight, BadgeCheck, CalendarCheck } from 'lucide-react';
+import { formatCurrency } from '@/lib/currency';
 
 // Subtle rotating accents in the Aski palette (purple, yellow, sky): a thin top line and soft tints only.
 const CARD_THEMES = [
@@ -182,19 +183,23 @@ export default function HireTutorsSection() {
               </p>
 
               {/* Stats & Price Row */}
+              {/* Rating and price each stay on one line; on a narrow card the
+                  price moves under the rating instead of breaking apart. */}
               <div
-                className={`mt-auto flex items-center justify-between rounded-xl px-3.5 py-2.5 bg-gray-50`}
+                className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl px-3.5 py-2.5 bg-gray-50`}
               >
-                <div className="flex items-center gap-1.5 text-sm">
+                <div className="flex items-center gap-1.5 whitespace-nowrap text-sm">
                   <Star className="h-4 w-4 fill-[#ffbe17] text-[#ffbe17]" />
                   <span className="font-semibold text-gray-900">{rating.toFixed(1)}</span>
                   <span className="text-xs text-gray-400">
                     ({reviews} {reviews === 1 ? 'review' : 'reviews'})
                   </span>
                 </div>
-                <div className="text-right text-sm">
-                  <span className="font-bold text-gray-900">{tutor.hourlyRate || 400} BDT</span>
-                  <span className="text-xs text-gray-400">/hr</span>
+                <div className="whitespace-nowrap text-right text-sm">
+                  <span className="font-bold text-gray-900">
+                    {formatCurrency(tutor.hourlyRate || 400)}
+                  </span>
+                  <span className="text-xs text-gray-400"> /hr</span>
                 </div>
               </div>
 

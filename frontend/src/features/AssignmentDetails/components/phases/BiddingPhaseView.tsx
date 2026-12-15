@@ -64,6 +64,13 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
   const matchedRoleLabel = isAssignmentStudent ? 'Assigned Tutor' : 'Student Client';
   // A budget of 0 is "no budget": `0 && ...` would render a literal 0.
   const hasBudget = Number(assignment.budget || assignment.estimatedCost || 0) > 0;
+  const priority = String(assignment.priority || 'medium').toLowerCase();
+  const priorityTone =
+    priority === 'high' || priority === 'urgent'
+      ? 'bg-rose-50 text-rose-600'
+      : priority === 'low'
+        ? 'bg-emerald-50 text-emerald-600'
+        : 'bg-amber-50 text-amber-600';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
@@ -75,12 +82,12 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className={`bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 ${hasBudget ? 'md:col-span-2' : 'md:col-span-3'}`}>
                 <h3 className="text-base font-bold text-gray-900 mb-4">Description</h3>
-                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">{assignment.description}</p>
+                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line break-words">{assignment.description}</p>
                 {assignment.topics && assignment.topics.length > 0 && (
                   <div className="mt-5 pt-5 border-t border-gray-100">
                     <div className="flex flex-wrap gap-2">
                       {assignment.topics.map((topic: string, index: number) => (
-                        <span key={index} className="px-3 py-1 bg-gray-155 text-gray-800 rounded-full text-xs font-medium">{topic}</span>
+                        <span key={index} className="px-3 py-1 bg-primary-50 text-primary-700 rounded-full text-xs font-medium">{topic}</span>
                       ))}
                     </div>
                   </div>
@@ -88,19 +95,20 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
               </div>
 
               {hasBudget && (
-                <div className="md:col-span-1 flex flex-col gap-6">
-                  <div className="bg-black text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between flex-1 min-h-[160px]">
-                    <div className="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center">
+                <div className="md:col-span-1 grid grid-cols-2 gap-4 md:flex md:flex-col md:gap-6">
+                  <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 to-[#4f35e8] text-white rounded-2xl p-5 shadow-sm shadow-primary-600/20 flex flex-col justify-between gap-6 flex-1 md:min-h-[160px]">
+                    <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10" aria-hidden="true" />
+                    <div className="w-9 h-9 bg-white/15 rounded-lg flex items-center justify-center">
                       <CreditCard size={18} />
                     </div>
                     <div className="mt-auto">
-                      <p className="text-[10px] font-semibold uppercase tracking-widest opacity-80 mb-1">Estimated Budget</p>
-                      <p className="text-2xl font-bold">{formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-widest text-white/80 mb-1">Estimated Budget</p>
+                      <p className="text-base font-bold break-words min-[400px]:text-lg sm:text-2xl">{formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}</p>
                     </div>
                   </div>
-                  <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col justify-between flex-1 min-h-[130px]">
-                    <div className="w-9 h-9 bg-red-50 rounded-lg flex items-center justify-center">
-                      <AlertCircle size={18} className="text-red-500" />
+                  <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col justify-between gap-6 flex-1 md:min-h-[130px]">
+                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${priorityTone}`}>
+                      <AlertCircle size={18} />
                     </div>
                     <div className="mt-auto">
                       <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Priority</p>
@@ -114,30 +122,30 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
             {/* Project Activity */}
             <div className="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100">
               <h3 className="text-base font-bold text-gray-900 mb-5">Project Activity</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="border border-gray-100 rounded-xl p-4 flex items-center gap-3">
-                  <div className="w-9 h-9 bg-gray-50 rounded-lg flex items-center justify-center shrink-0">
-                    <Star size={16} className="text-gray-500" />
+              <div className="grid grid-cols-3 gap-2 sm:gap-4">
+                <div className="border border-gray-100 rounded-xl p-3 sm:p-4 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="w-9 h-9 bg-primary-50 rounded-lg flex items-center justify-center shrink-0">
+                    <Star size={16} className="text-primary-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-lg font-bold text-gray-900">{assignment.viewCount || 0}</p>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Views</p>
                   </div>
                 </div>
-                <div className="border border-gray-100 rounded-xl p-4 flex items-center gap-3">
-                  <div className="w-9 h-9 bg-gray-50 rounded-lg flex items-center justify-center shrink-0">
-                    <FileText size={16} className="text-gray-500" />
+                <div className="border border-gray-100 rounded-xl p-3 sm:p-4 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="w-9 h-9 bg-primary-50 rounded-lg flex items-center justify-center shrink-0">
+                    <FileText size={16} className="text-primary-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-lg font-bold text-gray-900">{assignment.proposalCount || 0}</p>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Proposals</p>
                   </div>
                 </div>
-                <div className="border border-gray-100 rounded-xl p-4 flex items-center gap-3">
-                  <div className="w-9 h-9 bg-gray-50 rounded-lg flex items-center justify-center shrink-0">
-                    <MessageSquare size={16} className="text-gray-500" />
+                <div className="border border-gray-100 rounded-xl p-3 sm:p-4 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="w-9 h-9 bg-primary-50 rounded-lg flex items-center justify-center shrink-0">
+                    <MessageSquare size={16} className="text-primary-600" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-lg font-bold text-gray-900 capitalize">{assignment.discussionCount && assignment.discussionCount > 0 ? 'Active' : 'Pending'}</p>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Discussion</p>
                   </div>
@@ -146,22 +154,14 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
             </div>
           </>
         ) : (
-          /* Proposals list and CTAs */
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h3 className="text-lg font-bold text-gray-900 mb-2">Assignment Proposals</h3>
-            <p className="text-sm text-gray-500 mb-6">
-              {isAssignmentStudent
-                ? 'Review bid proposals submitted by academic tutors for this project.'
-                : 'Proposals submitted by tutors for this assignment.'}
-            </p>
-            <ProposalsList
-              assignmentId={assignment._id}
-              isStudent={isAssignmentStudent}
-              currency={currency}
-              currentUserId={currentUser?._id}
-              assignment={assignment}
-            />
-          </div>
+          /* Proposals list (it renders its own card and heading) */
+          <ProposalsList
+            assignmentId={assignment._id}
+            isStudent={isAssignmentStudent}
+            currency={currency}
+            currentUserId={currentUser?._id}
+            assignment={assignment}
+          />
         )}
       </div>
 
@@ -185,24 +185,24 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
 
         {/* Deliverables */}
         {(assignment.requestOneToOneSession || assignment.videoExplanation) && (
-          <div className="bg-gray-50 rounded-2xl p-6 shadow-sm border border-gray-200/80">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
             <div className="flex items-center gap-2 mb-4">
-              <CheckCircle size={15} className="text-black shrink-0" />
+              <CheckCircle size={15} className="text-primary-600 shrink-0" />
               <h4 className="text-sm font-bold text-gray-900">Required Deliverables</h4>
             </div>
             <div className="space-y-3">
               {assignment.requestOneToOneSession && (
                 <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                  <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-gray-200 flex items-center justify-center">
-                    <div className="w-1.5 h-1.5 rounded-full bg-gray-600"></div>
+                  <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
+                    <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
                   </div>
                   <span>1:1 Session with Student</span>
                 </div>
               )}
               {assignment.videoExplanation && (
                 <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                  <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-gray-200 flex items-center justify-center">
-                    <div className="w-1.5 h-1.5 rounded-full bg-gray-600"></div>
+                  <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
+                    <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
                   </div>
                   <span>Video Explanation</span>
                 </div>
@@ -221,11 +221,11 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
             {assignment.attachments && assignment.attachments.length > 0 ? (
               assignment.attachments.map((attachment: any, index: number) => (
                 <a key={index} href={attachment.url} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center gap-3 p-2.5 bg-gray-50 hover:bg-gray-100 rounded-xl transition-colors border border-gray-100 group">
-                  <div className="w-8 h-8 bg-gray-100 rounded-lg flex items-center justify-center shrink-0">
-                    <FileText size={14} className="text-gray-500" />
+                  className="flex items-center gap-3 p-2.5 bg-gray-50 hover:bg-primary-50/60 rounded-xl transition-colors border border-gray-100 hover:border-primary-100 group">
+                  <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shrink-0 border border-gray-100">
+                    <FileText size={14} className="text-primary-600" />
                   </div>
-                  <span className="text-xs font-medium text-gray-700 truncate group-hover:text-black transition-colors">{attachment.originalName}</span>
+                  <span className="text-xs font-medium text-gray-700 truncate group-hover:text-primary-700 transition-colors">{attachment.originalName}</span>
                 </a>
               ))
             ) : (
@@ -241,7 +241,7 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
                   <UserIcon size={14} className="text-gray-400" />
                   <span className="text-xs font-medium">{assignment.requestedTutor.name}</span>
                 </div>
-                <button onClick={() => handleRequestedTutorProfile(assignment)} className="text-[10px] font-bold text-black hover:underline">View</button>
+                <button onClick={() => handleRequestedTutorProfile(assignment)} className="text-xs font-semibold text-primary-700 hover:underline">View</button>
               </div>
             </div>
           )}
@@ -249,7 +249,7 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
           {/* Tutors can send a proposal from the details page too (a new
               assignment opens on details, where the button used to be missing). */}
           {isTutorRole && !isAssignmentStudent && canTutorSubmitProposal && (
-            <button onClick={handleSendProposal} className="mt-4 w-full bg-black hover:bg-gray-900 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors shadow-sm">
+            <button onClick={handleSendProposal} className="mt-4 w-full bg-primary-600 hover:bg-primary-700 text-white font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 text-sm transition-colors shadow-sm shadow-primary-600/20">
               <Send size={14} />
               <span>Send Proposal</span>
             </button>
@@ -267,16 +267,18 @@ export const BiddingPhaseView: React.FC<BiddingPhaseViewProps> = ({
           )}
         </div>
 
-        {/* Secure Best Pricing Card */}
-        <div className="bg-black text-white rounded-2xl p-6 shadow-sm">
-          <div className="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center mb-4">
-            <Award size={18} />
+        {/* Secure Best Pricing tip (written for the student who posted it) */}
+        {isAssignmentStudent && (
+          <div className="rounded-2xl border border-primary-100 bg-gradient-to-br from-primary-50 to-white p-6">
+            <div className="w-9 h-9 bg-white text-primary-600 rounded-lg flex items-center justify-center mb-4 shadow-sm">
+              <Award size={18} />
+            </div>
+            <h4 className="text-sm font-bold text-gray-900 mb-2">Secure Best Pricing</h4>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Early assignment posting allows more tutors to bid, giving you a wider range of academic experts at competitive rates.
+            </p>
           </div>
-          <h4 className="text-sm font-bold mb-2">Secure Best Pricing</h4>
-          <p className="text-[11px] opacity-80 leading-relaxed">
-            Early assignment posting allows more tutors to bid, giving you a wider range of academic experts at competitive rates.
-          </p>
-        </div>
+        )}
       </div>
 
       {showProposal && isTutorRole && assignment && (

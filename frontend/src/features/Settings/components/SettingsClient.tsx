@@ -8,14 +8,14 @@ import ShareTutorProfileCard from '@/features/TutorProfile/components/ShareTutor
 import { useSettingsLogic } from '../hooks/useSettingsLogic';
 
 const SettingSection = ({ title, icon: Icon, children }: { title: string; icon?: React.ComponentType<any>; children: React.ReactNode }) => (
-  <div className="bg-white/90 backdrop-blur-md rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-sm transition-all duration-200">
-    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-gray-50">
+  <div className="bg-white rounded-3xl border border-gray-100 p-5 sm:p-8 shadow-sm transition-all duration-200">
+    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-gray-100">
       {Icon && (
-        <div className="p-2.5 rounded-xl bg-black text-white">
+        <div className="p-2.5 rounded-xl bg-primary-50 text-primary-600">
           <Icon className="w-5 h-5" />
         </div>
       )}
-      <h3 className="text-xl font-bold text-gray-900 tracking-tight">{title}</h3>
+      <h3 className="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">{title}</h3>
     </div>
     {children}
   </div>
@@ -71,10 +71,10 @@ export const SettingsClient = () => {
   return (
     <div className="w-full mx-auto p-4 sm:p-6 lg:p-8">
       {/* Header section */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-6 mb-8 border-b border-gray-100/80">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Profile Settings</h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-6 mb-8 border-b border-gray-100">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">Profile Settings</h1>
             {isTutor ? (
               <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-[10px] font-bold border border-purple-100 uppercase tracking-wider">
                 Tutor Portal
@@ -86,7 +86,9 @@ export const SettingsClient = () => {
             )}
           </div>
           <p className="text-sm text-gray-500 mt-1.5 leading-relaxed">
-            Customize your personal credentials, working hours, and tutor profiles
+            {isTutor
+              ? 'Customize your personal credentials, working hours, and tutor profiles'
+              : 'Update your personal details and contact information'}
           </p>
         </div>
         
@@ -94,7 +96,7 @@ export const SettingsClient = () => {
           type="button"
           onClick={handleSave}
           disabled={isUpdating}
-          className="mt-4 sm:mt-0 bg-black hover:bg-gray-800 text-white px-6 py-3 rounded-2xl font-bold flex items-center justify-center space-x-2 disabled:opacity-50 transition-all active:scale-[0.98] shadow-lg shadow-gray-200"
+          className="shrink-0 whitespace-nowrap bg-primary-600 hover:bg-primary-700 text-white px-6 py-3 rounded-xl font-semibold flex items-center justify-center space-x-2 disabled:opacity-50 transition-all active:scale-[0.98] shadow-sm shadow-primary-600/20"
         >
           {isUpdating ? (
             <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
@@ -122,39 +124,42 @@ export const SettingsClient = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Navigation Sidebar (Only rendered if Tutor, otherwise keep flat) */}
         {isTutor && (
-          <div className="lg:col-span-3 flex flex-row lg:flex-col gap-2 p-1.5 bg-gray-50/80 rounded-2xl lg:bg-transparent lg:p-0">
+          <div className="no-scrollbar lg:col-span-3 flex flex-row lg:flex-col gap-2 overflow-x-auto p-1.5 bg-white border border-gray-100 rounded-2xl lg:overflow-visible lg:border-0 lg:bg-transparent lg:p-0">
             <button
               onClick={() => setActiveTab('personal')}
-              className={`flex-1 lg:flex-initial flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all duration-200 ${
+              className={`flex-1 shrink-0 whitespace-nowrap lg:flex-initial flex items-center justify-center lg:justify-start gap-2 sm:gap-2.5 px-3 sm:px-4 py-3 rounded-xl font-semibold text-sm transition-all duration-200 ${
                 activeTab === 'personal'
-                  ? 'bg-black text-white shadow-md shadow-gray-200'
-                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                  ? 'bg-primary-600 text-white shadow-sm shadow-primary-600/20'
+                  : 'text-gray-600 hover:bg-primary-50 hover:text-primary-700'
               }`}
             >
               <User size={18} />
-              <span>Personal Details</span>
+              <span className="sm:hidden">Personal</span>
+              <span className="hidden sm:inline">Personal Details</span>
             </button>
             <button
               onClick={() => setActiveTab('tutor')}
-              className={`flex-1 lg:flex-initial flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all duration-200 ${
+              className={`flex-1 shrink-0 whitespace-nowrap lg:flex-initial flex items-center justify-center lg:justify-start gap-2 sm:gap-2.5 px-3 sm:px-4 py-3 rounded-xl font-semibold text-sm transition-all duration-200 ${
                 activeTab === 'tutor'
-                  ? 'bg-black text-white shadow-md shadow-gray-200'
-                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                  ? 'bg-primary-600 text-white shadow-sm shadow-primary-600/20'
+                  : 'text-gray-600 hover:bg-primary-50 hover:text-primary-700'
               }`}
             >
               <Briefcase size={18} />
-              <span>Tutor Profile</span>
+              <span className="sm:hidden">Tutor</span>
+              <span className="hidden sm:inline">Tutor Profile</span>
             </button>
             <button
               onClick={() => setActiveTab('bank')}
-              className={`flex-1 lg:flex-initial flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all duration-200 ${
+              className={`flex-1 shrink-0 whitespace-nowrap lg:flex-initial flex items-center justify-center lg:justify-start gap-2 sm:gap-2.5 px-3 sm:px-4 py-3 rounded-xl font-semibold text-sm transition-all duration-200 ${
                 activeTab === 'bank'
-                  ? 'bg-black text-white shadow-md shadow-gray-200'
-                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                  ? 'bg-primary-600 text-white shadow-sm shadow-primary-600/20'
+                  : 'text-gray-600 hover:bg-primary-50 hover:text-primary-700'
               }`}
             >
               <CreditCard size={18} />
-              <span>Bank Information</span>
+              <span className="sm:hidden">Bank</span>
+              <span className="hidden sm:inline">Bank Information</span>
             </button>
           </div>
         )}
@@ -172,7 +177,7 @@ export const SettingsClient = () => {
                     type="text"
                     value={settings.name}
                     onChange={(e) => handleSettingChange('name', e.target.value)}
-                    className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                    className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                     placeholder="Enter your name"
                   />
                 </div>
@@ -204,7 +209,7 @@ export const SettingsClient = () => {
                       type="text"
                       value={settings.country}
                       onChange={(e) => handleSettingChange('country', e.target.value)}
-                      className="w-full pl-11 pr-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                      className="w-full pl-11 pr-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                       placeholder="Bangladesh"
                     />
                     <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
@@ -221,7 +226,7 @@ export const SettingsClient = () => {
                       type="text"
                       value={settings.city}
                       onChange={(e) => handleSettingChange('city', e.target.value)}
-                      className="w-full pl-11 pr-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                      className="w-full pl-11 pr-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                       placeholder="Sylhet"
                     />
                     <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
@@ -237,7 +242,7 @@ export const SettingsClient = () => {
                     type="text"
                     value={settings.languages}
                     onChange={(e) => handleSettingChange('languages', e.target.value)}
-                    className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                    className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                     placeholder="English, Bangla, Spanish"
                   />
                 </div>
@@ -249,7 +254,7 @@ export const SettingsClient = () => {
                     value={settings.bio}
                     onChange={(e) => handleSettingChange('bio', e.target.value)}
                     rows={4}
-                    className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10 resize-none leading-relaxed"
+                    className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15 resize-none leading-relaxed"
                     placeholder="Tell others about your professional background, qualifications, and passions..."
                   />
                 </div>
@@ -315,7 +320,7 @@ export const SettingsClient = () => {
                         }}
                         className={`flex-1 min-w-[120px] px-4 py-2.5 rounded-xl font-bold text-xs transition-all duration-200 ${
                           settings.bankDetails.paymentMethod === method.id
-                            ? 'bg-black text-white shadow-md shadow-gray-200'
+                            ? 'bg-white text-primary-700 shadow-sm ring-1 ring-primary-100'
                             : 'text-gray-600 hover:text-gray-800 hover:bg-gray-100/50'
                         }`}
                       >
@@ -341,7 +346,7 @@ export const SettingsClient = () => {
                             bankName: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. Dutch-Bangla Bank"
                       />
                     </div>
@@ -358,7 +363,7 @@ export const SettingsClient = () => {
                             accountName: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. John Doe"
                       />
                     </div>
@@ -375,7 +380,7 @@ export const SettingsClient = () => {
                             accountNumber: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. 1234567890"
                       />
                     </div>
@@ -392,7 +397,7 @@ export const SettingsClient = () => {
                             branchName: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. Banani Branch"
                       />
                     </div>
@@ -409,7 +414,7 @@ export const SettingsClient = () => {
                             routingNumber: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. 090261314"
                       />
                     </div>
@@ -430,7 +435,7 @@ export const SettingsClient = () => {
                             provider: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                       >
                         <option value="bKash">bKash</option>
                         <option value="Nagad">Nagad</option>
@@ -450,7 +455,7 @@ export const SettingsClient = () => {
                             accountType: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                       >
                         <option value="Personal">Personal</option>
                         <option value="Agent">Agent</option>
@@ -470,7 +475,7 @@ export const SettingsClient = () => {
                             mobileNumber: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. 017XXXXXXXX"
                       />
                     </div>
@@ -491,7 +496,7 @@ export const SettingsClient = () => {
                             cardType: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                       >
                         <option value="Visa">Visa</option>
                         <option value="Mastercard">Mastercard</option>
@@ -511,7 +516,7 @@ export const SettingsClient = () => {
                             cardholderName: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. John Doe"
                       />
                     </div>
@@ -528,7 +533,7 @@ export const SettingsClient = () => {
                             cardNumber: e.target.value
                           });
                         }}
-                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-black focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-2 focus:ring-black/10"
+                        className="w-full px-4 py-3 bg-gray-50/50 hover:bg-gray-50 border border-gray-200 focus:border-primary-500 focus:bg-white rounded-2xl transition-all duration-200 outline-none text-gray-900 placeholder-gray-400 font-medium text-sm focus:ring-4 focus:ring-primary-500/15"
                         placeholder="e.g. 4111222233334444"
                       />
                     </div>

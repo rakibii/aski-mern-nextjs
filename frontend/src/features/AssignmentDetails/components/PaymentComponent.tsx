@@ -56,22 +56,22 @@ const PaymentComponent: React.FC<PaymentComponentProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-lg p-6 shadow-sm">
-      <h2 className="text-2xl font-bold text-gray-900 mb-6">Payment</h2>
+    <div className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5">
+      <h2 className="text-lg font-bold text-gray-900 mb-4">Payment</h2>
       {isPaid && (
-        <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           Payment already completed. You can proceed to the submission stage.
         </div>
       )}
 
-      <div className="rounded-lg border border-gray-200 p-4 space-y-3">
+      <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-4 space-y-3">
         <div className="flex justify-between text-sm">
           <span className="text-gray-600">Assignment fee</span>
           <span className="font-medium">{formatAmount(paymentAmount)}</span>
         </div>
-        <div className="flex justify-between text-sm">
+        <div className="flex justify-between gap-3 text-sm">
           <span className="text-gray-600">Gateway fee</span>
-          <span className="font-medium">Calculated by UddoktaPay</span>
+          <span className="font-medium text-right">Calculated by UddoktaPay</span>
         </div>
         <div className="flex justify-between text-lg font-bold pt-2 border-t border-gray-200">
           <span>Total</span>
@@ -93,7 +93,7 @@ const PaymentComponent: React.FC<PaymentComponentProps> = ({
           value={paymentMethod}
           onChange={(event) => setPaymentMethod(event.target.value)}
           disabled={isLoading || isPaid}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-60"
+          className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-800 focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-primary-500/15 disabled:opacity-60"
         >
           <option value="bkash">bKash</option>
           <option value="nagad">Nagad</option>
@@ -105,7 +105,7 @@ const PaymentComponent: React.FC<PaymentComponentProps> = ({
         type="button"
         onClick={handlePayNow}
         disabled={isLoading || isPaid}
-        className="w-full mt-6 px-6 py-3 bg-primary-500 hover:bg-primary-600 text-white rounded-lg font-medium transition-colors flex items-center justify-center space-x-2 disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-full mt-6 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-xl font-semibold shadow-sm shadow-primary-600/20 transition-colors flex items-center justify-center space-x-2 disabled:opacity-60 disabled:cursor-not-allowed"
       >
         <CreditCard size={18} />
         <span>{isLoading ? 'Initializing...' : 'Continue to Payment'}</span>

@@ -57,13 +57,13 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
         className="w-full bg-white/95 backdrop-blur-sm rounded-2xl border border-gray-100 p-4 sm:p-5 flex flex-col lg:flex-row gap-4 items-center shadow-sm"
       >
         <div className="relative flex-1 w-full">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-550 w-5 h-5" />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
           <input
             type="text"
             placeholder={searchPlaceholder}
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full pl-12 pr-4 py-3 bg-gray-50/70 border border-gray-200 rounded-xl focus:border-black focus:bg-white transition-all duration-200 outline-none text-gray-900 font-semibold placeholder-gray-500 text-sm"
+            className="w-full pl-12 pr-4 py-3 bg-gray-50/70 border border-gray-200 rounded-xl focus:border-primary-500 focus:bg-white focus:ring-4 focus:ring-primary-500/15 transition-all duration-200 outline-none text-gray-900 font-medium placeholder-gray-400 text-sm"
           />
         </div>
 
@@ -72,7 +72,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
         <div className="grid w-full shrink-0 grid-cols-3 gap-2 lg:flex lg:w-auto lg:items-center lg:justify-end lg:gap-3">
           <button
             type="submit"
-            className="bg-black hover:bg-gray-900 text-white font-bold px-2 sm:px-4 md:px-6 py-3 rounded-xl flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 transition-all active:scale-[0.98] shadow-sm text-sm"
+            className="bg-primary-600 hover:bg-primary-700 text-white font-semibold px-2 sm:px-4 md:px-6 py-3 rounded-xl flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 transition-all active:scale-[0.98] shadow-sm shadow-primary-600/20 text-sm"
           >
             <Search className="w-4 h-4" />
             <span>Apply</span>
@@ -81,17 +81,18 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
           <button
             type="button"
             onClick={() => setIsOpen((prev) => !prev)}
-            className={`px-2 sm:px-4 md:px-5 py-3 rounded-xl font-bold text-sm flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 transition-all border shadow-sm ${
+            aria-expanded={isOpen}
+            className={`px-2 sm:px-4 md:px-5 py-3 rounded-xl font-semibold text-sm flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 transition-all border ${
               isOpen || activeFiltersCount > 0
-                ? 'bg-black border-black text-white hover:bg-gray-900'
-                : 'bg-white border-gray-250 text-gray-900 hover:bg-gray-50'
+                ? 'bg-primary-50 border-primary-200 text-primary-700 hover:bg-primary-100'
+                : 'bg-white border-gray-200 text-gray-800 hover:border-primary-200 hover:text-primary-700'
             }`}
           >
             <Filter className="w-4 h-4" />
             <span>Filters</span>
             {activeFiltersCount > 0 && (
               <span className={`w-5 h-5 shrink-0 rounded-full text-xs flex items-center justify-center font-bold transition-all ${
-                isOpen || activeFiltersCount > 0 ? 'bg-white text-black' : 'bg-black text-white'
+                isOpen || activeFiltersCount > 0 ? 'bg-primary-600 text-white' : 'bg-gray-900 text-white'
               }`}>
                 {activeFiltersCount}
               </span>
@@ -101,7 +102,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
           <button
             type="button"
             onClick={onReset}
-            className="px-2 sm:px-4 md:px-5 py-3 bg-white border border-gray-250 hover:bg-gray-50 text-gray-900 font-bold rounded-xl transition-all flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 shadow-sm text-sm"
+            className="px-2 sm:px-4 md:px-5 py-3 bg-white border border-gray-200 hover:border-primary-200 hover:text-primary-700 text-gray-800 font-semibold rounded-xl transition-all flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 text-sm"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Reset</span>
@@ -114,7 +115,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
         <div className="w-full bg-white border border-gray-200/90 rounded-2xl p-6 sm:p-8 shadow-md animate-in fade-in slide-in-from-top-4 duration-300">
           <div className="flex items-center justify-between pb-4 mb-6 border-b border-gray-100">
             <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-black" />
+              <Filter className="w-4 h-4 text-primary-600" />
               <h4 className="text-xs font-bold text-gray-900 uppercase tracking-widest">
                 Advanced Filtering
               </h4>
@@ -122,7 +123,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
             <button
               type="button"
               onClick={onReset}
-              className="text-xs font-bold text-gray-600 hover:text-black flex items-center gap-1.5 transition-colors"
+              className="text-xs font-bold text-gray-600 hover:text-primary-700 flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset All Filters</span>
@@ -140,7 +141,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
                     <select
                       value={filterValues[field.id] || 'all'}
                       onChange={(e) => onFilterChange(field.id, e.target.value)}
-                      className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:border-black focus:bg-white transition-all outline-none text-sm text-gray-900 font-semibold cursor-pointer"
+                      className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:border-primary-500 focus:bg-white focus:ring-4 focus:ring-primary-500/15 transition-all outline-none text-sm text-gray-900 font-semibold cursor-pointer"
                     >
                       <option value="all">Any</option>
                       {field.options?.map((opt) => (
@@ -160,8 +161,8 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
                     <label className="block text-[10px] font-bold text-gray-600 uppercase tracking-wider">
                       {field.label}
                     </label>
-                    <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 focus-within:border-black transition-all">
-                      <Calendar className="w-4 h-4 text-gray-550 shrink-0" />
+                    <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 focus-within:border-primary-500 transition-all">
+                      <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
                       <input
                         type="date"
                         value={rangeValue.from || ''}
@@ -197,7 +198,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
                       placeholder={field.placeholder || 'e.g. 100'}
                       value={filterValues[field.id] || ''}
                       onChange={(e) => onFilterChange(field.id, e.target.value)}
-                      className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:border-black focus:bg-white transition-all outline-none text-sm text-gray-900 font-semibold placeholder-gray-550"
+                      className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:border-primary-500 focus:bg-white focus:ring-4 focus:ring-primary-500/15 transition-all outline-none text-sm text-gray-900 font-semibold placeholder-gray-400"
                     />
                   </div>
                 );
@@ -213,7 +214,7 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
                     placeholder={field.placeholder || 'Search...'}
                     value={filterValues[field.id] || ''}
                     onChange={(e) => onFilterChange(field.id, e.target.value)}
-                    className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:border-black focus:bg-white transition-all outline-none text-sm text-gray-900 font-semibold placeholder-gray-550"
+                    className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:border-primary-500 focus:bg-white focus:ring-4 focus:ring-primary-500/15 transition-all outline-none text-sm text-gray-900 font-semibold placeholder-gray-400"
                   />
                 </div>
               );
@@ -224,14 +225,14 @@ export const AdvancedFilter: React.FC<AdvancedFilterProps> = ({
               <button
                 type="button"
                 onClick={onApply}
-                className="bg-black hover:bg-gray-900 text-white font-bold px-6 py-2.5 rounded-xl transition-all active:scale-[0.98] shadow-sm text-sm"
+                className="bg-primary-600 hover:bg-primary-700 text-white font-semibold px-6 py-2.5 rounded-xl transition-all active:scale-[0.98] shadow-sm shadow-primary-600/20 text-sm"
               >
                 Apply Filters
               </button>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="bg-white border border-gray-250 hover:bg-gray-50 text-gray-900 font-bold px-6 py-2.5 rounded-xl transition-all text-sm shadow-sm"
+                className="bg-white border border-gray-200 hover:bg-gray-50 text-gray-900 font-bold px-6 py-2.5 rounded-xl transition-all text-sm shadow-sm"
               >
                 Close Panel
               </button>

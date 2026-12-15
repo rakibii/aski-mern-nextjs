@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { formatCurrency } from '@/lib/currency';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import {
   ArrowRight,
@@ -42,7 +43,7 @@ type WithdrawModalProps = {
 
 const MIN_WITHDRAWAL = 500;
 
-const formatAmount = (amount: number) => `৳${amount.toLocaleString('en-BD')}`;
+const formatAmount = (amount: number) => formatCurrency(amount);
 
 const maskValue = (val: string) => {
   const trimmed = val.trim();
@@ -313,7 +314,7 @@ export default function WithdrawModal({
               <div className="bg-gray-50 rounded-xl px-4 py-3 flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
                 <p className="text-[11px] text-gray-400 leading-relaxed">
-                  Minimum withdrawal is <span className="font-semibold text-gray-600">৳{MIN_WITHDRAWAL}</span>. Processing takes 3-5 business days.
+                  Minimum withdrawal is <span className="font-semibold text-gray-600">{formatAmount(MIN_WITHDRAWAL)}</span>. Processing takes 3-5 business days.
                 </p>
               </div>
             </div>

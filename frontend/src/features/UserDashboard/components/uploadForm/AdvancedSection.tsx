@@ -65,7 +65,7 @@ export function AdvancedSection({
         <select
           value={subject}
           onChange={(e) => onSubjectChange(e.target.value)}
-          className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent bg-white text-sm sm:text-base"
+          className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-4 focus:ring-primary-500/15 focus:border-primary-500 bg-white text-sm sm:text-base"
         >
           <option value="">Select a Subject</option>
           {SUBJECTS.map((s) => (
@@ -117,7 +117,7 @@ export function AdvancedSection({
             step="0.01"
             value={budget || ''}
             onChange={(e) => onBudgetChange(parseFloat(e.target.value))}
-            className="w-full pl-10 sm:pl-12 pr-3 sm:pr-4 py-2.5 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent text-sm sm:text-base"
+            className="w-full pl-10 sm:pl-12 pr-3 sm:pr-4 py-2.5 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-4 focus:ring-primary-500/15 focus:border-primary-500 text-sm sm:text-base"
           />
         </div>
       </div>

@@ -92,7 +92,7 @@ export function FileUploadZone({
             ? 'border-primary-400 bg-primary-50'
             : fileError
               ? 'border-red-300 bg-red-50'
-              : 'border-gray-200 hover:border-primary-300 hover:bg-gray-50'
+              : 'border-gray-200 hover:border-primary-200 hover:bg-primary-50/40'
         }`}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
