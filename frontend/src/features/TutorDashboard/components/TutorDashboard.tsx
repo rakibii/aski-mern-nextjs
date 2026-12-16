@@ -13,6 +13,7 @@ import {
 import { useGetAssignmentsQuery, Assignment } from '@/lib/services/assignments';
 import { format } from 'date-fns';
 import useCurrency from '@/lib/hooks/useCurrency';
+import useRowLink from '@/lib/hooks/useRowLink';
 import { TutorDashboardContentSkeleton } from '@/features/UserDashboard/components/dashboard/DashboardSkeletons';
 
 const TutorDashboard = ({ user }: { user: any }) => {
@@ -38,6 +39,7 @@ const TutorDashboard = ({ user }: { user: any }) => {
 
   const ongoingProjects = ongoingData?.data || [];
   const { format: formatAmount } = useCurrency();
+  const rowLink = useRowLink();
 
   // "Top Paying" lists the best budgets first; "Recent" keeps the newest first.
   const [marketSort, setMarketSort] = useState<'top' | 'recent'>('top');
@@ -260,13 +262,13 @@ const TutorDashboard = ({ user }: { user: any }) => {
                 <li key={assignment._id}>
                   <Link
                     href={`/user/assignments/view-details/${assignment._id}`}
-                    className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-gray-50"
+                    className="group flex items-center gap-3 px-4 py-4 transition-colors hover:bg-primary-50/40"
                   >
                     <div className="w-10 h-10 shrink-0 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 font-bold text-xs group-hover:bg-primary-600 group-hover:text-white transition-colors">
                       {assignment.title.substring(0, 1).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="line-clamp-2 break-words text-sm font-bold text-gray-900">
+                      <div className="line-clamp-2 break-words text-sm font-bold text-gray-900 transition-colors group-hover:text-primary-700">
                         {assignment.title}
                       </div>
                       <div className="truncate text-xs text-gray-500">
@@ -320,14 +322,19 @@ const TutorDashboard = ({ user }: { user: any }) => {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {availableAssignments.slice(0, 10).map((assignment) => (
-                    <tr key={assignment._id} className="hover:bg-primary-50/40 transition-colors group">
+                    // The whole row opens the assignment; the arrow link stays for keyboards.
+                    <tr
+                      key={assignment._id}
+                      {...rowLink(`/user/assignments/view-details/${assignment._id}`)}
+                      className="group cursor-pointer transition-colors hover:bg-primary-50/40 focus-within:bg-primary-50/40"
+                    >
                       <td className="px-4 @4xl:px-6 py-4">
                         <div className="flex min-w-[12rem] items-center gap-3">
                           <div className="w-10 h-10 shrink-0 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 font-bold text-xs group-hover:bg-primary-600 group-hover:text-white transition-colors">
                             {assignment.title.substring(0, 1).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <div className="line-clamp-2 break-words text-sm font-bold text-gray-900">
+                            <div className="line-clamp-2 break-words text-sm font-bold text-gray-900 transition-colors group-hover:text-primary-700">
                               {assignment.title}
                             </div>
                             <div className="text-xs text-gray-500">
@@ -356,7 +363,7 @@ const TutorDashboard = ({ user }: { user: any }) => {
                         <Link
                           href={`/user/assignments/view-details/${assignment._id}`}
                           aria-label={`Open ${assignment.title}`}
-                          className="text-gray-400 hover:text-primary-600 transition-colors inline-block"
+                          className="inline-block rounded-lg p-1 text-gray-400 transition-colors group-hover:text-primary-600 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                         >
                           <ArrowUpRight size={20} />
                         </Link>

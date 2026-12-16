@@ -7,6 +7,7 @@ import { useWithdrawProposalMutation } from '@/lib/services/proposals';
 import { useProjectsLogic } from '../hooks/useProjectsLogic';
 import { TabValue } from '../types';
 import { format } from 'date-fns';
+import useRowLink from '@/lib/hooks/useRowLink';
 
 const statusStyles: Record<string, string> = {
   proposal_accepted: 'bg-primary-50 text-primary-700 border-primary-100',
@@ -35,6 +36,8 @@ export const ProjectsClient = () => {
   } = useProjectsLogic();
 
   const [withdrawProposal, { isLoading: withdrawing }] = useWithdrawProposalMutation();
+  // Whole cards open the assignment; Withdraw and the View buttons keep their own job.
+  const rowLink = useRowLink();
 
   const handleWithdrawProposal = async (proposalId: string) => {
     try {
@@ -147,56 +150,60 @@ export const ProjectsClient = () => {
           
           {/* Display Proposals Tab */}
           {activeTab === 'proposals' && proposals.length === 0 && renderEmptyState()}
-          {activeTab === 'proposals' && proposals.map((proposal) => (
-            <div
-              key={proposal._id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:border-primary-100 hover:shadow-md transition-all relative overflow-hidden group"
-            >
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-lg font-bold text-gray-900 truncate pr-2">{proposal.title || 'Proposal'}</h3>
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                    proposal.status === 'accepted' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
-                    proposal.status === 'rejected' ? 'bg-rose-50 border-rose-200 text-rose-700' :
-                    'bg-amber-50 border-amber-200 text-amber-700'
-                  }`}>
-                    {proposal.status}
-                  </span>
+          {activeTab === 'proposals' && proposals.map((proposal) => {
+            const assignmentHref = `/user/assignments/view-details/${(proposal.assignment as any)?._id || proposal.assignment}`;
+            return (
+              <div
+                key={proposal._id}
+                {...rowLink(assignmentHref)}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:border-primary-100 hover:shadow-md transition-all relative overflow-hidden group cursor-pointer"
+              >
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-lg font-bold text-gray-900 truncate pr-2 transition-colors group-hover:text-primary-700">{proposal.title || 'Proposal'}</h3>
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      proposal.status === 'accepted' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                      proposal.status === 'rejected' ? 'bg-rose-50 border-rose-200 text-rose-700' :
+                      'bg-amber-50 border-amber-200 text-amber-700'
+                    }`}>
+                      {proposal.status}
+                    </span>
+                  </div>
+                  {proposal.assignment && (
+                    <div className="text-sm text-gray-500 font-medium">For: {(proposal.assignment as any).title || 'Assignment'}</div>
+                  )}
+                  <p className="text-xs text-gray-600 line-clamp-2 mt-1">{proposal.description}</p>
+                  <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 mt-3 pt-3 border-t border-gray-50">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <Calendar className="h-3.5 w-3.5 text-gray-400" />
+                      Sent {format(new Date(proposal.createdAt), 'MMM dd')}
+                    </span>
+                    <span className="flex items-center gap-1.5 font-bold text-gray-700">
+                      {formatAmount(proposal.proposedPrice)}
+                    </span>
+                  </div>
                 </div>
-                {proposal.assignment && (
-                  <div className="text-sm text-gray-500 font-medium">For: {(proposal.assignment as any).title || 'Assignment'}</div>
-                )}
-                <p className="text-xs text-gray-600 line-clamp-2 mt-1">{proposal.description}</p>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 mt-3 pt-3 border-t border-gray-50">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <Calendar className="h-3.5 w-3.5 text-gray-400" />
-                    Sent {format(new Date(proposal.createdAt), 'MMM dd')}
-                  </span>
-                  <span className="flex items-center gap-1.5 font-bold text-gray-700">
-                    {formatAmount(proposal.proposedPrice)}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-2 flex gap-2">
-                {!['accepted', 'rejected', 'withdrawn'].includes(proposal.status) && (
+                <div className="mt-2 flex gap-2">
+                  {!['accepted', 'rejected', 'withdrawn'].includes(proposal.status) && (
+                    <button
+                      onClick={() => handleWithdrawProposal(proposal._id)}
+                      disabled={withdrawing}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                    >
+                      Withdraw
+                    </button>
+                  )}
                   <button
-                    onClick={() => handleWithdrawProposal(proposal._id)}
-                    disabled={withdrawing}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                    onClick={() => router.push(assignmentHref)}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:border-primary-200 hover:bg-primary-50/60 hover:text-primary-700 transition-colors"
                   >
-                    Withdraw
+                    View Assignment
+                    <ArrowUpRight className="h-4 w-4" />
                   </button>
-                )}
-                <button
-                  onClick={() => router.push(`/user/assignments/view-details/${(proposal.assignment as any)._id || proposal.assignment}`)}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:border-primary-200 hover:bg-primary-50/60 hover:text-primary-700 transition-colors"
-                >
-                  View Assignment
-                  <ArrowUpRight className="h-4 w-4" />
-                </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {/* Display Assignments Tabs */}
           {activeTab !== 'proposals' && displayItems.length === 0 && renderEmptyState()}
@@ -208,11 +215,12 @@ export const ProjectsClient = () => {
             return (
               <div
                 key={assignment._id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:border-primary-100 hover:shadow-md transition-all relative overflow-hidden group"
+                {...rowLink(`/user/assignments/view-details/${assignment._id}`)}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm hover:border-primary-100 hover:shadow-md transition-all relative overflow-hidden group cursor-pointer"
               >
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-lg font-bold text-gray-900 truncate pr-2" title={assignment.title}>{assignment.title}</h3>
+                    <h3 className="text-lg font-bold text-gray-900 truncate pr-2 transition-colors group-hover:text-primary-700" title={assignment.title}>{assignment.title}</h3>
                     <span
                       className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${statusClass}`}
                     >
