@@ -47,6 +47,20 @@ const emitProposalRealtimeUpdate = async ({
   }
 };
 
+// A proposal was edited or deleted: tell the student's open pages, so the
+// assignment's proposal list updates live instead of on its next poll. No bell
+// entry: an edit isn't news worth a notification.
+const emitProposalChanged = (req, proposal) => {
+  const socketManager = req.app.get("socketManager");
+  const studentId = proposal?.student?._id || proposal?.student;
+  const assignmentId = proposal?.assignment?._id || proposal?.assignment;
+  if (!socketManager || !studentId || !assignmentId) return;
+  socketManager.emitToUser(String(studentId), "chat_updated", {
+    assignmentId: String(assignmentId),
+    proposalId: String(proposal._id),
+  });
+};
+
 class ProposalController {
   static ensureProposalConversation = async (proposal, assignment) => {
     if (proposal.conversation) {
@@ -570,6 +584,8 @@ class ProposalController {
         { path: 'student', select: 'name email' }
       ]);
 
+      emitProposalChanged(req, updatedProposal);
+
       res.status(200).json({
         status: 'success',
         message: 'Proposal updated successfully',
@@ -952,6 +968,8 @@ class ProposalController {
         proposal.status = 'withdrawn';
       }
       await proposal.save();
+
+      emitProposalChanged(req, proposal);
 
       res.status(200).json({
         status: 'success',

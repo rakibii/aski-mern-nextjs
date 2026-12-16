@@ -252,17 +252,16 @@ class ChatController {
       const { page = 1, limit = 20 } = req.query;
       const userId = req.user._id;
 
-      console.log('Fetching chats for user:', userId.toString());
-
       const pageNumber = Math.max(1, Number(page) || 1);
       const limitNumber = Math.min(Math.max(1, Number(limit) || 20), 500);
 
-      // Booked sessions no longer lock a chat. Clear any lock left from before,
-      // so the chat window stops showing a countdown.
-      await ChatModel.updateMany(
+      // Booked sessions no longer lock a chat. Clear any lock left from before
+      // (alongside the lookups below, which each take a database trip), and
+      // leave it out of the answer, so the chat window shows no countdown.
+      const clearOldLocks = ChatModel.updateMany(
         { 'participants.user': userId, isLockedUntil: { $exists: true } },
         { $unset: { isLockedUntil: '' } }
-      );
+      ).catch((error) => console.error('Clear chat locks error:', error));
 
       // Chats this person deleted from their inbox are left out.
       const visibleChatsFilter = {
@@ -271,58 +270,63 @@ class ChatController {
         hiddenFor: { $ne: userId }
       };
 
-      const [totalChats, chats] = await Promise.all([
+      const [totalChats, chatDocs] = await Promise.all([
         ChatModel.countDocuments(visibleChatsFilter),
         ChatModel.find(visibleChatsFilter)
-          .populate('participants.user', 'name email avatar roles')
-          .populate('createdBy', 'name email avatar')
-          .populate('assignment', 'title description deadline estimatedCost budget student')
-          .populate('session')
-          .populate({
-            path: 'lastMessage',
-            populate: {
-              path: 'sender',
-              select: 'name email avatar'
-            }
-          })
           .sort({ lastActivity: -1 })
           .limit(limitNumber)
           .skip((pageNumber - 1) * limitNumber)
       ]);
 
-      const chatIds = chats.map(chat => chat._id);
-      let unreadCountsByChat = {};
-
-      if (chatIds.length > 0) {
-        const unreadCounts = await MessageModel.aggregate([
+      // Load the people, previews and unread counts at the same time
+      const chatIds = chatDocs.map(chat => chat._id);
+      const [chats, unreadCounts] = await Promise.all([
+        ChatModel.populate(chatDocs, [
+          { path: 'participants.user', select: 'name email avatar roles' },
+          { path: 'createdBy', select: 'name email avatar' },
+          { path: 'assignment', select: 'title description deadline estimatedCost budget student' },
+          { path: 'session' },
           {
-            $match: {
-              chat: { $in: chatIds },
-              'readBy.user': { $ne: userId },
-              sender: { $ne: userId },
-              isDeleted: { $ne: true }
-            }
-          },
-          {
-            $group: {
-              _id: '$chat',
-              count: { $sum: 1 }
+            path: 'lastMessage',
+            populate: {
+              path: 'sender',
+              select: 'name email avatar'
             }
           }
-        ]);
+        ]),
+        chatIds.length > 0
+          ? MessageModel.aggregate([
+              {
+                $match: {
+                  chat: { $in: chatIds },
+                  'readBy.user': { $ne: userId },
+                  sender: { $ne: userId },
+                  isDeleted: { $ne: true }
+                }
+              },
+              {
+                $group: {
+                  _id: '$chat',
+                  count: { $sum: 1 }
+                }
+              }
+            ])
+          : [],
+        clearOldLocks
+      ]);
 
-        unreadCountsByChat = unreadCounts.reduce((acc, item) => {
-          acc[item._id.toString()] = item.count;
-          return acc;
-        }, {});
-      }
+      const unreadCountsByChat = unreadCounts.reduce((acc, item) => {
+        acc[item._id.toString()] = item.count;
+        return acc;
+      }, {});
 
-      const chatsWithUnread = chats.map(chat => ({
-        ...chat.toObject(),
-        unreadCount: unreadCountsByChat[chat._id.toString()] || 0
-      }));
-
-      console.log(`Found ${chatsWithUnread.length} chats for user`);
+      const chatsWithUnread = chats.map(chat => {
+        const { isLockedUntil, ...plain } = chat.toObject();
+        return {
+          ...plain,
+          unreadCount: unreadCountsByChat[chat._id.toString()] || 0
+        };
+      });
 
       res.status(200).json({
         status: 'success',

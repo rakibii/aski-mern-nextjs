@@ -70,7 +70,7 @@ ChatModel.find = () => ({ select: () => ({ lean: async () => [] }) });
 NotificationModel.exists = async () => ({ _id: 1 });
 
 test("a person with several connections stays online until the last one closes", async () => {
-  const manager = new SocketManager();
+  const manager = new SocketManager({ offlineGraceMs: 0 });
   manager.io = makeIo();
   const broadcasts = [];
   const student = makeUser("Student");
@@ -254,6 +254,141 @@ test("tutor rule: reply after the student writes, with a proposal, or once the s
     greeted = false;
     studentWrote = true;
     assert.equal((await canTutorSendMessage(other, tutor)).allowed, true);
+  } finally {
+    ProposalModel.findOne = originalProposalFindOne;
+    MessageModel.exists = originalExists;
+  }
+});
+
+test("a quick reconnect doesn't make someone flash offline", async () => {
+  const manager = new SocketManager({ offlineGraceMs: 80 });
+  manager.io = makeIo();
+  const broadcasts = [];
+  const student = makeUser("Student");
+  const count = (event) => broadcasts.filter((b) => b.event === event).length;
+
+  const first = makeSocket(student, broadcasts);
+  await manager.handleConnection(first);
+  assert.equal(count("user_online"), 1);
+
+  // Page reload: the old connection closes, a new one opens a moment later
+  manager.handleDisconnection(first, "transport close");
+  assert.equal(manager.isUserOnline(student._id), true, "still online during the grace period");
+  const second = makeSocket(student, broadcasts);
+  await manager.handleConnection(second);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(count("user_offline"), 0, "nobody was told they went offline");
+  assert.equal(count("user_online"), 1, "nor that they came online again");
+
+  // Really gone: "offline" goes out once the grace period ends
+  manager.handleDisconnection(second, "transport close");
+  assert.equal(count("user_offline"), 0);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(count("user_offline"), 1);
+  assert.equal(manager.isUserOnline(student._id), false);
+});
+
+test("joining a chat that the connection already joined needs no database lookup", async () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const student = makeUser("Student");
+  const socket = makeSocket(student, []);
+  manager.setupSocketEvents(socket);
+  const chatId = String(new mongoose.Types.ObjectId());
+  socket.rooms.add(chatId);
+  socket.chatsReady = Promise.resolve();
+
+  const originalFindOne = ChatModel.findOne;
+  let lookups = 0;
+  ChatModel.findOne = () => {
+    lookups += 1;
+    return { select: () => ({ lean: async () => null }) };
+  };
+  try {
+    await socket.trigger("join_chat", { chatId });
+    assert.equal(lookups, 0);
+    assert.deepEqual(socket.emitted.at(-1), { event: "joined_chat", data: { chatId } });
+
+    // A chat it hasn't joined is still checked
+    await socket.trigger("join_chat", { chatId: String(new mongoose.Types.ObjectId()) });
+    assert.equal(lookups, 1);
+  } finally {
+    ChatModel.findOne = originalFindOne;
+  }
+});
+
+test("a reply's original message is loaded alongside the chat check, not after it", async () => {
+  const manager = new SocketManager();
+  manager.io = makeIo();
+  const student = makeUser("Student");
+  const socket = makeSocket(student, []);
+  const chatId = String(new mongoose.Types.ObjectId());
+  const replyTo = String(new mongoose.Types.ObjectId());
+
+  const originalChatFindOne = ChatModel.findOne;
+  const originalUpdateOne = ChatModel.updateOne;
+  const originalMessageFindOne = MessageModel.findOne;
+  const originalSave = MessageModel.prototype.save;
+  let replyLookupStarted = false;
+  let replyStartedBeforeChatCheckEnded = null;
+  ChatModel.findOne = () => ({
+    select: () => ({
+      lean: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        replyStartedBeforeChatCheckEnded = replyLookupStarted;
+        return { _id: chatId, type: "direct", participants: [{ user: student._id }] };
+      },
+    }),
+  });
+  MessageModel.findOne = () => {
+    replyLookupStarted = true;
+    return { lean: async () => ({ _id: replyTo, chat: chatId, content: "earlier" }) };
+  };
+  ChatModel.updateOne = async () => ({});
+  MessageModel.prototype.save = async function () {
+    this.createdAt = new Date();
+    return this;
+  };
+
+  try {
+    const acks = [];
+    await manager.handleSendMessage(socket, { chatId, content: "a reply", replyTo }, (r) => acks.push(r));
+    assert.equal(acks[0]?.ok, true);
+    assert.equal(replyStartedBeforeChatCheckEnded, true);
+    assert.equal(manager.io.emitted.find((e) => e.event === "new_message").data.message.replyTo.content, "earlier");
+  } finally {
+    ChatModel.findOne = originalChatFindOne;
+    ChatModel.updateOne = originalUpdateOne;
+    MessageModel.findOne = originalMessageFindOne;
+    MessageModel.prototype.save = originalSave;
+  }
+});
+
+test("once the student has written, the tutor's messages skip the proposal lookup", async () => {
+  const tutor = makeUser("Tutor", ["user", "tutor"]);
+  const student = makeUser("Student");
+  const chat = {
+    _id: new mongoose.Types.ObjectId(),
+    type: "direct",
+    participants: [{ user: student._id }, { user: tutor._id }],
+  };
+
+  const originalProposalFindOne = ProposalModel.findOne;
+  const originalExists = MessageModel.exists;
+  let proposalLookups = 0;
+  ProposalModel.findOne = () => {
+    proposalLookups += 1;
+    return { select: () => ({ lean: async () => null }) };
+  };
+  MessageModel.exists = async () => ({ _id: 1 }); // the student wrote
+
+  try {
+    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+    assert.equal(proposalLookups, 1);
+    // Remembered for this chat: later messages need no lookups
+    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+    assert.equal((await canTutorSendMessage(chat, tutor)).allowed, true);
+    assert.equal(proposalLookups, 1);
   } finally {
     ProposalModel.findOne = originalProposalFindOne;
     MessageModel.exists = originalExists;

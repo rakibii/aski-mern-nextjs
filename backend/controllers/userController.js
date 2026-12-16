@@ -104,6 +104,13 @@ const parseOptionalNumber = (value) => {
     return Number.isNaN(parsed) ? undefined : parsed;
 };
 
+// Errors from refreshAccessToken that mean the login is over, not that the
+// server failed. verifyRefreshToken throws a plain { error: true } object.
+const SESSION_ENDED_MESSAGES = new Set(["invalid refresh token", "user not found", "unauthorized access"]);
+export const isSessionEndedError = (error) =>
+    Boolean(error) &&
+    (error.error === true || SESSION_ENDED_MESSAGES.has(String(error.message || "").toLowerCase()));
+
 class UserController {
 
     //User Registration
@@ -471,6 +478,12 @@ class UserController {
             });
 
         } catch (error) {
+            // A missing, expired or revoked login (or a banned account): the
+            // person has to sign in again. Answer 401, not 500, so pages stop
+            // retrying (an open tab used to retry every 30 seconds all night).
+            if (isSessionEndedError(error)) {
+                return res.status(401).json({ status: "failed", message: "Your session has ended. Please sign in again." });
+            }
             console.error(error);
             res.status(500).json({ status: "failed", message: "Unable to generate Access Token" });
         }

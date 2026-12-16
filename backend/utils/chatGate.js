@@ -39,6 +39,14 @@ export const canTutorSendMessage = async (chat, user, sideRoles) => {
   const gate = process.env.CHAT_TUTOR_MESSAGE_GATE || 'user_first';
   const chatKey = String(chat._id);
   const userId = String(user._id);
+
+  // Someone else already wrote in this chat, so the tutor may reply (on a
+  // direct chat with the "proposal_accepted" rule, the proposal still has to
+  // be checked). Skipping the lookups keeps the tutor's messages as quick to
+  // arrive as the student's.
+  if (studentMessagedChats.has(chatKey) && (chat.type !== 'direct' || gate !== 'proposal_accepted')) {
+    return { allowed: true };
+  }
   const otherIds = (chat.participants || [])
     .map((p) => idOf(p.user))
     .filter((id) => id && String(id) !== userId);
