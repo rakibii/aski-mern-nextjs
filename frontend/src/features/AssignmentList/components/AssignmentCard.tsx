@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Clock, Calendar, DollarSign, Eye, Send, Flag, Activity, Tag, MoreVertical, Trash2 } from 'lucide-react';
 import { getPriorityColor, getStatusColor, formatDate } from '@/lib/hooks/useAssignmentsLogic';
 import { useDeleteAssignmentMutation } from '@/lib/services/assignments';
+import useRowLink from '@/lib/hooks/useRowLink';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +33,9 @@ const AssignmentCard = ({
 }: any) => {
   const [deleteAssignment, { isLoading: isDeleting }] = useDeleteAssignmentMutation();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  // The whole card opens the assignment; Details, Propose and the menu keep their own job.
+  const rowLink = useRowLink();
+  const cardLink = rowLink(`/user/assignments/view-details/${assignment._id}`);
 
   const isOwner = currentUser?._id === (typeof assignment.student === 'object' ? assignment.student?._id : assignment.student);
 
@@ -47,7 +51,10 @@ const AssignmentCard = ({
   if (viewMode === 'grid') {
     return (
       <>
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 hover:border-primary-100 hover:shadow-md transition-all duration-200 group flex flex-col justify-between h-full space-y-4">
+        <div
+          {...cardLink}
+          className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 hover:border-primary-100 hover:shadow-md transition-all duration-200 group flex flex-col justify-between h-full space-y-4 cursor-pointer"
+        >
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-base font-bold text-gray-900 line-clamp-2 leading-snug group-hover:text-primary-700 transition-colors" title={assignment.title}>
@@ -181,10 +188,13 @@ const AssignmentCard = ({
     <>
       {/* The card lays itself out by its own width: actions on the right when
           there is room, below the details otherwise. */}
-      <div className="@container rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-200 hover:border-primary-100 hover:shadow-md sm:p-6">
+      <div
+        {...cardLink}
+        className="group @container cursor-pointer rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition-all duration-200 hover:border-primary-100 hover:shadow-md sm:p-6"
+      >
         <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start @2xl:justify-between @2xl:gap-6">
           <div className="min-w-0 flex-1 space-y-3">
-            <h3 className="text-lg font-bold leading-snug text-gray-900 break-words sm:text-xl">
+            <h3 className="text-lg font-bold leading-snug text-gray-900 break-words transition-colors group-hover:text-primary-700 sm:text-xl">
               {assignment.title}
             </h3>
             <div className="flex flex-wrap items-center gap-2">
