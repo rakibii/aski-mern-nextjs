@@ -17,6 +17,24 @@ export const userRoom = (userId) => `user:${userId}`;
 
 const MAX_MESSAGE_LENGTH = Number(process.env.CHAT_MAX_MESSAGE_LENGTH || 5000);
 
+// Heartbeat: the server pings every PING_INTERVAL and drops a connection that
+// doesn't answer within PING_TIMEOUT. The old 25 s + 60 s let a dead
+// connection (a sleeping laptop, a phone that lost signal) look alive for up
+// to 85 seconds, with no live updates. Pings must also come more often than
+// every 100 s, or Cloudflare closes the idle websocket.
+export const PING_INTERVAL_MS = Number(process.env.SOCKET_PING_INTERVAL_MS || 20000);
+export const PING_TIMEOUT_MS = Number(process.env.SOCKET_PING_TIMEOUT_MS || 15000);
+
+// A connection that comes back within this time (a network blip, a Wi-Fi
+// change, a tunnel reconnect) is restored with its rooms, and gets every event
+// that was sent while it was gone (Socket.IO connection state recovery).
+export const RECOVERY_WINDOW_MS = Number(process.env.SOCKET_RECOVERY_WINDOW_MS || 2 * 60 * 1000);
+
+// When someone's last connection closes, wait this long before telling others
+// they went offline, so a page reload or a quick reconnect doesn't make them
+// flash "Offline" and back.
+export const OFFLINE_GRACE_MS = Number(process.env.SOCKET_OFFLINE_GRACE_MS || 5000);
+
 const sanitizeOrigin = (value = '') =>
   value.trim().replace(/^['\"]|['\"]$/g, '').replace(/\/+$/, '');
 
@@ -68,7 +86,9 @@ export const verifyAccessSocketToken = (token) => {
 };
 
 export class SocketManager {
-  constructor() {
+  constructor({ offlineGraceMs = OFFLINE_GRACE_MS } = {}) {
+    this.offlineGraceMs = offlineGraceMs;
+    this.offlineTimers = new Map(); // userId -> timer that announces "offline"
     this.io = null;
     this.connectedUsers = new Map(); // userId -> { sockets: Set<socketId>, userInfo }
     this.userSockets = new Map(); // socketId -> userId
@@ -97,8 +117,16 @@ export class SocketManager {
         credentials: true
       },
       transports: ['websocket', 'polling'],
-      pingTimeout: 60000,
-      pingInterval: 25000
+      pingInterval: PING_INTERVAL_MS,
+      pingTimeout: PING_TIMEOUT_MS,
+      connectionStateRecovery: {
+        maxDisconnectionDuration: RECOVERY_WINDOW_MS,
+        // A returning connection keeps the login it was opened with (kept in
+        // socket.data below), so it is back at once. Only network drops can
+        // be recovered: a ban (disconnectUser) or a logout ends it for good,
+        // and the account is checked again right after it returns.
+        skipMiddlewares: true,
+      },
     });
 
     // Authentication middleware
@@ -143,6 +171,9 @@ export class SocketManager {
         socket.user = user;
         // The side (student or teacher) of the sign-in behind this connection.
         socket.authSide = resolveSide(user.roles, decoded.side);
+        // Kept with the connection's saved state, for when it comes back
+        // after a short drop without logging in again.
+        socket.data.auth = { userId: socket.userId, user, authSide: socket.authSide };
         
         logger.info(`Socket authentication successful for user: ${user.name} (${user._id})`);
         next();
@@ -153,7 +184,20 @@ export class SocketManager {
     });
 
     this.io.on('connection', (socket) => {
-      this.handleConnection(socket);
+      // A connection restored after a short drop skips the login check above:
+      // take its login from the saved state.
+      if (!socket.userId && socket.data?.auth?.userId) {
+        socket.userId = socket.data.auth.userId;
+        socket.user = socket.data.auth.user;
+        socket.authSide = socket.data.auth.authSide;
+      }
+      if (!socket.userId || !socket.user) {
+        socket.disconnect(true);
+        return;
+      }
+      this.handleConnection(socket).catch((error) =>
+        logger.error('Socket connection setup error:', error)
+      );
     });
 
     logger.info('🔌 Socket.IO server initialized and ready for real-time communication');
@@ -164,7 +208,9 @@ export class SocketManager {
     const userId = socket.userId;
     const userName = socket.user.name;
 
-    logger.info(`👤 User ${userName} (${userId}) connected with socket ${socket.id}`);
+    logger.info(
+      `👤 User ${userName} (${userId}) connected with socket ${socket.id}${socket.recovered ? ' (restored)' : ''}`
+    );
 
     // Register handlers first, so nothing the client sends right after
     // connecting is lost while we look up their chats.
@@ -172,6 +218,14 @@ export class SocketManager {
     socket.on('disconnect', (reason) => {
       this.handleDisconnection(socket, reason);
     });
+
+    // Back within the grace period after their last connection closed: others
+    // never saw them go offline, so there is nothing to announce.
+    const pendingOffline = this.offlineTimers.get(userId);
+    if (pendingOffline) {
+      clearTimeout(pendingOffline);
+      this.offlineTimers.delete(userId);
+    }
 
     // A person can have several connections open at once (tabs, devices).
     // Track all of them, and put each in the person's own room.
@@ -192,8 +246,20 @@ export class SocketManager {
     connection.sockets.add(socket.id);
     this.userSockets.set(socket.id, userId);
 
-    // Join user to their chat rooms
-    await this.joinUserChats(socket, userId);
+    // Join user to their chat rooms. join_chat requests wait for this, so
+    // they can skip chats that are already joined.
+    socket.chatsReady = this.joinUserChats(socket, userId);
+    const [stillActive] = await Promise.all([
+      // A restored connection skipped the login check: make sure the account
+      // wasn't banned while it was away.
+      socket.recovered ? this.isAccountActive(userId) : Promise.resolve(true),
+      socket.chatsReady,
+    ]);
+    if (!stillActive) {
+      logger.warn(`Socket closed: account ${userId} is no longer active`);
+      socket.disconnect(true);
+      return;
+    }
     if (!socket.connected) return;
 
     // Send initial online users snapshot to the newly connected client
@@ -218,6 +284,25 @@ export class SocketManager {
     });
   }
 
+  // Whether the account may still use the live connection. A database hiccup
+  // does not close anyone's connection.
+  async isAccountActive(userId) {
+    try {
+      const user = await UserModel.findById(userId).select('status').lean();
+      return Boolean(user) && user.status === 'active';
+    } catch (error) {
+      logger.error('Account check error:', error.message);
+      return true;
+    }
+  }
+
+  trackChatRoom(chatId, socketId) {
+    if (!this.chatRooms.has(chatId)) {
+      this.chatRooms.set(chatId, new Set());
+    }
+    this.chatRooms.get(chatId).add(socketId);
+  }
+
   async joinUserChats(socket, userId) {
     try {
       const userChats = await ChatModel.find({
@@ -231,15 +316,10 @@ export class SocketManager {
       for (const chat of userChats) {
         const chatId = chat._id.toString();
         socket.join(chatId);
-        
-        // Track chat rooms
-        if (!this.chatRooms.has(chatId)) {
-          this.chatRooms.set(chatId, new Set());
-        }
-        this.chatRooms.get(chatId).add(socket.id);
+        this.trackChatRoom(chatId, socket.id);
       }
 
-      logger.info(`🏠 User ${socket.user.name} joined ${userChats.length} chat rooms`);
+      logger.debug(`🏠 User ${socket.user.name} joined ${userChats.length} chat rooms`);
     } catch (error) {
       logger.error('Error joining user chats:', error);
     }
@@ -281,44 +361,49 @@ export class SocketManager {
     // Handle joining a chat
     socket.on('join_chat', async (data) => {
       try {
-        const { chatId } = data || {};
-        if (!chatId || !mongoose.isValidObjectId(chatId)) {
+        const { chatId: requestedId } = data || {};
+        if (!requestedId || !mongoose.isValidObjectId(requestedId)) {
           socket.emit('error', { message: 'Chat not found or access denied' });
           return;
         }
-        
-        logger.info(`User ${userName} joining chat: ${chatId}`);
+        const chatId = String(requestedId);
+
+        // The page asks to join every chat in its list after (re)connecting.
+        // Those were joined when the connection opened (or restored after a
+        // short drop), so there is usually nothing to look up.
+        if (socket.chatsReady) await socket.chatsReady;
+        if (socket.rooms.has(chatId)) {
+          this.trackChatRoom(chatId, socket.id);
+          socket.emit('joined_chat', { chatId });
+          return;
+        }
+
+        logger.debug(`User ${userName} joining chat: ${chatId}`);
 
         // Verify user is participant
         const chat = await ChatModel.findOne({
           _id: chatId,
           'participants.user': userId,
           isActive: true
-        });
+        }).select('_id').lean();
 
         if (chat) {
           socket.join(chatId);
-          
-          // Track chat rooms
-          if (!this.chatRooms.has(chatId)) {
-            this.chatRooms.set(chatId, new Set());
-          }
-          this.chatRooms.get(chatId).add(socket.id);
+          this.trackChatRoom(chatId, socket.id);
 
           // Notify user they joined successfully
           socket.emit('joined_chat', { chatId });
-          
+
           // Notify others in the chat
           socket.to(chatId).emit('user_joined_chat', {
             chatId,
             user: {
               _id: socket.user._id,
-              name: socket.user.name,
-              email: socket.user.email
+              name: socket.user.name
             }
           });
 
-          logger.info(`✅ User ${userName} successfully joined chat: ${chatId}`);
+          logger.debug(`✅ User ${userName} successfully joined chat: ${chatId}`);
         } else {
           socket.emit('error', { message: 'Chat not found or access denied' });
         }
@@ -333,7 +418,7 @@ export class SocketManager {
       try {
         const { chatId } = data;
         
-        logger.info(`User ${userName} leaving chat: ${chatId}`);
+        logger.debug(`User ${userName} leaving chat: ${chatId}`);
         
         socket.leave(chatId);
         
@@ -354,8 +439,7 @@ export class SocketManager {
           chatId,
           user: {
             _id: socket.user._id,
-            name: socket.user.name,
-            email: socket.user.email
+            name: socket.user.name
           }
         });
       } catch (error) {
@@ -517,14 +601,21 @@ export class SocketManager {
         return fail('Invalid message to reply to');
       }
 
-      logger.info(`📤 User ${userName} sending message to chat ${chatId} (${text.length} chars)`);
+      logger.debug(`📤 User ${userName} sending message to chat ${chatId} (${text.length} chars)`);
 
-      // Verify user is participant
-      const chat = await ChatModel.findOne({
-        _id: chatId,
-        'participants.user': userId,
-        isActive: true
-      }).select('_id type participants assignment').lean();
+      // Check the chat and load the message being replied to at the same
+      // time: each database trip takes a while, and the message isn't
+      // delivered until both are done. A reply must point at a message of this
+      // chat that still exists: otherwise any message ID would show that
+      // message's text to this chat.
+      const [chat, replyTarget] = await Promise.all([
+        ChatModel.findOne({
+          _id: chatId,
+          'participants.user': userId,
+          isActive: true
+        }).select('_id type participants assignment').lean(),
+        findReplyTarget(replyTo, chatId),
+      ]);
 
       if (!chat) {
         return fail('Chat not found or access denied');
@@ -535,9 +626,6 @@ export class SocketManager {
         return fail(gate.reason || 'Message not allowed', 'NOT_ALLOWED');
       }
 
-      // A reply must point at a message of this chat that still exists:
-      // otherwise any message ID would show that message's text to this chat.
-      const replyTarget = await findReplyTarget(replyTo, chat._id);
       if (replyTarget?.invalid) {
         return fail('Invalid message to reply to');
       }
@@ -594,7 +682,7 @@ export class SocketManager {
         senderSide: socket.authSide
       }).catch((error) => logger.error('Chat notification error:', error));
 
-      logger.info(`✅ Message sent successfully by ${userName} to chat ${room}`);
+      logger.debug(`✅ Message sent successfully by ${userName} to chat ${room}`);
     } catch (error) {
       logger.error('Send message error:', error);
       fail('Failed to send message');
@@ -621,7 +709,7 @@ export class SocketManager {
       userName
     });
 
-    logger.info(`User ${userName} started typing in chat: ${chatId}`);
+    logger.debug(`User ${userName} started typing in chat: ${chatId}`);
   }
 
   handleStopTyping(socket, chatId) {
@@ -645,7 +733,7 @@ export class SocketManager {
       userId
     });
 
-    logger.info(`User ${userName} stopped typing in chat: ${chatId}`);
+    logger.debug(`User ${userName} stopped typing in chat: ${chatId}`);
   }
 
   handleDisconnection(socket, reason) {
@@ -674,11 +762,9 @@ export class SocketManager {
       return;
     }
 
-    // That was their last connection: they are now offline
-    this.connectedUsers.delete(userId);
     logger.info(`👋 User ${userInfo?.name || userId} disconnected (${reason})`);
 
-    // Clean up typing indicators
+    // They are not typing anywhere any more
     this.typingUsers.forEach((typingSet, chatId) => {
       if (typingSet.has(userId)) {
         typingSet.delete(userId);
@@ -693,7 +779,26 @@ export class SocketManager {
       }
     });
 
-    // Broadcast user offline status
+    if (!this.offlineGraceMs || this.offlineGraceMs <= 0) {
+      this.markOffline(userId, userInfo, socket);
+      return;
+    }
+
+    // That was their last connection. Most come back within seconds (a page
+    // reload, a network blip): wait before announcing "offline".
+    clearTimeout(this.offlineTimers.get(userId));
+    const timer = setTimeout(() => {
+      this.offlineTimers.delete(userId);
+      const current = this.connectedUsers.get(userId);
+      if (current && current.sockets.size > 0) return;
+      this.markOffline(userId, userInfo, socket);
+    }, this.offlineGraceMs);
+    if (typeof timer.unref === 'function') timer.unref();
+    this.offlineTimers.set(userId, timer);
+  }
+
+  markOffline(userId, userInfo, socket) {
+    this.connectedUsers.delete(userId);
     socket.broadcast.emit('user_offline', {
       userId: userId,
       userData: userInfo
@@ -768,7 +873,7 @@ export class SocketManager {
   emitToChat(chatId, event, data) {
     if (!this.io) return;
     this.io.to(String(chatId)).emit(event, data);
-    logger.info(`Emitted ${event} to chat ${chatId}`);
+    logger.debug(`Emitted ${event} to chat ${chatId}`);
   }
 
   sendToChat(chatId, event, data) {
@@ -808,6 +913,8 @@ export class SocketManager {
       this.io.close();
       
       // Clear all maps
+      this.offlineTimers.forEach((timer) => clearTimeout(timer));
+      this.offlineTimers.clear();
       this.connectedUsers.clear();
       this.userSockets.clear();
       this.typingUsers.clear();

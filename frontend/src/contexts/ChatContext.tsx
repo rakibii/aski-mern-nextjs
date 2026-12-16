@@ -21,6 +21,13 @@ import {
   dedupeOlderAgainstLive,
   toEpoch,
 } from '@/lib/chat/messagePagination';
+import {
+  IDLE_TYPING_STATE,
+  TYPING_EXPIRE_MS,
+  nextTypingStart,
+  typingStopTarget,
+  type TypingSignalState,
+} from '@/lib/realtime/typing';
 
 interface ChatContextType {
   // State
@@ -112,7 +119,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   const [markAsReadMutation] = useMarkMessageAsReadMutation();
   const [fetchOlderMessages] = useLazyGetChatMessagesQuery();
 
-  const connectionRef = useRef<boolean | null>(null);
   const joinedChatsRef = useRef<Set<string>>(new Set());
   // Open chat id, readable from socket callbacks that outlive a render
   const selectedChatIdRef = useRef<string | null>(null);
@@ -127,6 +133,10 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   // The open chat's messages as last shown, so a reload can keep the ones it
   // no longer returns (see the messagesData effect below).
   const messagesRef = useRef<Message[]>([]);
+  // The "typing…" signal this person last sent, and timers that hide other
+  // people's "typing…" when their updates stop arriving.
+  const typingSignalRef = useRef<TypingSignalState>(IDLE_TYPING_STATE);
+  const typingExpiryRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const normalizeId = useCallback((value: any) => {
     if (!value) return '';
@@ -178,19 +188,24 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     markAsRead: socketMarkAsRead,
   } = useSocket({
     onSocketError: (data: any) => {
-      toast.error(data?.message || 'Something went wrong in the chat.');
+      // Errors here come from background work (joining chat rooms, read
+      // receipts), not from something the person did: sending a message
+      // reports its own errors. Nothing to show.
+      console.warn('Chat connection:', data?.message || data);
     },
     onDisconnect: () => {
       wasDisconnectedRef.current = true;
     },
-    onConnect: () => {
-      // Catch up on anything that arrived while the connection was down
-      if (wasDisconnectedRef.current) {
-        wasDisconnectedRef.current = false;
-        refetchChats();
-        if (selectedChatIdRef.current) {
-          refetchMessages();
-        }
+    onConnect: ({ recovered }) => {
+      if (!wasDisconnectedRef.current) return;
+      wasDisconnectedRef.current = false;
+      // After a short drop the server delivers what was sent meanwhile.
+      // Otherwise reload, to catch up on anything that arrived while the
+      // connection was down.
+      if (recovered) return;
+      refetchChats();
+      if (selectedChatIdRef.current) {
+        refetchMessages();
       }
     },
     onMessageReceived: (data: any) => {
@@ -267,7 +282,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     },
 
     onMessageEdited: (data: any) => {
-      console.log('Message edited:', data);
       const editedMessage = data?.message || data;
       const editedChatId = data?.chatId || normalizeId(editedMessage?.chat);
 
@@ -283,7 +297,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     },
 
     onMessageDeleted: (data: any) => {
-      console.log('Message deleted:', data);
       const messageId = data?.messageId ? normalizeId(data.messageId) : '';
       const deletedChatId = data?.chatId ? normalizeId(data.chatId) : '';
 
@@ -327,8 +340,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     },
 
     onTypingStart: ({ chatId, userId, userName }) => {
-      console.log('User started typing:', { chatId, userId, userName });
-
       // Only show typing for current chat and exclude current user
       if (selectedChat && chatId === selectedChat._id && userId !== currentUserId) {
         setTypingUsers((prev) => {
@@ -342,21 +353,36 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
             [chatId]: [...currentTyping, { _id: userId, name: userName, email: '' }],
           };
         });
+        // Typing signals repeat while someone types. If they stop arriving
+        // (the stop signal can be lost on a dropped connection), hide it.
+        const key = `${chatId}:${userId}`;
+        clearTimeout(typingExpiryRef.current[key]);
+        typingExpiryRef.current[key] = setTimeout(() => {
+          delete typingExpiryRef.current[key];
+          setTypingUsers((prev) => ({
+            ...prev,
+            [chatId]: (prev[chatId] || []).filter((u) => u._id !== userId),
+          }));
+        }, TYPING_EXPIRE_MS);
       }
     },
 
     onTypingStop: ({ chatId, userId }) => {
-      console.log('User stopped typing:', { chatId, userId });
+      const key = `${chatId}:${userId}`;
+      clearTimeout(typingExpiryRef.current[key]);
+      delete typingExpiryRef.current[key];
 
-      setTypingUsers((prev) => ({
-        ...prev,
-        [chatId]: (prev[chatId] || []).filter((u) => u._id !== userId),
-      }));
+      setTypingUsers((prev) => {
+        const current = prev[chatId] || [];
+        if (!current.some((u) => u._id === userId)) return prev;
+        return {
+          ...prev,
+          [chatId]: current.filter((u) => u._id !== userId),
+        };
+      });
     },
 
     onUserOnline: ({ userId, status, userData }) => {
-      console.log('User online status:', { userId, status });
-
       if (status === 'online') {
         setOnlineUsers((prev) => {
           const userIndex = prev.findIndex((u) => u._id === userId);
@@ -381,7 +407,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     },
 
     onUserOffline: ({ userId }) => {
-      console.log('User went offline:', { userId });
       setOnlineUsers((prev) => prev.filter((u) => u._id !== userId));
     },
 
@@ -392,8 +417,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     },
 
     onMessageRead: ({ chatId, messageId, userId }) => {
-      console.log('Message read:', { chatId, messageId, userId });
-
       if (currentUserId && userId === currentUserId) {
         return;
       }
@@ -430,26 +453,22 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
     },
   });
 
-  useEffect(() => {
-    if (connectionRef.current === null) {
-      connectionRef.current = isConnected;
-      return;
-    }
+  // A dropped connection shows no pop-up: the page-wide "Reconnecting…"
+  // notice appears only if it lasts, and missed updates are caught up when it
+  // comes back (see onConnect above).
 
-    // Only a dropped connection is worth a message. Reconnecting is silent:
-    // opening the chat connects a moment after the page loads, which used to
-    // show "Realtime connection restored" when nothing had been lost.
-    if (connectionRef.current && !isConnected) {
-      toast.error('Realtime connection lost. Messages may be delayed.');
-    }
-
-    connectionRef.current = isConnected;
-  }, [isConnected]);
+  // Hide-typing timers are cancelled when the chat page closes.
+  useEffect(
+    () => () => {
+      Object.values(typingExpiryRef.current).forEach((timer) => clearTimeout(timer));
+      typingExpiryRef.current = {};
+    },
+    []
+  );
 
   // Update local state when RTK Query data changes
   useEffect(() => {
     if (chatsData?.data?.chats) {
-      console.log('Updating chats from API:', chatsData.data.chats.length);
       const normalized = chatsData.data.chats.map((chat: any) => ({
         ...chat,
         participants: Array.isArray(chat.participants)
@@ -585,8 +604,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   // Action handlers
   const selectChat = useCallback(
     (chat: Chat) => {
-      console.log('Selecting chat:', chat._id);
-
       if (selectedChat?._id === chat._id) {
         return;
       }
@@ -834,31 +851,32 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
 
     try {
       markChatReadOnce(selectedChat._id);
-      console.log('Messages marked as read for chat:', selectedChat._id);
     } catch (error) {
       console.error('Failed to mark message as read:', error);
     }
   }, [selectedChat, markChatReadOnce]);
 
+  // Called on every key press: the signal goes out once, then again every few
+  // seconds while typing continues (see lib/realtime/typing.ts).
   const startTyping = useCallback(() => {
-    if (selectedChat && isConnected) {
-      socketStartTyping(selectedChat._id);
-    }
+    if (!selectedChat || !isConnected) return;
+    const { state, send } = nextTypingStart(typingSignalRef.current, selectedChat._id, Date.now());
+    typingSignalRef.current = state;
+    if (send) socketStartTyping(selectedChat._id);
   }, [selectedChat, isConnected, socketStartTyping]);
 
   const stopTyping = useCallback(() => {
-    if (selectedChat && isConnected) {
-      socketStopTyping(selectedChat._id);
-    }
-  }, [selectedChat, isConnected, socketStopTyping]);
+    const chatId = typingStopTarget(typingSignalRef.current);
+    if (!chatId) return;
+    typingSignalRef.current = IDLE_TYPING_STATE;
+    if (isConnected) socketStopTyping(chatId);
+  }, [isConnected, socketStopTyping]);
 
   const refreshChats = useCallback(() => {
-    console.log('Refreshing chats');
     refetchChats();
   }, [refetchChats]);
 
   const refreshMessages = useCallback(() => {
-    console.log('Refreshing messages');
     refetchMessages();
   }, [refetchMessages]);
 

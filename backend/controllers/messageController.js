@@ -299,47 +299,50 @@ class MessageController {
       const { page = 1, limit = 50, before } = req.query;
       const userId = req.user._id;
 
-      console.log('📥 Fetching messages for chat:', {
-        chatId,
-        userId: userId.toString(),
-        page,
-        limit
-      });
-
-      // Verify user is participant of the chat
-      const chat = await ChatModel.findOne({
-        _id: chatId,
-        'participants.user': userId
-      });
-
-      if (!chat) {
-        return res.status(403).json({
-          status: 'failed',
-          message: 'Chat not found or access denied'
-        });
-      }
-
       const limitNumber = Number(limit) || 50;
       const beforeDate = before ? new Date(before) : null;
 
-      if (beforeDate && !Number.isNaN(beforeDate.getTime())) {
-        const olderDesc = await MessageModel.find({
-          chat: chatId,
-          isDeleted: { $ne: true },
-          createdAt: { $lt: beforeDate }
-        })
+      // Each database trip takes a while, so the participant check runs at the
+      // same time as the message lookups; their results are only sent once the
+      // check has passed.
+      const findChat = ChatModel.findOne({
+        _id: chatId,
+        'participants.user': userId
+      }).select('_id').lean();
+
+      const withPeople = (query) =>
+        query
           .populate('sender', 'name email avatar')
           .populate({
             path: 'replyTo',
             // Only replies to messages of this chat that still exist
-            match: { chat: chat._id, isDeleted: { $ne: true } },
+            match: { chat: chatId, isDeleted: { $ne: true } },
             populate: {
               path: 'sender',
               select: 'name email avatar'
             }
-          })
-          .sort({ createdAt: -1 })
-          .limit(limitNumber + 1);
+          });
+
+      const denied = () =>
+        res.status(403).json({
+          status: 'failed',
+          message: 'Chat not found or access denied'
+        });
+
+      if (beforeDate && !Number.isNaN(beforeDate.getTime())) {
+        const [chat, olderDesc] = await Promise.all([
+          findChat,
+          withPeople(
+            MessageModel.find({
+              chat: chatId,
+              isDeleted: { $ne: true },
+              createdAt: { $lt: beforeDate }
+            })
+          )
+            .sort({ createdAt: -1 })
+            .limit(limitNumber + 1)
+        ]);
+        if (!chat) return denied();
 
         const hasMore = olderDesc.length > limitNumber;
         const pageItems = (hasMore ? olderDesc.slice(0, limitNumber) : olderDesc).reverse();
@@ -354,35 +357,38 @@ class MessageController {
       }
 
       const pageNumber = Number(page) || 1;
+      // A fresh filter for each query (queries may change the object they get)
+      const visibleMessages = () => ({ chat: chatId, isDeleted: { $ne: true } });
 
-      const totalMessages = await MessageModel.countDocuments({
-        chat: chatId,
-        isDeleted: { $ne: true }
-      });
+      let chat;
+      let totalMessages;
+      let messages;
+      if (pageNumber === 1) {
+        // The newest page (what opening a chat loads): newest first, then in
+        // time order, so it doesn't have to wait for the count.
+        let newestDesc;
+        [chat, totalMessages, newestDesc] = await Promise.all([
+          findChat,
+          MessageModel.countDocuments(visibleMessages()),
+          withPeople(MessageModel.find(visibleMessages()))
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limitNumber)
+        ]);
+        if (!chat) return denied();
+        messages = newestDesc.reverse();
+      } else {
+        [chat, totalMessages] = await Promise.all([
+          findChat,
+          MessageModel.countDocuments(visibleMessages())
+        ]);
+        if (!chat) return denied();
 
-      const skipCount = Math.max(totalMessages - pageNumber * limitNumber, 0);
-
-      const messages = await MessageModel.find({
-        chat: chatId,
-        isDeleted: { $ne: true }
-      })
-        .populate('sender', 'name email avatar')
-        .populate({
-          path: 'replyTo',
-          match: { chat: chat._id, isDeleted: { $ne: true } },
-          populate: {
-            path: 'sender',
-            select: 'name email avatar'
-          }
-        })
-        .sort({ createdAt: 1 })
-        .limit(limitNumber)
-        .skip(skipCount);
-
-      console.log('✅ Messages fetched successfully:', {
-        chatId,
-        messageCount: messages.length
-      });
+        const skipCount = Math.max(totalMessages - pageNumber * limitNumber, 0);
+        messages = await withPeople(MessageModel.find(visibleMessages()))
+          .sort({ createdAt: 1, _id: 1 })
+          .limit(limitNumber)
+          .skip(skipCount);
+      }
 
       res.status(200).json({
         status: 'success',

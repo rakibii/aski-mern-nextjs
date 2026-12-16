@@ -22,6 +22,7 @@ import { assignmentsApi } from '@/lib/services/assignments';
 import { submissionsApi } from '@/lib/services/submissions';
 import { proposalsApi } from '@/lib/services/proposals';
 import { RoleBadge } from '@/components/common/RoleBadge';
+import { RealtimeStatusNotice } from '@/components/common/RealtimeStatusNotice';
 import { isSystemMessage, messageTextFor } from '@/features/ChatInbox/systemMessage';
 
 interface TopNavbarProps {
@@ -72,9 +73,12 @@ const TopNavbar = ({
   const timeGreeting = useTimeGreeting();
   // Teachers answer questions; only students post them.
   const isTutor = Array.isArray(user?.roles) && user.roles.includes('tutor');
+  // Notifications arrive live over the chat connection, and are reloaded when
+  // it comes back after a drop. The slow polling is only a safety net, and it
+  // pauses while the window is in the background.
   const { data: notificationsData, refetch: refetchNotifications } = useGetNotificationsQuery(
     { page: 1, limit: 6 },
-    { skip: !user, pollingInterval: 30000 }
+    { skip: !user, pollingInterval: 120000, skipPollingIfUnfocused: true }
   );
   const [markNotificationRead] = useMarkNotificationReadMutation();
   const [markAllRead] = useMarkAllReadMutation();
@@ -86,7 +90,8 @@ const TopNavbar = ({
   // connection; the slow polling is only a safety net.
   const { data: unreadData, refetch: refetchUnread } = useGetUnreadCountQuery(undefined, {
     skip: !user,
-    pollingInterval: 60000,
+    pollingInterval: 120000,
+    skipPollingIfUnfocused: true,
   });
   const unreadMessages = unreadData?.data?.unreadMessages ?? 0;
   const unreadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,7 +110,25 @@ const TopNavbar = ({
     []
   );
 
+  // Set when the live connection drops, so we can catch up when it returns
+  const wasDisconnectedRef = useRef(false);
+
   useSocket({
+    onDisconnect: () => {
+      wasDisconnectedRef.current = true;
+    },
+    onConnect: ({ recovered }) => {
+      if (!wasDisconnectedRef.current) return;
+      wasDisconnectedRef.current = false;
+      // After a short drop the server delivers what was sent meanwhile.
+      // Otherwise reload what may have changed while the connection was down.
+      if (recovered || !user) return;
+      refetchNotifications();
+      refreshUnread();
+      dispatch(assignmentsApi.util.invalidateTags(['Assignment', 'Assignments']));
+      dispatch(proposalsApi.util.invalidateTags(['Proposal', 'Proposals']));
+      dispatch(submissionsApi.util.invalidateTags(['Submission', 'Submissions']));
+    },
     onMessageReceived: (payload) => {
       if (!user) return;
       const message = payload?.message || payload;
@@ -273,7 +296,7 @@ const TopNavbar = ({
   };
 
   return (
-    <header className="border-b bg-white px-3 py-2 md:border-b-0 md:bg-[#f6f6f6] md:px-6 md:py-6">
+    <header className="relative border-b bg-white px-3 py-2 md:border-b-0 md:bg-[#f6f6f6] md:px-6 md:py-6">
       <div className="flex items-center justify-between gap-2">
         {/* Phones: menu button and app name. Larger screens: greeting. */}
         <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -307,6 +330,8 @@ const TopNavbar = ({
 
         {/* Right Section - Post, Messages, Notifications, Profile */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
+          {/* Shows only when the live connection stays down */}
+          <RealtimeStatusNotice />
           {!isTutor && (
           <div>
             <button

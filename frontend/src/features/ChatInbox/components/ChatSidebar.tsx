@@ -22,7 +22,6 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
     chatsLoading,
     chatsError,
     typingUsers,
-    isConnected,
     hasMoreChats,
     loadMoreChats,
   } = useChatContext();
@@ -108,13 +107,6 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
             <p className="text-[11px] uppercase tracking-wide text-gray-400">Inbox</p>
             <h2 className="text-lg font-semibold text-gray-900">Messages</h2>
           </div>
-          {!isConnected && (
-            <div
-              className={`rounded-full px-2 py-1 text-[10px] font-semibold uppercase bg-amber-100 text-amber-700`}
-            >
-              Network Offline
-            </div>
-          )}
         </div>
         <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
           <span>

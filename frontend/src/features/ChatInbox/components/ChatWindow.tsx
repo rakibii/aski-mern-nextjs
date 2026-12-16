@@ -94,7 +94,6 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
     refreshMessages,
     clearSelectedChat,
     removeChatLocally,
-    isConnected,
     messagesLoading,
     messagesError,
     loadOlderMessages,
@@ -698,13 +697,6 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
               <span className="text-xs text-gray-600 font-medium">
                 {isUserOnline() ? 'Online' : 'Offline'}
               </span>
-              {!isConnected && (
-                <span
-                  className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase bg-amber-100 text-amber-700`}
-                >
-                  Network Offline
-                </span>
-              )}
             </div>
           </div>
         </div>

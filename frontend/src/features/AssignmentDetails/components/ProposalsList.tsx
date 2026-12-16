@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useSocket } from '@/lib/hooks/useSocket';
 import {
   useGetProposalsByAssignmentQuery,
   useAcceptProposalMutation,
@@ -64,7 +63,11 @@ const ProposalsList = ({
     error,
     refetch,
   } = useGetProposalsByAssignmentQuery(assignmentId, {
-    pollingInterval: 15000,
+    // New and changed proposals arrive live: the top bar's live connection
+    // reloads this list when the server reports a change for this assignment,
+    // and after a dropped connection. The polling is only a safety net.
+    pollingInterval: 60000,
+    skipPollingIfUnfocused: true,
     refetchOnFocus: true,
     refetchOnReconnect: true,
   });
@@ -85,21 +88,6 @@ const ProposalsList = ({
     }
     return list;
   }, [proposalsData, isStudent, currentUserId]);
-
-  useSocket({
-    onNotification: (payload) => {
-      const incoming = payload?.notification || payload;
-      const incomingAssignmentId = incoming?.data?.assignmentId || incoming?.assignmentId;
-      if (incomingAssignmentId === assignmentId) {
-        refetch();
-      }
-    },
-    onChatUpdated: (payload) => {
-      if (payload?.assignmentId === assignmentId) {
-        refetch();
-      }
-    },
-  });
 
   const handleAcceptProposal = async (proposalId: string) => {
     try {
