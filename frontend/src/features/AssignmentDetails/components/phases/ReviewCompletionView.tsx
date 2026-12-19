@@ -2,7 +2,6 @@
 
 import React from 'react';
 import {
-  FileText,
   CheckCircle,
   MessageSquare,
   User as UserIcon,
@@ -13,6 +12,7 @@ import SubmissionReviewSummary from '../SubmissionReviewSummary';
 import { Assignment } from '@/types/assignment';
 import { MatchedUserCard } from './MatchedUserCard';
 import { isAssignmentChatOpen } from '../../chatAccess';
+import { DeliverablesCard, ResourcesCard } from './InfoCards';
 
 interface ReviewCompletionViewProps {
   assignment: Assignment;
@@ -95,7 +95,7 @@ export const ReviewCompletionView: React.FC<ReviewCompletionViewProps> = ({
       </div>
 
       {/* Right Column - matched info */}
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Matched User Card */}
         {matchedUser && (
           <MatchedUserCard
@@ -112,56 +112,8 @@ export const ReviewCompletionView: React.FC<ReviewCompletionViewProps> = ({
           />
         )}
 
-        {/* Required Deliverables */}
-        {(assignment.requestOneToOneSession || assignment.videoExplanation) && (
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <div className="flex items-center gap-2 mb-4">
-              <CheckCircle size={15} className="text-primary-600 shrink-0" />
-              <h4 className="text-sm font-bold text-gray-900">Required Deliverables</h4>
-            </div>
-            <div className="space-y-3">
-              {assignment.requestOneToOneSession && (
-                <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                  <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
-                  </div>
-                  <span>1:1 Session with Student</span>
-                </div>
-              )}
-              {assignment.videoExplanation && (
-                <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                  <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
-                  </div>
-                  <span>Video Explanation</span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Resources Card */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-          <div className="flex items-center gap-2 mb-5">
-            <FileText size={15} className="text-gray-700" />
-            <h4 className="text-sm font-bold text-gray-900">Resources</h4>
-          </div>
-          <div className="space-y-2.5">
-            {assignment.attachments && assignment.attachments.length > 0 ? (
-              assignment.attachments.map((attachment: any, index: number) => (
-                <a key={index} href={attachment.url} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center gap-3 p-2.5 bg-gray-50 hover:bg-primary-50/60 rounded-xl transition-colors border border-gray-100 hover:border-primary-100 group">
-                  <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shrink-0 border border-gray-100">
-                    <FileText size={14} className="text-primary-600" />
-                  </div>
-                  <span className="text-xs font-medium text-gray-700 truncate group-hover:text-primary-700 transition-colors">{attachment.originalName}</span>
-                </a>
-              ))
-            ) : (
-              <p className="text-xs text-gray-400">No attachments available.</p>
-            )}
-          </div>
-        </div>
+        <DeliverablesCard assignment={assignment} viewerIsStudent={isAssignmentStudent} />
+        <ResourcesCard assignment={assignment} />
       </div>
     </div>
   );

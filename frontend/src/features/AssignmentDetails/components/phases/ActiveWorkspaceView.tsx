@@ -3,19 +3,15 @@
 import React, { useState } from 'react';
 import {
   FileText,
-  CheckCircle,
-  MessageSquare,
-  CreditCard,
-  User as UserIcon,
   Clock,
   Briefcase,
-  AlertCircle
 } from 'lucide-react';
 import TutorSubmissionPanel from '../TutorSubmissionPanel';
 import OverdueBanner from '../OverdueBanner';
 import { Assignment } from '@/types/assignment';
 import { MatchedUserCard } from './MatchedUserCard';
 import { isAssignmentChatOpen } from '../../chatAccess';
+import { BudgetCard, DeliverablesCard, ResourcesCard, assignmentBudget } from './InfoCards';
 
 interface ActiveWorkspaceViewProps {
   assignment: Assignment;
@@ -65,14 +61,8 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
     : assignment.student;
   const matchedRoleLabel = isAssignmentStudent ? 'Assigned Tutor' : 'Student Client';
   // A budget of 0 is "no budget": `0 && ...` would render a literal 0.
-  const hasBudget = Number(assignment.budget || assignment.estimatedCost || 0) > 0;
-  const priority = String(assignment.priority || 'medium').toLowerCase();
-  const priorityTone =
-    priority === 'high' || priority === 'urgent'
-      ? 'bg-rose-50 text-rose-600'
-      : priority === 'low'
-        ? 'bg-emerald-50 text-emerald-600'
-        : 'bg-amber-50 text-amber-600';
+  const hasBudget = assignmentBudget(assignment) > 0;
+  const budgetAmount = formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0);
 
   return (
     <div className="space-y-6">
@@ -162,7 +152,7 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
           </div>
 
           {/* Right Column - sidebar info */}
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Matched User Card */}
             {matchedUser && (
               <MatchedUserCard
@@ -179,33 +169,7 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
               />
             )}
 
-            {/* Required Deliverables */}
-            {(assignment.requestOneToOneSession || assignment.videoExplanation) && (
-              <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-                <div className="flex items-center gap-2 mb-4">
-                  <CheckCircle size={15} className="text-primary-600 shrink-0" />
-                  <h4 className="text-sm font-bold text-gray-900">Required Deliverables</h4>
-                </div>
-                <div className="space-y-3">
-                  {assignment.requestOneToOneSession && (
-                    <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                      <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
-                      </div>
-                      <span>1:1 Session with Student</span>
-                    </div>
-                  )}
-                  {assignment.videoExplanation && (
-                    <div className="flex items-start gap-2 text-sm text-gray-700 font-medium">
-                      <div className="mt-0.5 shrink-0 w-4 h-4 rounded-full bg-primary-100 flex items-center justify-center">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary-600"></div>
-                      </div>
-                      <span>Video Explanation</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            <DeliverablesCard assignment={assignment} viewerIsStudent={isAssignmentStudent} />
           </div>
         </div>
       )}
@@ -214,71 +178,35 @@ export const ActiveWorkspaceView: React.FC<ActiveWorkspaceViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
           {/* Left Column - Specs */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Description & Budget/Priority */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className={`bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100 ${hasBudget ? 'md:col-span-2' : 'md:col-span-3'}`}>
-                <h3 className="text-base font-bold text-gray-900 mb-4">Description</h3>
-                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line break-words">{assignment.description}</p>
-                {assignment.topics && assignment.topics.length > 0 && (
-                  <div className="mt-5 pt-5 border-t border-gray-100">
-                    <div className="flex flex-wrap gap-2">
-                      {assignment.topics.map((topic: string, index: number) => (
-                        <span key={index} className="px-3 py-1 bg-primary-50 text-primary-700 rounded-full text-xs font-medium">{topic}</span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+            {/* Budget sits above the description on phones and tablets; on
+                laptops it moves to the top of the side column. */}
+            {hasBudget && (
+              <BudgetCard amount={budgetAmount} priority={assignment.priority} layout="wide" className="lg:hidden" />
+            )}
 
-              {hasBudget && (
-                <div className="md:col-span-1 grid grid-cols-2 gap-4 md:flex md:flex-col md:gap-6">
-                  <div className="relative overflow-hidden bg-gradient-to-br from-primary-600 to-[#4f35e8] text-white rounded-2xl p-5 shadow-sm shadow-primary-600/20 flex flex-col justify-between gap-6 flex-1 md:min-h-[160px]">
-                    <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10" aria-hidden="true" />
-                    <div className="w-9 h-9 bg-white/15 rounded-lg flex items-center justify-center">
-                      <CreditCard size={18} />
-                    </div>
-                    <div className="mt-auto">
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-white/80 mb-1">Estimated Budget</p>
-                      <p className="text-base font-bold break-words min-[400px]:text-lg sm:text-2xl">{formatAmount(assignment.budget ?? assignment.estimatedCost ?? 0)}</p>
-                    </div>
-                  </div>
-                  <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col justify-between gap-6 flex-1 md:min-h-[130px]">
-                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${priorityTone}`}>
-                      <AlertCircle size={18} />
-                    </div>
-                    <div className="mt-auto">
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Priority</p>
-                      <p className="text-lg font-bold text-gray-900 capitalize">{assignment.priority || 'Medium'}</p>
-                    </div>
+            {/* Description */}
+            <div className="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-gray-100">
+              <h3 className="text-base font-bold text-gray-900 mb-4">Description</h3>
+              <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line break-words">{assignment.description}</p>
+              {assignment.topics && assignment.topics.length > 0 && (
+                <div className="mt-5 pt-5 border-t border-gray-100">
+                  <div className="flex flex-wrap gap-2">
+                    {assignment.topics.map((topic: string, index: number) => (
+                      <span key={index} className="px-3 py-1 bg-primary-50 text-primary-700 rounded-full text-xs font-medium">{topic}</span>
+                    ))}
                   </div>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Right Column - Resources */}
-          <div className="space-y-6">
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-              <div className="flex items-center gap-2 mb-5">
-                <FileText size={15} className="text-gray-700" />
-                <h4 className="text-sm font-bold text-gray-900">Resources</h4>
-              </div>
-              <div className="space-y-2.5">
-                {assignment.attachments && assignment.attachments.length > 0 ? (
-                  assignment.attachments.map((attachment: any, index: number) => (
-                    <a key={index} href={attachment.url} target="_blank" rel="noopener noreferrer"
-                      className="flex items-center gap-3 p-2.5 bg-gray-50 hover:bg-primary-50/60 rounded-xl transition-colors border border-gray-100 hover:border-primary-100 group">
-                      <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shrink-0 border border-gray-100">
-                        <FileText size={14} className="text-primary-600" />
-                      </div>
-                      <span className="text-xs font-medium text-gray-700 truncate group-hover:text-primary-700 transition-colors">{attachment.originalName}</span>
-                    </a>
-                  ))
-                ) : (
-                  <p className="text-xs text-gray-400">No attachments available.</p>
-                )}
-              </div>
-            </div>
+          {/* Right Column - budget and resources */}
+          <div className="space-y-4">
+            {hasBudget && (
+              <BudgetCard amount={budgetAmount} priority={assignment.priority} className="hidden lg:block" />
+            )}
+            <DeliverablesCard assignment={assignment} viewerIsStudent={isAssignmentStudent} />
+            <ResourcesCard assignment={assignment} />
           </div>
         </div>
       )}
