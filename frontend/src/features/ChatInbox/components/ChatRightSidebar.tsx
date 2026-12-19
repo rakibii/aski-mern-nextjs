@@ -17,7 +17,6 @@ import {
   Laptop,
   Pencil,
   ArrowLeft,
-  AlertTriangle,
 } from 'lucide-react';
 import Link from 'next/link';
 import OverdueBanner from '@/features/AssignmentDetails/components/OverdueBanner';
@@ -27,6 +26,7 @@ import { useGetUserQuery } from '@/lib/services/auth';
 import { format } from 'date-fns';
 import { RoleBadge } from '@/components/common/RoleBadge';
 import { formatCurrency } from '@/lib/currency';
+import AssignmentBadges from './AssignmentBadge';
 
 const ChatRightSidebar = ({
   isOpen,
@@ -66,6 +66,7 @@ const ChatRightSidebar = ({
     return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
   });
   const overdueCount = sortedAssignments.filter((a: any) => a.status === 'overdue').length;
+  const now = new Date();
 
   // The chat's "Overdue" badge opens this panel on that assignment.
   useEffect(() => {
@@ -386,7 +387,11 @@ const ChatRightSidebar = ({
                 } else if (item.status === 'completed') {
                   progressPercent = 100;
                   progressBarColor = 'bg-emerald-500';
-                } else if (item.status === 'in_progress') {
+                } else if (item.status === 'submitted') {
+                  // Same steps as the assignment page: delivered work is 80%
+                  progressPercent = 80;
+                  progressBarColor = 'bg-teal-500';
+                } else if (['in_progress', 'assigned', 'submission_pending', 'revision_requested'].includes(item.status)) {
                   progressPercent = 60;
                   progressBarColor = 'bg-indigo-600';
                 } else if (item.status === 'proposal_accepted') {
@@ -413,21 +418,15 @@ const ChatRightSidebar = ({
                       className="w-full flex items-start justify-between text-left gap-2"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-bold text-gray-900 block truncate leading-tight">
-                            {item.title || 'Assignment'}
-                          </span>
-                          {isOverdue && (
-                            <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-red-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-700 ring-1 ring-inset ring-red-200">
-                              <AlertTriangle className="h-2.5 w-2.5" />
-                              Overdue
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-xs font-bold text-gray-900 block truncate leading-tight" title={item.title}>
+                          {item.title || 'Assignment'}
+                        </span>
+                        {/* Small badges: New, Overdue, In progress, Due soon... */}
+                        <AssignmentBadges assignment={item} now={now} className="mt-1.5" />
                         {!isExpanded && (
-                          <div className="flex items-center gap-2 mt-1">
+                          <div className="flex items-center gap-2 mt-1.5">
                             <span className="text-[10px] text-gray-400 uppercase font-bold">
-                              Budget: ${item.budget ?? item.estimatedCost ?? 0}
+                              Budget: {formatCurrency(item.budget ?? item.estimatedCost ?? 0)}
                             </span>
                             {isOverdue ? (
                               <span className="text-[10px] text-red-600 font-semibold">

@@ -68,6 +68,8 @@ import { Button } from '@/components/ui/button';
 import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/currency';
 import { RoleBadge } from '@/components/common/RoleBadge';
 import { isSystemMessage, messageTextFor } from '../systemMessage';
+import { assignmentBadges } from '../assignmentBadges';
+import { Badge } from './AssignmentBadge';
 
 const MAX_MESSAGE_LENGTH = 1000;
 
@@ -744,53 +746,72 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
       {(activeAssignments.length > 0 || selectedChat?.session) ? (
         // Short labels while the chat is narrow, so the bar stays on one line
         // and the messages keep their room.
-        <div className="px-4 sm:px-6 py-2.5 short:py-2 bg-white border-b border-gray-100 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="px-4 sm:px-6 py-2.5 short:py-2 bg-white border-b border-gray-100">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {activeAssignments.length > 0 ? (
               (() => {
-                const overdueAssignments = activeAssignments.filter((a: any) => a.status === 'overdue');
+                // Small badges with counts: In progress, Overdue, Time
+                // requested, New, Due soon (same rules as the side panel).
+                const now = new Date();
+                const badgeKeys: { assignment: any; keys: string[] }[] = activeAssignments.map((a: any) => ({
+                  assignment: a,
+                  keys: assignmentBadges(a, now).map((badge) => badge.key),
+                }));
+                const withBadge = (key: string) =>
+                  badgeKeys.filter((entry) => entry.keys.includes(key)).map((entry) => entry.assignment);
+                const overdueAssignments = withBadge('overdue');
+                const timeRequested = withBadge('time-requested');
+                const newAssignments = withBadge('new');
+                const dueSoon = withBadge('due-soon');
                 const runningCount = activeAssignments.length - overdueAssignments.length;
+                // Opens the side panel on that assignment (to extend the
+                // deadline, answer a request for more time, or cancel).
+                const focusAssignment = (assignmentId: string) => {
+                  onOpenDetails?.();
+                  window.dispatchEvent(new CustomEvent('focus-chat-assignment', { detail: assignmentId }));
+                };
                 return (
                   <>
                     {runningCount > 0 && (
-                      <>
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                          In Progress
-                        </span>
-                        <span className="text-xs text-gray-500 font-medium mr-2">
-                          {runningCount}
-                          <span className="@2xl:hidden"> active</span>
-                          <span className="hidden @2xl:inline">
-                            {' '}{runningCount === 1 ? 'Assignment' : 'Assignments'} Active
-                          </span>
-                        </span>
-                      </>
+                      <Badge
+                        tone="progress"
+                        dot
+                        label="Active"
+                        count={runningCount}
+                        title={`${runningCount} active ${runningCount === 1 ? 'assignment' : 'assignments'}`}
+                      />
                     )}
                     {overdueAssignments.length > 0 && (
-                      // Opens the side panel on the overdue assignment, where
-                      // the deadline can be extended or the work cancelled.
                       <button
                         type="button"
-                        onClick={() => {
-                          onOpenDetails?.();
-                          window.dispatchEvent(
-                            new CustomEvent('focus-chat-assignment', { detail: overdueAssignments[0]._id })
-                          );
-                        }}
-                        className="inline-flex items-center gap-1.5 mr-2 rounded-full bg-red-50 px-2 py-0.5 ring-1 ring-inset ring-red-200 hover:bg-red-100 transition-colors"
+                        onClick={() => focusAssignment(overdueAssignments[0]._id)}
+                        className="rounded-full transition-opacity hover:opacity-75"
                         title="Show overdue work"
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span>
-                        <span className="text-[10px] font-bold text-red-700 uppercase tracking-wider">
-                          Overdue
-                        </span>
-                        <span className="text-xs text-red-600 font-medium">
-                          {overdueAssignments.length}
-                          <span className="hidden @2xl:inline">
-                            {' '}{overdueAssignments.length === 1 ? 'Assignment' : 'Assignments'}
-                          </span>
-                        </span>
+                        <Badge tone="danger" dot label="Overdue" count={overdueAssignments.length} />
+                      </button>
+                    )}
+                    {timeRequested.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => focusAssignment(timeRequested[0]._id)}
+                        className="rounded-full transition-opacity hover:opacity-75"
+                        title="Show the request for more time"
+                      >
+                        <Badge tone="warning" label="Time requested" count={timeRequested.length} />
+                      </button>
+                    )}
+                    {newAssignments.length > 0 && (
+                      <Badge tone="new" dot label="New" count={newAssignments.length} title="Started in the last day" />
+                    )}
+                    {dueSoon.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => focusAssignment(dueSoon[0]._id)}
+                        className="rounded-full transition-opacity hover:opacity-75"
+                        title="Due in the next 24 hours"
+                      >
+                        <Badge tone="warning" label="Due soon" count={dueSoon.length} />
                       </button>
                     )}
                   </>
@@ -816,42 +837,38 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
               const isRequested = chatSessionScheduled || chatSessionCompleted || assignmentSessionRequested;
 
               if (!isRequested) {
-                return (
-                  <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-gray-200">
-                    1:1 Session: None
-                  </span>
-                );
+                return <Badge tone="neutral" label="1:1 session: none" />;
               }
               if (isScheduled) {
-                return (
-                  <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-indigo-100 animate-pulse">
-                    1:1 Session: Scheduled
-                  </span>
-                );
+                return <Badge tone="progress" dot label="1:1 session scheduled" />;
               }
               if (isCompleted) {
-                return (
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-emerald-100">
-                    1:1 Session: Completed
-                  </span>
-                );
+                return <Badge tone="review" label="1:1 session done" />;
               }
               return null;
             })()}
+            {(() => {
+              const latestDeadlineTime = Math.max(...activeAssignments.map((a: any) => a.deadline ? new Date(a.deadline).getTime() : 0));
+              const latestDeadlineDate = latestDeadlineTime > 0 ? new Date(latestDeadlineTime) : null;
+              return latestDeadlineDate && (
+                <Badge
+                  tone="neutral"
+                  className="ml-auto"
+                  title="Latest deadline"
+                  label={
+                    <>
+                      <span className="hidden @2xl:inline">Latest deadline</span>
+                      <span className="@2xl:hidden">Due</span>
+                      <span className="font-bold text-primary-700">
+                        <span className="@2xl:hidden">{format(latestDeadlineDate, 'MMM d')}</span>
+                        <span className="hidden @2xl:inline">{format(latestDeadlineDate, 'MMM d, yyyy')}</span>
+                      </span>
+                    </>
+                  }
+                />
+              );
+            })()}
           </div>
-          {(() => {
-            const latestDeadlineTime = Math.max(...activeAssignments.map((a: any) => a.deadline ? new Date(a.deadline).getTime() : 0));
-            const latestDeadlineDate = latestDeadlineTime > 0 ? new Date(latestDeadlineTime) : null;
-            return latestDeadlineDate && (
-              <div className="shrink-0 whitespace-nowrap text-[11px] text-gray-500 font-semibold bg-white border border-gray-100 px-2.5 py-1 rounded-lg">
-                <span className="@2xl:hidden">Due:</span>
-                <span className="hidden @2xl:inline">Latest Deadline:</span>{' '}
-                <span className="text-indigo-600 font-bold">
-                  {format(latestDeadlineDate, 'MMM dd, yyyy')}
-                </span>
-              </div>
-            );
-          })()}
         </div>
       ) : (
         <div className="px-4 sm:px-6 py-2 bg-gray-50/50 border-b border-gray-100 flex items-center gap-2">
