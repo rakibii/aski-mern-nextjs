@@ -1,9 +1,10 @@
 import React, { Suspense } from 'react';
+import { TAGLINE } from '@/constants/brand';
 import { LoginClient } from '@/features/Authentication/components/LoginClient';
 
 export const metadata = {
   title: 'Login',
-  description: 'Sign in to your account',
+  description: `${TAGLINE}. Log in to your Aski student or teacher account.`,
 };
 
 export default function LoginPage() {

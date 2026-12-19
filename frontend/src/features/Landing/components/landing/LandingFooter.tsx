@@ -11,8 +11,20 @@ export const LandingFooter = () => {
     >
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col lg:flex-row justify-between items-start gap-12 mb-16">
-          <div className="max-w-sm w-full">
-            <h2 className="text-2xl font-bold mb-6">Join Aski and excel in your studies today.</h2>
+          <div className="max-w-md w-full">
+            <p className="text-3xl sm:text-4xl font-bold leading-tight tracking-tight mb-3">
+              Ask Aski,{' '}
+              <span className="whitespace-nowrap">
+                when your AI{' '}
+                <span className="underline decoration-wavy decoration-rose-400/70 decoration-2 underline-offset-[0.2em] [text-decoration-skip-ink:none]">
+                  fails
+                </span>
+                <span className="text-primary-400">.</span>
+              </span>
+            </p>
+            <p className="text-sm text-gray-400 leading-relaxed mb-6">
+              Verified human tutors for assignment help, project support and 1-on-1 learning.
+            </p>
             <div className="flex flex-col sm:flex-row gap-3">
               <Link
                 href="/account/register?role=user"

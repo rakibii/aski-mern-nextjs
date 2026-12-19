@@ -4,6 +4,7 @@ import React from 'react';
 import { LandingNavbar } from '@/features/Landing/components/landing/LandingNavbar';
 import { HeroSection } from '@/features/Landing/components/landing/HeroSection';
 import { StatsSection } from '@/features/Landing/components/landing/StatsSection';
+import { WhenAiFailsSection } from '@/features/Landing/components/landing/WhenAiFailsSection';
 import { FeaturesSection } from '@/features/Landing/components/landing/FeaturesSection';
 import { HowItWorksSection } from '@/features/Landing/components/landing/HowItWorksSection';
 import { UnlockPotentialSection } from '@/features/Landing/components/landing/UnlockPotentialSection';
@@ -19,6 +20,7 @@ export const LandingClient = () => {
       <main>
         <HeroSection />
         <StatsSection />
+        <WhenAiFailsSection />
         <FeaturesSection />
         <div id="how-it-works" className="scroll-mt-24">
           <HowItWorksSection />

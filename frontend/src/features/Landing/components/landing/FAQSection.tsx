@@ -51,6 +51,10 @@ const AccordionItem = ({
 export const FAQSection = () => {
   const faqs = [
     {
+      q: 'How is Aski different from asking an AI chatbot?',
+      a: 'AI chatbots can be wrong without saying so, and they do not know your course or brief. On Aski, a verified human tutor reads your brief and files, works through the problem with you and answers follow-up questions in chat. You can also ask for a 1-on-1 session or a video explanation.',
+    },
+    {
       q: 'Is Aski safe to use?',
       a: "Yes, we prioritize your safety. Payments are held in escrow and released only when you're satisfied.",
     },

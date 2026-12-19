@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useRegisterLogic } from '../hooks/useRegisterLogic';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { TAGLINE } from '@/constants/brand';
 import { RoleConflictWarning } from './RoleConflictWarning';
 import {
   AuthDivider,
@@ -59,8 +60,10 @@ export const RegisterClient = () => {
       art={{
         src: '/assets/signup.png',
         alt: 'A tutor helping a student at a desk',
-        title: 'Join today',
-        text: `Join as a ${isTutor ? 'teacher' : 'student'}. A new world is waiting for you.`,
+        title: isTutor ? 'Students ask Aski when their AI fails' : `${TAGLINE}.`,
+        text: isTutor
+          ? 'Join as a teacher and help them, on flexible hours.'
+          : 'Join as a student and get help from verified human tutors.',
         badgePosition: 'top',
       }}
     >

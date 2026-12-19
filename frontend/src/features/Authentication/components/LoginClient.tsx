@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useLoginLogic } from '../hooks/useLoginLogic';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { TAGLINE } from '@/constants/brand';
 import { RoleConflictWarning } from './RoleConflictWarning';
 import {
   AuthDivider,
@@ -68,8 +69,8 @@ export const LoginClient = () => {
       art={{
         src: '/assets/login.png',
         alt: 'Student holding books',
-        title: 'Welcome back!',
-        text: 'Your tutors and assignments are waiting for you.',
+        title: `${TAGLINE}.`,
+        text: 'Welcome back. Your tutors and assignments are waiting for you.',
       }}
     >
       <div className="mb-7">
