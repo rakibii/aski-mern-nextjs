@@ -16,6 +16,8 @@ import {
   normalizePaymentStatus,
   isValidUddoktaWebhookRequest,
 } from "../utils/uddoktaPay.js";
+import { postBookedSessionNotice } from "./oneToOneController.js";
+import { ONE_TO_ONE_NOTICE_KINDS } from "../utils/oneToOneSessions.js";
 
 const sanitizeText = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -236,6 +238,15 @@ const emitSessionPaymentNotification = async ({ session, app }) => {
   if (socketManager) {
     socketManager.emitToUser(String(session.tutor), "notification", { notification });
   }
+  // And a notice in their chat (silent: the tutor already has the bell).
+  await postBookedSessionNotice({
+    session,
+    kind: ONE_TO_ONE_NOTICE_KINDS.booked,
+    actor: "student",
+    actorId: session.student,
+    silent: true,
+    app,
+  });
 };
 
 export const initiateSessionCheckout = async (sessionDoc, req) => {
@@ -805,6 +816,13 @@ class SessionPaymentController {
           data: { sessionId: id, status: current?.status },
         });
       }
+      await postBookedSessionNotice({
+        session: outcome.session,
+        kind: ONE_TO_ONE_NOTICE_KINDS.done,
+        actor: "student",
+        actorId: userId,
+        app: req.app,
+      });
       return res.status(200).json({
         success: true,
         message: "Session completed and payment released",
@@ -829,9 +847,9 @@ class SessionPaymentController {
         return res.status(404).json({ success: false, message: "Session not found" });
       }
       const isAdmin = req.user.roles?.includes("admin");
-      const isParticipant =
-        session.student.toString() === userId.toString() ||
-        session.tutor.toString() === userId.toString();
+      const isStudentSide = session.student.toString() === userId.toString();
+      const isTutorSide = session.tutor.toString() === userId.toString();
+      const isParticipant = isStudentSide || isTutorSide;
       if (!isParticipant && !isAdmin) {
         return res.status(403).json({ success: false, message: "Access denied" });
       }
@@ -866,6 +884,18 @@ class SessionPaymentController {
           success: true,
           message: "Session already finalized",
           data: { sessionId: id, status: current?.status },
+        });
+      }
+      // A paid booking: tell the other person in their chat. (An unpaid one
+      // was never confirmed, so there is nothing to tell.)
+      if (outcome.refunded && (isStudentSide || isTutorSide)) {
+        await postBookedSessionNotice({
+          session: outcome.session,
+          kind: ONE_TO_ONE_NOTICE_KINDS.cancelled,
+          actor: isTutorSide ? "tutor" : "student",
+          actorId: userId,
+          refunded: true,
+          app: req.app,
         });
       }
       return res.status(200).json({

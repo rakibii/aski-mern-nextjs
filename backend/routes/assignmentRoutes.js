@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { uploadAssignment } from '../config/s3Config.js';
 import AssignmentController from '../controllers/assignmentController.js';
+import OneToOneController from '../controllers/oneToOneController.js';
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
 import { isUddoktaMockModeEnabled } from '../utils/uddoktaPay.js';
@@ -81,6 +82,10 @@ router.post('/:id/grant-extension', requireFeature('deadlineExtensions'), Assign
 
 // Cancel overdue assignment and process refund (student)
 router.post('/:id/cancel-overdue', AssignmentController.cancelOverdueAssignment);
+
+// Time of the 1:1 session that came with the work (student or tutor)
+router.put('/:id/one-to-one-session', OneToOneController.setAssignmentTime);
+router.delete('/:id/one-to-one-session', OneToOneController.clearAssignmentTime);
 
 // Error handling middleware for multer
 router.use((error, req, res, next) => {

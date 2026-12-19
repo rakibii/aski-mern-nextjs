@@ -192,26 +192,38 @@ export const openChatAfterPayment = async ({ assignment, app, deps = {} } = {}) 
 
 /**
  * Post an automatic notice from Aski (a system message with no sender) in the
- * chat between the assignment's student and tutor, such as "Rashed asked for
- * 2 more days". `texts` holds one text for the student, one for the tutor and
- * a neutral `content`. The person whose action it reports (`actorId`) has it
- * marked as read. Nothing is posted when the pair has no chat yet (work that
- * isn't paid has none). Returns the message, or null.
+ * chat between a student and a tutor. `texts` holds one text for the student,
+ * one for the tutor and a neutral `content`. The person whose action it
+ * reports (`actorId`) has it marked as read. `meta` adds fields to the
+ * message's meta (such as assignmentId or sessionId, which also go with the
+ * live "chat_updated" signal). A `silent` notice doesn't pop up for the other
+ * person (use it when they get a bell notification of their own). Nothing is
+ * posted when the pair has no chat. Returns the message, or null.
  */
-export const postAssignmentChatNotice = async ({ assignment, kind, texts, actorId, app, deps = {} } = {}) => {
+export const postPairChatNotice = async ({
+  chatId,
+  studentId: student,
+  tutorId: tutor,
+  kind,
+  texts,
+  actorId,
+  app,
+  meta = {},
+  silent = false,
+  deps = {},
+} = {}) => {
   const Chat = deps.ChatModel || ChatModel;
   const Message = deps.MessageModel || MessageModel;
 
-  const assignmentId = idOf(assignment?._id);
-  const studentId = idOf(assignment?.student);
-  const tutorId = idOf(assignment?.assignedTutor);
-  if (!assignmentId || !studentId || !tutorId || !texts) return null;
+  const studentId = idOf(student);
+  const tutorId = idOf(tutor);
+  if (!studentId || !tutorId || !texts) return null;
 
   const pair = { $all: [studentId, tutorId] };
   let chat = null;
-  if (assignment.chatId && mongoose.Types.ObjectId.isValid(String(idOf(assignment.chatId)))) {
+  if (chatId && mongoose.Types.ObjectId.isValid(String(idOf(chatId)))) {
     chat = await Chat.findOne({
-      _id: idOf(assignment.chatId),
+      _id: idOf(chatId),
       'participants.user': pair,
       isActive: true,
     }).lean();
@@ -226,12 +238,10 @@ export const postAssignmentChatNotice = async ({ assignment, kind, texts, actorI
     type: 'system',
     content: texts.content,
     meta: {
+      ...meta,
       kind,
       automatic: true,
-      // The bell already tells the other person (a notification of its own),
-      // so the chat doesn't pop up a second "Message from Aski" for it.
-      silent: true,
-      assignmentId: String(assignmentId),
+      silent: Boolean(silent),
       studentId: String(studentId),
       tutorId: String(tutorId),
       text: { student: texts.student, tutor: texts.tutor },
@@ -253,21 +263,55 @@ export const postAssignmentChatNotice = async ({ assignment, kind, texts, actorI
   if (socketManager) {
     try {
       const members = [String(studentId), String(tutorId)];
+      const related = {};
+      if (meta.assignmentId) related.assignmentId = String(meta.assignmentId);
+      if (meta.sessionId) related.sessionId = String(meta.sessionId);
       socketManager.addUsersToChat(chat._id, members);
       socketManager.sendToChat(chat._id, 'new_message', { message, chatId: String(chat._id) });
       members.forEach((userId) =>
         socketManager.emitToUser(userId, 'chat_updated', {
           chatId: String(chat._id),
-          assignmentId: String(assignmentId),
+          ...related,
           type: 'chat_updated',
         })
       );
     } catch (error) {
-      console.error('Assignment chat notice live update error:', error?.message || error);
+      console.error('Chat notice live update error:', error?.message || error);
     }
   }
 
   return message;
 };
 
-export default openChatAfterPayment;
+/**
+ * Post an automatic notice from Aski in the chat between the assignment's
+ * student and tutor, such as "Rashed asked for 2 more days". The bell already
+ * tells the other person (a notification of its own), so it is silent unless
+ * `silent` is false. Nothing is posted when the pair has no chat yet (work
+ * that isn't paid has none). Returns the message, or null.
+ */
+export const postAssignmentChatNotice = async ({
+  assignment,
+  kind,
+  texts,
+  actorId,
+  app,
+  meta = {},
+  silent = true,
+  deps = {},
+} = {}) => {
+  const assignmentId = idOf(assignment?._id);
+  if (!assignmentId || !assignment?.assignedTutor) return null;
+  return postPairChatNotice({
+    chatId: assignment.chatId,
+    studentId: assignment.student,
+    tutorId: assignment.assignedTutor,
+    kind,
+    texts,
+    actorId,
+    app,
+    meta: { ...meta, assignmentId: String(assignmentId) },
+    silent,
+    deps,
+  });
+};

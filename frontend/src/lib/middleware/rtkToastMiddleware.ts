@@ -21,6 +21,14 @@ const SILENT_ENDPOINTS = new Set([
   // Notifications - silent background ops
   'markNotificationRead',
   'markAllRead',
+  // 1:1 sessions in the chat: the pop-up shows its own messages (the session
+  // routes answer errors in `error`, which the toast below doesn't read)
+  'bookChatSession',
+  'rescheduleChatSession',
+  'cancelChatSession',
+  'completeChatSession',
+  'setOneToOneTime',
+  'clearOneToOneTime',
 ]);
 
 /**

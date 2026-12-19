@@ -70,6 +70,7 @@ import { RoleBadge } from '@/components/common/RoleBadge';
 import { isSystemMessage, messageTextFor } from '../systemMessage';
 import { assignmentBadges } from '../assignmentBadges';
 import { Badge } from './AssignmentBadge';
+import SessionsPopover from './SessionsPopover';
 
 const MAX_MESSAGE_LENGTH = 1000;
 
@@ -825,28 +826,17 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
                 </span>
               </>
             )}
-            {(() => {
-              const chatSessionScheduled = selectedChat?.session?.status === 'scheduled';
-              const chatSessionCompleted = selectedChat?.session?.status === 'completed';
-              
-              const assignmentSessionRequested = activeAssignments.some((a: any) => a.requestOneToOneSession);
-              const assignmentSessionActive = activeAssignments.some((a: any) => a.requestOneToOneSession && !a.submissionDetails?.oneToOneSessionCompleted);
-              
-              const isScheduled = chatSessionScheduled || assignmentSessionActive;
-              const isCompleted = chatSessionCompleted || (assignmentSessionRequested && !assignmentSessionActive);
-              const isRequested = chatSessionScheduled || chatSessionCompleted || assignmentSessionRequested;
-
-              if (!isRequested) {
-                return <Badge tone="neutral" label="1:1 session: none" />;
-              }
-              if (isScheduled) {
-                return <Badge tone="progress" dot label="1:1 session scheduled" />;
-              }
-              if (isCompleted) {
-                return <Badge tone="review" label="1:1 session done" />;
-              }
-              return null;
-            })()}
+            {/* 1:1 sessions: hover (or tap) for the pop-up to book, move,
+                cancel or set a time */}
+            <SessionsPopover
+              chatId={selectedChat._id}
+              assignments={activeAssignments}
+              currentUserId={currentUserId || ''}
+              otherName={getChatName()}
+              currency={currency}
+              bookingEnabled={features.sessions}
+              alwaysShow
+            />
             {(() => {
               const latestDeadlineTime = Math.max(...activeAssignments.map((a: any) => a.deadline ? new Date(a.deadline).getTime() : 0));
               const latestDeadlineDate = latestDeadlineTime > 0 ? new Date(latestDeadlineTime) : null;
@@ -874,6 +864,16 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
         <div className="px-4 sm:px-6 py-2 bg-gray-50/50 border-b border-gray-100 flex items-center gap-2">
           <div className="w-1.5 h-1.5 rounded-full bg-gray-300"></div>
           <span className="text-[11px] font-medium text-gray-400 italic">No assignments active at the moment</span>
+          {/* Shows only between a student and a tutor (or when they have sessions) */}
+          <SessionsPopover
+            chatId={selectedChat._id}
+            assignments={activeAssignments}
+            currentUserId={currentUserId || ''}
+            otherName={getChatName()}
+            currency={currency}
+            bookingEnabled={features.sessions}
+            className="ml-auto"
+          />
         </div>
       )}
 
