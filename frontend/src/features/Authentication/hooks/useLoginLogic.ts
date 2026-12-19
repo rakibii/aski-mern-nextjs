@@ -62,7 +62,6 @@ export const useLoginLogic = () => {
     () => normalizeRole(searchParams.get('role')) ?? 'user',
     [searchParams]
   );
-  const redirect = searchParams.get('redirect');
   const nextPath = safeNextPath(searchParams.get('next'));
   const authError = searchParams.get('error');
   const oauthStatus = searchParams.get('oauth');
@@ -251,11 +250,6 @@ export const useLoginLogic = () => {
               onboardingStatus !== 'approved'
             ) {
               router.push('/account/tutor-onboarding');
-              return;
-            }
-
-            if (redirect === 'whatsapp') {
-              window.location.href = 'https://wa.me/';
               return;
             }
 

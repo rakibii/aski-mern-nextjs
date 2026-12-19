@@ -52,12 +52,15 @@ export function CalendarProvider({
   events,
   badge = 'colored',
   view = 'day',
+  initialDate,
 }: {
   children: React.ReactNode;
   users: IUser[];
   events: IEvent[];
   view?: TCalendarView;
   badge?: 'dot' | 'colored';
+  /** The day to open on, e.g. a day picked on the dashboard. Today if left out. */
+  initialDate?: Date;
 }) {
   const [settings, setSettings] = useLocalStorage<CalendarSettings>('calendar-settings', {
     ...DEFAULT_SETTINGS,
@@ -72,7 +75,7 @@ export function CalendarProvider({
     settings.agendaModeGroupBy
   );
 
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(() => initialDate ?? new Date());
   const [selectedUserId, setSelectedUserId] = useState<IUser['id'] | 'all'>('all');
   const [selectedColors, setSelectedColors] = useState<TEventColor[]>([]);
 

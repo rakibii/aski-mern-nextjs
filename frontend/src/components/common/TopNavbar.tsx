@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { finishLogout } from '@/lib/auth/finishLogout';
-import { Search, User, Plus, ChevronDown, LogOut, Settings, Menu } from 'lucide-react';
+import { Search, User, Plus, ChevronDown, LogOut, Settings, Menu, KeyRound } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'nextjs-toploader/app';
 import { useGetUserQuery, useLogoutUserMutation } from '@/lib/services/auth';
@@ -482,6 +482,14 @@ const TopNavbar = ({
                 >
                   <User size={16} />
                   <span>Profile</span>
+                </Link>
+                <Link
+                  href="/user/change-password"
+                  className="flex items-center space-x-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                  onClick={() => setShowProfileMenu(false)}
+                >
+                  <KeyRound size={16} />
+                  <span>Change password</span>
                 </Link>
 
                 <hr className="my-2" />

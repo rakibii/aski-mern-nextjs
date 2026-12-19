@@ -1,15 +1,20 @@
 'use client';
 
 import React from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CalendarBody } from '@/components/calendar/calendar-body';
 import { CalendarProvider } from '@/components/calendar/contexts/calendar-context';
 import { DndProvider } from '@/components/calendar/contexts/dnd-context';
 import { CalendarHeader } from '@/components/calendar/header/calendar-header';
 import { CalendarSkeleton } from '@/components/calendar/skeletons/calendar-skeleton';
 import { useCalendarLogic } from '../hooks/useCalendarLogic';
+import { parseDateParam } from '@/lib/calendarDate';
 
 export const CalendarClient = () => {
   const { events, users, loading, error } = useCalendarLogic();
+  // /user/calendar?date=YYYY-MM-DD opens on that day (the dashboard calendar links here).
+  const dateParam = useSearchParams().get('date');
+  const initialDate = parseDateParam(dateParam) ?? undefined;
 
   if (loading) {
     return <CalendarSkeleton />;
@@ -34,7 +39,13 @@ export const CalendarClient = () => {
       )}
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 md:p-6">
-        <CalendarProvider events={events} users={users} view="month">
+        <CalendarProvider
+          key={dateParam || 'today'}
+          events={events}
+          users={users}
+          view="month"
+          initialDate={initialDate}
+        >
           <DndProvider showConfirmation={false}>
             <div className="w-full border border-gray-100 rounded-xl overflow-hidden bg-white">
               <CalendarHeader />

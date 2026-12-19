@@ -23,7 +23,7 @@ function buildSidebarItems(roles: string[], userId?: string, active?: string) {
       {
         name: 'My Profile',
         icon: '/assets/icons/tutor.png',
-        href: userId ? `/user/tutors/tutor-profile/${userId}` : '#',
+        href: userId ? `/user/tutors/tutor-profile/${userId}` : '/user/profile',
         active: active === 'tutor-profile',
       },
       {

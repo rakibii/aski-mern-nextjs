@@ -1,12 +1,15 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import PostAssignmentModal from './PostAssignmentModal';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import TutorDashboard from '@/features/TutorDashboard/components/TutorDashboard';
 import { useUserDashboardLogic } from '../hooks/useUserDashboardLogic';
 import { DashboardPageSkeleton } from './dashboard/DashboardSkeletons';
 import DashboardComponent from './dashboard/DashboardComponent';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { toDateParam } from '@/lib/calendarDate';
 
 export const UserDashboardClient = () => {
   const {
@@ -19,6 +22,7 @@ export const UserDashboardClient = () => {
     prevMonth,
     nextMonth,
   } = useUserDashboardLogic();
+  const { features } = useFeatureFlags();
 
   if (!userData?.user) {
     return <DashboardPageSkeleton />;
@@ -45,15 +49,28 @@ export const UserDashboardClient = () => {
         today.getMonth() === currentMonth.getMonth() &&
         today.getFullYear() === currentMonth.getFullYear();
 
+      const dayClass = `w-8 h-8 flex items-center justify-center rounded-full text-sm ${
+        isToday ? 'bg-primary-600 text-white font-semibold' : 'text-gray-700'
+      }`;
+      const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
+
+      // With the Calendar switched on, a day opens it on that date; otherwise
+      // the days are only a date display and don't look clickable.
       daysArray.push(
-        <div
-          key={day}
-          className={`w-8 h-8 flex items-center justify-center rounded-full text-sm cursor-pointer
-            ${isToday ? 'bg-primary-600 text-white font-semibold' : 'hover:bg-primary-50 text-gray-700'}
-          `}
-        >
-          {day}
-        </div>
+        features.sessions ? (
+          <Link
+            key={day}
+            href={`/user/calendar?date=${toDateParam(date)}`}
+            aria-label={`Open calendar on ${date.toLocaleDateString(undefined, { dateStyle: 'long' })}`}
+            className={`${dayClass} ${isToday ? 'hover:bg-primary-700' : 'hover:bg-primary-50 hover:text-primary-700'} transition-colors`}
+          >
+            {day}
+          </Link>
+        ) : (
+          <div key={day} className={dayClass}>
+            {day}
+          </div>
+        )
       );
     }
     return daysArray;

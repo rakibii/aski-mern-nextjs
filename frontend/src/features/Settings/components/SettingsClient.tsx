@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Save, User, Briefcase, Mail, MapPin, Globe, CreditCard } from 'lucide-react';
+import Link from 'next/link';
+import { Save, User, Briefcase, Mail, MapPin, Globe, CreditCard, KeyRound } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import TutorProfileFields from '@/features/Profile/components/TutorProfileFields';
 import ShareTutorProfileCard from '@/features/TutorProfile/components/ShareTutorProfileCard';
@@ -258,6 +259,23 @@ export const SettingsClient = () => {
                     placeholder="Tell others about your professional background, qualifications, and passions..."
                   />
                 </div>
+              </div>
+              <div className="mt-6 flex flex-col gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="rounded-xl bg-gray-50 p-2 text-gray-500">
+                    <KeyRound size={16} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900">Password</p>
+                    <p className="text-xs text-gray-500">Change the password you use to sign in.</p>
+                  </div>
+                </div>
+                <Link
+                  href="/user/change-password"
+                  className="inline-flex shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-primary-200 hover:text-primary-700"
+                >
+                  Change password
+                </Link>
               </div>
             </SettingSection>
           )}

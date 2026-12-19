@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Clock,
   Check,
@@ -18,6 +19,7 @@ import ReportModal from '@/components/common/ReportModal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewDetailsLogic, getWorkflowStep } from '../hooks/useViewDetailsLogic';
 import { useDeleteAssignmentMutation } from '@/lib/services/assignments';
+import { canEditAssignment } from '../editAssignment';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -402,11 +404,28 @@ export const ViewDetailsClient = () => {
             >
               <MoreVertical className="h-5 w-5" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
-              <DropdownMenuItem className="cursor-pointer text-gray-700 font-medium">
-                <Edit className="w-4 h-4 mr-2" />
-                Edit
-              </DropdownMenuItem>
+            <DropdownMenuContent align="end" className="w-48">
+              {canEditAssignment(assignment, currentUser?._id) ? (
+                <DropdownMenuItem asChild className="cursor-pointer text-gray-700 font-medium">
+                  <Link href={`/user/assignments/edit/${assignment._id}`}>
+                    <Edit className="w-4 h-4 mr-2" />
+                    Edit
+                  </Link>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  disabled
+                  className="flex-col items-start gap-0.5 text-gray-700 font-medium"
+                >
+                  <span className="flex items-center">
+                    <Edit className="w-4 h-4 mr-2" />
+                    Edit
+                  </span>
+                  <span className="pl-6 text-[11px] font-normal leading-snug text-gray-500">
+                    Not available after you accept a proposal
+                  </span>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50 font-medium"
                 onClick={() => setIsDeleteDialogOpen(true)}
