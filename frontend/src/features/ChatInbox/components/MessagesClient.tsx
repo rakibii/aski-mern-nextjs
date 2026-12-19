@@ -21,14 +21,19 @@ export const MessagesClient = () => {
   return (
     <div className="flex h-full overflow-hidden bg-[#f5f6f8]">
       {/* Conversation list. Below 1024px one pane shows at a time (list, chat or
-          details); from 1024px the list and the chat sit side by side. */}
+          details); from 1024px the list and the chat sit side by side. While
+          the details panel is open on a laptop screen (1280-1535px) the list
+          steps aside, so the chat keeps a readable width; closing the panel
+          brings it back. */}
       <div
         className={`${
           mobileView === 'list'
             ? 'flex'
             : mobileView === 'chat'
               ? 'hidden lg:flex'
-              : 'hidden xl:flex'
+              : showRightSidebar
+                ? 'hidden 2xl:flex'
+                : 'hidden xl:flex'
         } w-full lg:w-80 xl:w-[22rem] min-w-0`}
       >
         <ChatSidebar onSelectChat={handleSelectChat} />

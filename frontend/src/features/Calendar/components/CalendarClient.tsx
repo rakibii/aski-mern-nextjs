@@ -16,7 +16,7 @@ export const CalendarClient = () => {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4 flex flex-col gap-8">
+    <div className="container mx-auto flex flex-col gap-8 px-4 py-8 short:gap-5 short:py-4">
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-100 pb-5">
         <div>

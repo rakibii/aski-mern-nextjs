@@ -101,14 +101,14 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
   return (
     <div className="w-full h-full flex flex-col bg-white border-r border-gray-100 min-w-0">
       {/* Header */}
-      <div className="px-5 pt-5 pb-4 border-b border-gray-100">
+      <div className="border-b border-gray-100 px-5 pt-5 pb-4 short:pt-3 short:pb-3">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[11px] uppercase tracking-wide text-gray-400">Inbox</p>
             <h2 className="text-lg font-semibold text-gray-900">Messages</h2>
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
+        <div className="mt-3 flex items-center gap-2 text-xs text-gray-500 short:mt-1.5">
           <span>
             {chats.length} {chats.length === 1 ? 'chat' : 'chats'}
           </span>
@@ -118,7 +118,7 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
       </div>
 
       {/* Search Header */}
-      <div className="p-5 pb-3">
+      <div className="p-5 pb-3 short:pt-3 short:pb-2">
         <div className="relative">
           <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
@@ -127,10 +127,10 @@ const ChatSidebar = ({ onSelectChat }: ChatSidebarProps) => {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             aria-label="Search conversations"
-            className="w-full pl-11 pr-4 py-3 bg-[#F3F4F9] border border-transparent rounded-2xl text-sm focus:outline-none focus:bg-white focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 transition-all text-gray-600 placeholder-gray-400"
+            className="w-full pl-11 pr-4 py-3 short:py-2.5 bg-[#F3F4F9] border border-transparent rounded-2xl text-sm focus:outline-none focus:bg-white focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 transition-all text-gray-600 placeholder-gray-400"
           />
         </div>
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-3 flex items-center gap-2 short:mt-2">
           <button
             type="button"
             onClick={() => setFilter('all')}

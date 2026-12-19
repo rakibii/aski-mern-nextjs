@@ -3,6 +3,12 @@
 /* Class-based dark mode (replaces darkMode: ['class'] from tailwind.config.js) */
 @variant dark (&:is(.dark *));
 
+/* Short screens: laptops at 1366x768, or 1920x1080 with Windows scaling at
+   125-150%, leave the page only about 600-730px of height once the browser's
+   own bars are counted. `short:` tightens the app's fixed bars there so the
+   page itself keeps most of the room. */
+@custom-variant short (@media (max-height: 760px));
+
 /* ─── Theme: migrated from tailwind.config.js theme.extend ─── */
 @theme {
   /* Font families */

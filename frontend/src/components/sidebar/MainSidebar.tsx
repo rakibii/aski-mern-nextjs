@@ -62,7 +62,7 @@ export default function MainSidebar({ activeItem, onToggle }: Props) {
 
   return (
     <aside
-      className={`bg-[#f6f6f6] transition-all duration-300 py-4 flex flex-col h-full ${
+      className={`bg-[#f6f6f6] transition-all duration-300 py-4 short:py-2 flex flex-col h-full ${
         isCollapsed ? 'md:w-16 w-64' : 'w-64'
       }`}
     >

@@ -11,7 +11,7 @@ interface Props {
 
 export default function SidebarHeader({ isCollapsed, onToggle, onLogoClick }: Props) {
   return (
-    <div className="p-4">
+    <div className="p-4 short:py-2">
       <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
         {!isCollapsed && (
           <Link href="/user/dashboard" aria-label="Aski home" onClick={onLogoClick}>

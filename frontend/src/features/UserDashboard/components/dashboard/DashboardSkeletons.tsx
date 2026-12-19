@@ -1,9 +1,10 @@
 import { Skeleton } from '@/components/ui/skeleton';
 
 const SidebarNavSkeleton = () => (
-  <aside className="hidden md:flex md:w-64 md:flex-col md:border-r md:bg-white">
-    <div className="px-4 py-6 space-y-3">
-      <Skeleton className="h-8 w-32" />
+  // Same widths as the real sidebar: an icon strip up to 1279px, open from 1280px.
+  <aside className="hidden md:flex md:w-16 md:flex-col md:border-r md:bg-white xl:w-64">
+    <div className="space-y-3 px-3 py-6 xl:px-4">
+      <Skeleton className="h-8 w-full xl:w-32" />
       {Array.from({ length: 6 }).map((_, index) => (
         <Skeleton key={index} className="h-10 w-full rounded-xl" />
       ))}

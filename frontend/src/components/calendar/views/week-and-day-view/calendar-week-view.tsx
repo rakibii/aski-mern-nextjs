@@ -82,7 +82,9 @@ export function CalendarWeekView({ singleDayEvents, multiDayEvents }: IProps) {
           </motion.div>
         </div>
 
-        <ScrollArea className="h-[736px]" type="always">
+        {/* Shorter on short screens, so the hours scroll inside the calendar
+            instead of pushing it past the bottom of the window. */}
+        <ScrollArea className="h-[736px] short:h-[440px]" type="always">
           <div className="flex">
             {/* Hours column */}
             <motion.div className="relative w-18" variants={staggerContainer}>

@@ -10,9 +10,9 @@ interface Props {
 
 export default function SidebarUser({ isCollapsed, user, onLogout }: Props) {
   return (
-    <div className="p-4 border-t border-gray-200">
+    <div className="shrink-0 border-t border-gray-200 p-4 short:py-2">
       {!isCollapsed ? (
-        <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm border border-gray-100">
+        <div className="flex items-center justify-between rounded-xl border border-gray-100 bg-white p-3 shadow-sm short:py-2">
           <Link href="/user/profile" className="flex items-center space-x-3 overflow-hidden flex-1">
             <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden">
               {user?.profilePicture ? (
