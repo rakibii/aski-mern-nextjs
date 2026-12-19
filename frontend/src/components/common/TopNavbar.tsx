@@ -128,7 +128,7 @@ const TopNavbar = ({
       dispatch(assignmentsApi.util.invalidateTags(['Assignment', 'Assignments']));
       dispatch(proposalsApi.util.invalidateTags(['Proposal', 'Proposals']));
       dispatch(submissionsApi.util.invalidateTags(['Submission', 'Submissions']));
-      dispatch(chatApi.util.invalidateTags(['ChatAssignments']));
+      dispatch(chatApi.util.invalidateTags(['ChatAssignments', 'ChatSessions']));
     },
     onMessageReceived: (payload) => {
       if (!user) return;
@@ -242,6 +242,8 @@ const TopNavbar = ({
     },
     onChatUpdated: (payload) => {
       if (!payload) return;
+      // A 1:1 session was booked, moved, cancelled or done (chat pop-up)
+      if (payload.sessionId) dispatch(chatApi.util.invalidateTags(['ChatSessions']));
       const assignmentId = payload.assignmentId;
       if (!assignmentId) return;
       dispatch(chatApi.util.invalidateTags(['ChatAssignments']));

@@ -1,5 +1,6 @@
 import express from 'express';
 import ChatController from '../controllers/chatController.js';
+import OneToOneController from '../controllers/oneToOneController.js';
 import MessageController from '../controllers/messageController.js';
 import checkUserAuth from '../middlewares/auth-middleware.js';
 import AccessTokenAutoRefresh from '../middlewares/setAuthHeader.js';
@@ -19,6 +20,8 @@ router.post('/create', ChatController.createChat);
 router.get('/list', ChatController.getUserChats);
 router.get('/unread-count', MessageController.getUnreadCount);
 router.get('/:chatId/assignments', ChatController.getActiveAssignments);
+// Booked 1:1 sessions between the pair (the chat's "1:1 session" pop-up)
+router.get('/:chatId/sessions', OneToOneController.listChatSessions);
 router.get('/:chatId', ChatController.getChatDetails);
 router.post('/:chatId/participants', ChatController.addParticipants);
 router.delete('/:chatId/participants/:participantId', ChatController.removeParticipant);

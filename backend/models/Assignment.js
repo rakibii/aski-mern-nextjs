@@ -42,6 +42,14 @@ const assignmentSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // When the 1:1 session asked for above takes place. Set, moved or removed
+  // by the student or the tutor from the chat (utils/oneToOneSessions.js).
+  oneToOneSchedule: {
+    at: { type: Date, default: null },
+    minutes: { type: Number, min: 1, default: null },
+    setBy: { type: mongoose.Schema.Types.ObjectId, ref: 'user', default: null },
+    setAt: { type: Date, default: null }
+  },
   videoExplanation: {
     type: Boolean,
     default: false

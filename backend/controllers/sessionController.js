@@ -5,6 +5,8 @@ import TransactionModel from "../models/Transaction.js";
 import mongoose from "mongoose";
 import { initiateSessionCheckout } from "./sessionPaymentController.js";
 import { slotTakenFilter } from "../utils/sessionSlots.js";
+import { postBookedSessionNotice } from "./oneToOneController.js";
+import { ONE_TO_ONE_NOTICE_KINDS } from "../utils/oneToOneSessions.js";
 
 const isTutorApproved = (tutor) => {
   if (!tutor) return false;
@@ -446,6 +448,18 @@ class SessionController {
           return res.status(409).json({ success: false, error: "This slot has already been booked by another student" });
         }
         throw saveError;
+      }
+
+      // Tell the tutor in their chat (only for a booking they know about:
+      // an unpaid one is still at the payment page).
+      if (session.status === "scheduled") {
+        await postBookedSessionNotice({
+          session,
+          kind: ONE_TO_ONE_NOTICE_KINDS.moved,
+          actor: "student",
+          actorId: studentId,
+          app: req.app,
+        });
       }
 
       return res.status(200).json({

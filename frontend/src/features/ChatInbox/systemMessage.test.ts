@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSystemMessage, messageTextFor } from './systemMessage.ts';
+import { formatNoticeTime, isSystemMessage, messageTextFor } from './systemMessage.ts';
 
 const paymentMessage = {
   type: 'system',
@@ -36,4 +36,30 @@ test('messages people send are shown as written', () => {
   assert.equal(messageTextFor(ordinary, 'tutor-1'), 'Hello');
   assert.equal(isSystemMessage(paymentMessage), true);
   assert.equal(messageTextFor(undefined, 'tutor-1'), '');
+});
+
+test('a time in a notice ({when}) is shown in the reader\'s own time zone', () => {
+  const at = '2026-12-22T05:00:00.000Z';
+  const notice = {
+    type: 'system',
+    content: '1:1 session moved to Tue 22 Dec, 05:00 UTC 🔄',
+    meta: {
+      kind: 'session_moved',
+      when: at,
+      studentId: 'student-1',
+      tutorId: 'tutor-1',
+      text: { student: 'You moved the 1:1 session to {when} 🔄', tutor: 'Nadia moved the 1:1 session to {when} 🔄' },
+    },
+  };
+  const local = formatNoticeTime(at);
+  assert.match(local, /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d{2} (AM|PM)$/);
+  assert.equal(messageTextFor(notice, 'student-1'), `You moved the 1:1 session to ${local} 🔄`);
+  assert.equal(messageTextFor(notice, 'tutor-1'), `Nadia moved the 1:1 session to ${local} 🔄`);
+  // Others get the stored content, which has the time in UTC.
+  assert.equal(messageTextFor(notice, 'admin-1'), notice.content);
+  // A notice whose time is missing still reads as a sentence.
+  assert.equal(
+    messageTextFor({ ...notice, meta: { ...notice.meta, when: undefined } }, 'student-1'),
+    'You moved the 1:1 session to the planned time 🔄'
+  );
 });
