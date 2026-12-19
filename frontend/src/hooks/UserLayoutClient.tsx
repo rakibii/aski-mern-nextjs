@@ -57,11 +57,11 @@ const UserLayoutClient = ({ children }: { children: ReactNode }) => {
     }
   }, [userData, currentUserId, dispatch, router]);
 
-  // Tablets (768-1023px) start with the sidebar as a narrow icon strip, so
-  // pages get enough width; from 1024px it starts open. A manual toggle stays
-  // until the screen crosses that width.
+  // Tablets and small laptop screens (768-1279px) start with the sidebar as a
+  // narrow icon strip, so pages get enough width; from 1280px it starts open.
+  // A manual toggle stays until the screen crosses that width.
   useEffect(() => {
-    const wide = window.matchMedia('(min-width: 1024px)');
+    const wide = window.matchMedia('(min-width: 1280px)');
     const apply = () => dispatch(setSidebarOpen(wide.matches));
     apply();
     wide.addEventListener('change', apply);

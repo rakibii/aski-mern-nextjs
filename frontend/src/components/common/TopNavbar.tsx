@@ -296,7 +296,7 @@ const TopNavbar = ({
   };
 
   return (
-    <header className="relative border-b bg-white px-3 py-2 md:border-b-0 md:bg-[#f6f6f6] md:px-6 md:py-6">
+    <header className="relative border-b bg-white px-3 py-2 md:border-b-0 md:bg-[#f6f6f6] md:px-6 md:py-4 md:short:py-2.5">
       <div className="flex items-center justify-between gap-2">
         {/* Phones: menu button and app name. Larger screens: greeting. */}
         <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -320,11 +320,12 @@ const TopNavbar = ({
               priority
             />
           </Link>
+          {/* One line only, so the bar stays short on laptop screens. */}
           <div className="hidden min-w-0 md:block">
-            <h1 className="line-clamp-2 break-words text-lg font-semibold leading-snug text-gray-900 lg:text-2xl">
+            <h1 className="truncate text-lg font-semibold leading-snug text-gray-900 xl:text-2xl">
               {greeting || timeGreeting}{user?.name ? `, ${user.name}` : ''}!
             </h1>
-            <p className="hidden text-gray-600 text-sm mt-1 lg:block">Let&apos;s make today productive!</p>
+            <p className="mt-1 hidden text-sm text-gray-600 xl:block short:hidden">Let&apos;s make today productive!</p>
           </div>
         </div>
 
@@ -338,11 +339,11 @@ const TopNavbar = ({
               onClick={() => dispatch(openModal({ type: 'POST_ASSIGNMENT' }))}
               aria-label="Post Question"
               title="Post Question"
-              className="bg-primary-600 text-white h-10 w-10 justify-center rounded-lg hover:bg-primary-600 transition-colors flex items-center text-sm font-medium sm:w-auto sm:px-4 md:h-[46px]"
+              className="bg-primary-600 text-white h-10 w-10 justify-center rounded-lg hover:bg-primary-600 transition-colors flex items-center text-sm font-medium sm:w-auto sm:px-4 md:h-[46px] md:short:h-10"
             >
               <Plus size={16} className="sm:mr-1 md:mr-0 lg:mr-1" />
               {/* Label on wide phones and desktops; icon only next to the tablet sidebar. */}
-              <span className="hidden sm:inline md:hidden lg:inline">Post Question</span>
+              <span className="hidden whitespace-nowrap sm:inline md:hidden lg:inline">Post Question</span>
             </button>
           </div>
           )}
@@ -444,7 +445,7 @@ const TopNavbar = ({
           </div>
 
           {/* Profile */}
-          <div className="relative md:pr-4">
+          <div className="relative xl:pr-4">
             <button
               onClick={() => setShowProfileMenu(!showProfileMenu)}
               className="flex items-center space-x-2 p-2 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
@@ -458,7 +459,8 @@ const TopNavbar = ({
                   className="w-full h-full object-cover"
                 />
               </div>
-              <span className="hidden lg:block text-sm font-medium">{user?.name}</span>
+              {/* Name only on wide screens; on laptops the avatar and badge are enough. */}
+              <span className="hidden max-w-[12rem] truncate text-sm font-medium xl:block">{user?.name}</span>
               <RoleBadge roles={user?.roles} className="hidden sm:inline-flex" />
               <ChevronDown size={16} className="hidden sm:block" />
             </button>

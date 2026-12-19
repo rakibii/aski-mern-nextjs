@@ -92,7 +92,9 @@ export function CalendarDayView({ singleDayEvents, multiDayEvents }: IProps) {
           </div>
         </div>
 
-        <ScrollArea className="h-[800px]" type="always" ref={scrollAreaRef}>
+        {/* Shorter on short screens, so the hours scroll inside the calendar
+            instead of pushing it past the bottom of the window. */}
+        <ScrollArea className="h-[800px] short:h-[440px]" type="always" ref={scrollAreaRef}>
           <div className="flex">
             {/* Hours column */}
             <div className="relative w-18">
