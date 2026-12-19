@@ -919,6 +919,17 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
             // Automatic messages from Aski: a small notice in the middle, in
             // the words meant for this person (student or tutor).
             if (isSystemMessage(msg)) {
+              // A tutor's request for more time that the student can still
+              // answer: a button opens it in the side panel.
+              const noticeAssignmentId = String(msg.meta?.assignmentId || '');
+              const canReviewRequest =
+                msg.meta?.kind === 'extension_requested' &&
+                Boolean(noticeAssignmentId) &&
+                String(msg.meta?.studentId || '') === String(currentUserId || '') &&
+                activeAssignments.some(
+                  (a: any) =>
+                    String(a._id) === noticeAssignmentId && a.overdueExtension?.status === 'pending'
+                );
               return (
                 <div key={msg._id} className="flex justify-center px-2">
                   <div className="max-w-[90%] sm:max-w-[75%] rounded-2xl border border-primary-100 bg-primary-50 px-4 py-2.5 text-center">
@@ -928,6 +939,20 @@ const ChatWindow = ({ onBackToList, onOpenDetails, detailsOpen = false }: ChatWi
                     <p className="mt-0.5 text-sm leading-relaxed text-gray-700 break-words whitespace-pre-wrap">
                       {messageTextFor(msg, currentUserId)}
                     </p>
+                    {canReviewRequest && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenDetails?.();
+                          window.dispatchEvent(
+                            new CustomEvent('focus-chat-assignment', { detail: noticeAssignmentId })
+                          );
+                        }}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-700 transition-colors"
+                      >
+                        Review request
+                      </button>
+                    )}
                     <span className="mt-1 block text-[10px] text-gray-400">
                       {format(new Date(msg.createdAt), 'hh:mm a')}
                     </span>

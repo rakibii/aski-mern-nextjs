@@ -71,7 +71,15 @@ const ChatRightSidebar = ({
   useEffect(() => {
     const handleFocus = (event: Event) => {
       const assignmentId = (event as CustomEvent).detail;
-      if (assignmentId) setExpandedAssignmentId(String(assignmentId));
+      if (!assignmentId) return;
+      setExpandedAssignmentId(String(assignmentId));
+      // Bring it into view once the panel has opened: a request for more time
+      // if one is waiting, otherwise the assignment itself.
+      window.setTimeout(() => {
+        const item = document.querySelector(`[data-chat-assignment="${CSS.escape(String(assignmentId))}"]`);
+        const target = item?.querySelector('[data-extension-request]') || item;
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 200);
     };
     window.addEventListener('focus-chat-assignment', handleFocus);
     return () => window.removeEventListener('focus-chat-assignment', handleFocus);
@@ -389,6 +397,7 @@ const ChatRightSidebar = ({
                 return (
                   <div
                     key={item._id}
+                    data-chat-assignment={item._id}
                     className={`rounded-2xl border transition-all duration-200 ${
                       isExpanded
                         ? isOverdue
@@ -445,7 +454,7 @@ const ChatRightSidebar = ({
                           </p>
                         )}
                         
-                        {/* Overdue: extend the deadline, answer an extension, or cancel for a refund */}
+                        {/* Overdue: ask for or give more time, answer a request, or cancel for a refund */}
                         {isOverdue && (
                           <OverdueBanner
                             compact
@@ -454,6 +463,7 @@ const ChatRightSidebar = ({
                             isTutor={isItemTutor}
                             currentUserId={String(currentUserId || '')}
                             onRefetch={refetchAssignments}
+                            otherPartyName={otherParticipant?.name}
                           />
                         )}
 

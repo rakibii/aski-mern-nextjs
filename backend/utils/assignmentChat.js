@@ -190,4 +190,84 @@ export const openChatAfterPayment = async ({ assignment, app, deps = {} } = {}) 
   return String(chatId);
 };
 
+/**
+ * Post an automatic notice from Aski (a system message with no sender) in the
+ * chat between the assignment's student and tutor, such as "Rashed asked for
+ * 2 more days". `texts` holds one text for the student, one for the tutor and
+ * a neutral `content`. The person whose action it reports (`actorId`) has it
+ * marked as read. Nothing is posted when the pair has no chat yet (work that
+ * isn't paid has none). Returns the message, or null.
+ */
+export const postAssignmentChatNotice = async ({ assignment, kind, texts, actorId, app, deps = {} } = {}) => {
+  const Chat = deps.ChatModel || ChatModel;
+  const Message = deps.MessageModel || MessageModel;
+
+  const assignmentId = idOf(assignment?._id);
+  const studentId = idOf(assignment?.student);
+  const tutorId = idOf(assignment?.assignedTutor);
+  if (!assignmentId || !studentId || !tutorId || !texts) return null;
+
+  const pair = { $all: [studentId, tutorId] };
+  let chat = null;
+  if (assignment.chatId && mongoose.Types.ObjectId.isValid(String(idOf(assignment.chatId)))) {
+    chat = await Chat.findOne({
+      _id: idOf(assignment.chatId),
+      'participants.user': pair,
+      isActive: true,
+    }).lean();
+  }
+  if (!chat) {
+    chat = await Chat.findOne({ type: 'direct', 'participants.user': pair, isActive: true }).lean();
+  }
+  if (!chat) return null;
+
+  const created = await Message.create({
+    chat: chat._id,
+    type: 'system',
+    content: texts.content,
+    meta: {
+      kind,
+      automatic: true,
+      // The bell already tells the other person (a notification of its own),
+      // so the chat doesn't pop up a second "Message from Aski" for it.
+      silent: true,
+      assignmentId: String(assignmentId),
+      studentId: String(studentId),
+      tutorId: String(tutorId),
+      text: { student: texts.student, tutor: texts.tutor },
+    },
+    readBy: actorId ? [{ user: idOf(actorId), readAt: new Date() }] : [],
+  });
+  const message = typeof created.toObject === 'function' ? created.toObject() : created;
+  message.sender = null;
+
+  await Chat.updateOne(
+    { _id: chat._id },
+    {
+      $set: { lastMessage: message._id, lastActivity: message.createdAt || new Date() },
+      $unset: { hiddenFor: '' },
+    }
+  );
+
+  const socketManager = app?.get?.('socketManager');
+  if (socketManager) {
+    try {
+      const members = [String(studentId), String(tutorId)];
+      socketManager.addUsersToChat(chat._id, members);
+      socketManager.sendToChat(chat._id, 'new_message', { message, chatId: String(chat._id) });
+      members.forEach((userId) =>
+        socketManager.emitToUser(userId, 'chat_updated', {
+          chatId: String(chat._id),
+          assignmentId: String(assignmentId),
+          type: 'chat_updated',
+        })
+      );
+    } catch (error) {
+      console.error('Assignment chat notice live update error:', error?.message || error);
+    }
+  }
+
+  return message;
+};
+
 export default openChatAfterPayment;

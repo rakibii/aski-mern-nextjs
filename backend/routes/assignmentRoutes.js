@@ -70,11 +70,14 @@ router.post('/:id/request-revision', AssignmentController.requestRevision);
 router.post('/:id/feedback', AssignmentController.submitFeedback);
 
 // Overdue handling routes
-// Request deadline extension (tutor or student)
+// Tutor asks the student for more time
 router.post('/:id/request-extension', requireFeature('deadlineExtensions'), AssignmentController.requestExtension);
 
-// Approve or reject deadline extension (the other party)
+// Student approves or declines the tutor's request
 router.post('/:id/respond-extension', AssignmentController.respondToExtension);
+
+// Student gives the tutor extra time (with or without a request)
+router.post('/:id/grant-extension', requireFeature('deadlineExtensions'), AssignmentController.grantExtension);
 
 // Cancel overdue assignment and process refund (student)
 router.post('/:id/cancel-overdue', AssignmentController.cancelOverdueAssignment);

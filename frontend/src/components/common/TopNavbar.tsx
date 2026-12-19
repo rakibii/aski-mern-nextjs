@@ -14,7 +14,7 @@ import { notificationsApi } from '@/lib/services/notifications';
 import { useAppDispatch } from '@/lib/hooks';
 import { openModal } from '@/lib/features/ui/uiSlice';
 import { useSocket } from '@/lib/hooks/useSocket';
-import { useGetUnreadCountQuery } from '@/lib/services/chat';
+import { chatApi, useGetUnreadCountQuery } from '@/lib/services/chat';
 import { getOpenChatId } from '@/lib/chat/openChat';
 import { toast } from 'sonner';
 import Link from 'next/link';
@@ -128,6 +128,7 @@ const TopNavbar = ({
       dispatch(assignmentsApi.util.invalidateTags(['Assignment', 'Assignments']));
       dispatch(proposalsApi.util.invalidateTags(['Proposal', 'Proposals']));
       dispatch(submissionsApi.util.invalidateTags(['Submission', 'Submissions']));
+      dispatch(chatApi.util.invalidateTags(['ChatAssignments']));
     },
     onMessageReceived: (payload) => {
       if (!user) return;
@@ -141,6 +142,10 @@ const TopNavbar = ({
       // Already looking at this chat: no pop-up needed
       const isVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
       if (getOpenChatId() === chatId && isVisible) return;
+
+      // Notices that come with a bell notification of their own (such as a
+      // request for more time) don't pop up a second time.
+      if (isSystemMessage(message) && message?.meta?.silent) return;
 
       const text = messageTextFor(message, user._id).trim();
       const preview = text
@@ -231,12 +236,15 @@ const TopNavbar = ({
           ])
         );
         dispatch(submissionsApi.util.invalidateTags(['Submissions']));
+        // The chat's side panel lists the pair's work (overdue, extra time)
+        dispatch(chatApi.util.invalidateTags(['ChatAssignments']));
       }
     },
     onChatUpdated: (payload) => {
       if (!payload) return;
       const assignmentId = payload.assignmentId;
       if (!assignmentId) return;
+      dispatch(chatApi.util.invalidateTags(['ChatAssignments']));
       dispatch(
         assignmentsApi.util.invalidateTags([
           { type: 'Assignment', id: assignmentId },

@@ -30,7 +30,18 @@ import {
   verifyUddoktaPayment,
 } from "../utils/uddoktaPay.js";
 import { effectiveRoles } from '../utils/authSide.js';
-import { openChatAfterPayment } from '../utils/assignmentChat.js';
+import { openChatAfterPayment, postAssignmentChatNotice } from '../utils/assignmentChat.js';
+import {
+  EXTENDABLE_STATUSES,
+  EXTENSION_MAX_HOURS,
+  EXTENSION_MIN_HOURS,
+  EXTENSION_NOTICE_KINDS,
+  applyExtension,
+  buildExtensionNotice,
+  extendedDeadline,
+  moreTimeLabel,
+  parseExtensionHours,
+} from '../utils/deadlineExtension.js';
 import { completeOfferAfterPayment } from '../utils/customOfferPayment.js';
 
 const parseNumber = (value, fallback = 0) => {
@@ -2726,7 +2737,8 @@ class AssignmentController {
 
   /**
    * POST /:id/request-extension
-   * Tutor (or student) requests more time.
+   * The tutor asks the student for more time. The student then approves it,
+   * gives a different amount of time, or declines (respond / grant below).
    */
   static requestExtension = async (req, res) => {
     try {
@@ -2738,11 +2750,19 @@ class AssignmentController {
         return res.status(400).json({ status: 'failed', message: 'Invalid assignment ID' });
       }
 
-      const hours = Number(extensionHours);
-      if (!Number.isFinite(hours) || hours < 1 || hours > 168) {
+      const hours = parseExtensionHours(extensionHours);
+      if (!hours) {
         return res.status(400).json({
           status: 'failed',
-          message: 'Extension must be between 1 and 168 hours (7 days)',
+          message: `Extra time must be between ${EXTENSION_MIN_HOURS} and ${EXTENSION_MAX_HOURS} hours (7 days)`,
+        });
+      }
+
+      const cleanReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+      if (!cleanReason) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'Please tell the student why you need more time',
         });
       }
 
@@ -2751,67 +2771,86 @@ class AssignmentController {
         return res.status(404).json({ status: 'failed', message: 'Assignment not found' });
       }
 
-      if (!['overdue', 'in_progress', 'submission_pending', 'revision_requested'].includes(assignment.status)) {
-        return res.status(400).json({
-          status: 'failed',
-          message: 'Extension can only be requested for active or overdue assignments',
-        });
-      }
-
-      // Only the assigned tutor or the student can request
       const isAssignedTutor =
         assignment.assignedTutor && assignment.assignedTutor.toString() === userId.toString();
       const isStudent = assignment.student.toString() === userId.toString();
 
-      if (!isAssignedTutor && !isStudent) {
-        return res.status(403).json({ status: 'failed', message: 'Access denied' });
+      if (!isAssignedTutor) {
+        return res.status(403).json({
+          status: 'failed',
+          message: isStudent
+            ? 'Students give extra time directly instead of requesting it'
+            : 'Access denied',
+        });
+      }
+
+      if (!EXTENDABLE_STATUSES.includes(assignment.status)) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'More time can only be requested for active or overdue assignments',
+        });
       }
 
       // Prevent duplicate pending requests
       if (assignment.overdueExtension?.status === 'pending') {
         return res.status(400).json({
           status: 'failed',
-          message: 'An extension request is already pending',
+          message: 'A request for more time is already waiting for the student',
         });
       }
 
-      const extensionBase = Math.max(assignment.deadline?.getTime() || 0, Date.now());
-      const newDeadline = new Date(extensionBase + hours * 60 * 60 * 1000);
-
+      const now = new Date();
       assignment.overdueExtension = {
         requestedBy: userId,
-        requestedAt: new Date(),
+        requestedAt: now,
         extensionHours: hours,
-        reason: (reason || '').trim().slice(0, 500),
+        reason: cleanReason,
         status: 'pending',
         respondedAt: null,
-        newDeadline,
+        // What the deadline would be if approved now; the real one is worked
+        // out when the student approves, so the tutor gets the full time.
+        newDeadline: extendedDeadline(assignment.deadline, hours, now),
+        grantedBy: null,
+        grantedHours: null,
       };
       await assignment.save();
 
-      // Notify the other party
-      const recipientId = isAssignedTutor ? assignment.student : assignment.assignedTutor;
-      if (recipientId) {
-        const requesterName = req.user?.name || (isAssignedTutor ? 'Your tutor' : 'The student');
-        const notification = await NotificationModel.create({
-          user: recipientId,
-          side: isAssignedTutor ? "student" : "tutor",
-          type: 'extension_requested',
-          title: 'Deadline extension requested',
-          message: `${requesterName} requested a ${hours}h extension for "${assignment.title}".`,
-          link: `/user/assignments/view-details/${assignment._id}`,
-          data: { assignmentId: assignment._id },
-        });
+      const student = await UserModel.findById(assignment.student).select('name').lean();
+      const tutorName = req.user?.name || 'Your tutor';
+      const more = moreTimeLabel(hours);
 
-        const socketManager = req.app.get('socketManager');
-        if (socketManager) {
-          socketManager.emitToUser(String(recipientId), 'notification', { notification });
-        }
+      const notification = await NotificationModel.create({
+        user: assignment.student,
+        side: 'student',
+        type: 'extension_requested',
+        title: 'Tutor asked for more time',
+        message: `${tutorName} asked for ${more} to finish "${assignment.title}". You can approve it, give a different time, or decline.`,
+        link: `/user/assignments/view-details/${assignment._id}`,
+        data: { assignmentId: assignment._id },
+      });
+
+      const socketManager = req.app.get('socketManager');
+      if (socketManager) {
+        socketManager.emitToUser(String(assignment.student), 'notification', { notification });
       }
+
+      await postAssignmentChatNotice({
+        assignment,
+        kind: EXTENSION_NOTICE_KINDS.requested,
+        texts: buildExtensionNotice({
+          kind: EXTENSION_NOTICE_KINDS.requested,
+          studentName: student?.name,
+          tutorName,
+          assignmentTitle: assignment.title,
+          hours,
+        }),
+        actorId: userId,
+        app: req.app,
+      }).catch((error) => console.error('Extension chat notice error:', error?.message || error));
 
       return res.status(200).json({
         status: 'success',
-        message: 'Extension request submitted',
+        message: 'Request for more time sent',
         data: assignment,
       });
     } catch (error) {
@@ -2822,7 +2861,7 @@ class AssignmentController {
 
   /**
    * POST /:id/respond-extension
-   * The other party approves or rejects the extension.
+   * The other party (the student, for a tutor's request) approves or declines.
    */
   static respondToExtension = async (req, res) => {
     try {
@@ -2864,17 +2903,14 @@ class AssignmentController {
         return res.status(403).json({ status: 'failed', message: 'Access denied' });
       }
 
-      if (action === 'approve') {
-        assignment.deadline = assignment.overdueExtension.newDeadline;
-        assignment.overdueExtension.status = 'approved';
-        assignment.overdueExtension.respondedAt = new Date();
+      const hours = Number(assignment.overdueExtension.extensionHours) || 0;
+      const requestedByTutor =
+        Boolean(requestedBy) &&
+        Boolean(assignment.assignedTutor) &&
+        requestedBy === assignment.assignedTutor.toString();
 
-        // If the assignment was overdue, move it back to in_progress
-        if (assignment.status === 'overdue') {
-          assignment.status = assignment.paymentStatus === 'paid' ? 'in_progress' : 'proposal_accepted';
-          assignment.overdueMarkedAt = null;
-          assignment.gracePeriodEndsAt = null;
-        }
+      if (action === 'approve') {
+        applyExtension(assignment, { hours, grantedBy: userId });
       } else {
         assignment.overdueExtension.status = 'rejected';
         assignment.overdueExtension.respondedAt = new Date();
@@ -2884,17 +2920,18 @@ class AssignmentController {
 
       // Notify the requester
       const recipientId = assignment.overdueExtension.requestedBy;
+      const responderName = req.user?.name || 'User';
       if (recipientId) {
-        const responderName = req.user?.name || 'User';
+        const more = moreTimeLabel(hours);
         const notification = await NotificationModel.create({
           user: recipientId,
-          side: String(recipientId) === String(assignment.assignedTutor?._id || assignment.assignedTutor) ? "tutor" : "student",
+          side: requestedByTutor ? 'tutor' : 'student',
           type: 'extension_response',
-          title: action === 'approve' ? 'Extension approved' : 'Extension rejected',
+          title: action === 'approve' ? 'More time approved' : 'More time declined',
           message:
             action === 'approve'
-              ? `${responderName} approved the deadline extension for "${assignment.title}". New deadline: ${assignment.deadline.toLocaleDateString()}.`
-              : `${responderName} rejected the deadline extension for "${assignment.title}".`,
+              ? `${responderName} approved ${more} for "${assignment.title}". The new deadline is on the assignment page.`
+              : `${responderName} declined your request for more time on "${assignment.title}". Please submit as soon as you can.`,
           link: `/user/assignments/view-details/${assignment._id}`,
           data: { assignmentId: assignment._id },
         });
@@ -2905,14 +2942,131 @@ class AssignmentController {
         }
       }
 
+      // Older requests made by students have no chat notice.
+      if (requestedByTutor) {
+        const tutor = await UserModel.findById(assignment.assignedTutor).select('name').lean();
+        const kind =
+          action === 'approve' ? EXTENSION_NOTICE_KINDS.approved : EXTENSION_NOTICE_KINDS.declined;
+        await postAssignmentChatNotice({
+          assignment,
+          kind,
+          texts: buildExtensionNotice({
+            kind,
+            studentName: responderName,
+            tutorName: tutor?.name,
+            assignmentTitle: assignment.title,
+            hours,
+          }),
+          actorId: userId,
+          app: req.app,
+        }).catch((error) => console.error('Extension chat notice error:', error?.message || error));
+      }
+
       return res.status(200).json({
         status: 'success',
-        message: action === 'approve' ? 'Extension approved' : 'Extension rejected',
+        message: action === 'approve' ? 'Extra time approved' : 'Request declined',
         data: assignment,
       });
     } catch (error) {
       console.error('Respond to extension error:', error);
       return res.status(500).json({ status: 'failed', message: 'Unable to process extension response' });
+    }
+  };
+
+  /**
+   * POST /:id/grant-extension
+   * The student gives the tutor extra time: without being asked, or as a
+   * different amount than the tutor asked for (which answers that request).
+   */
+  static grantExtension = async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { extensionHours } = req.body;
+      const userId = req.user._id;
+
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ status: 'failed', message: 'Invalid assignment ID' });
+      }
+
+      const hours = parseExtensionHours(extensionHours);
+      if (!hours) {
+        return res.status(400).json({
+          status: 'failed',
+          message: `Extra time must be between ${EXTENSION_MIN_HOURS} and ${EXTENSION_MAX_HOURS} hours (7 days)`,
+        });
+      }
+
+      const assignment = await AssignmentModel.findById(id);
+      if (!assignment) {
+        return res.status(404).json({ status: 'failed', message: 'Assignment not found' });
+      }
+
+      if (assignment.student.toString() !== userId.toString()) {
+        return res.status(403).json({
+          status: 'failed',
+          message: 'Only the student can give extra time',
+        });
+      }
+
+      if (!assignment.assignedTutor) {
+        return res.status(400).json({ status: 'failed', message: 'This assignment has no tutor yet' });
+      }
+
+      if (!EXTENDABLE_STATUSES.includes(assignment.status)) {
+        return res.status(400).json({
+          status: 'failed',
+          message: 'Extra time can only be given on active or overdue assignments',
+        });
+      }
+
+      const answeredTutorRequest =
+        assignment.overdueExtension?.status === 'pending' &&
+        String(assignment.overdueExtension.requestedBy || '') === assignment.assignedTutor.toString();
+
+      applyExtension(assignment, { hours, grantedBy: userId });
+      await assignment.save();
+
+      const studentName = req.user?.name || 'Your student';
+      const more = moreTimeLabel(hours);
+
+      const notification = await NotificationModel.create({
+        user: assignment.assignedTutor,
+        side: 'tutor',
+        type: 'extension_granted',
+        title: 'You got more time',
+        message: `${studentName} gave you ${more} to finish "${assignment.title}". The new deadline is on the assignment page.`,
+        link: `/user/assignments/view-details/${assignment._id}`,
+        data: { assignmentId: assignment._id },
+      });
+
+      const socketManager = req.app.get('socketManager');
+      if (socketManager) {
+        socketManager.emitToUser(String(assignment.assignedTutor), 'notification', { notification });
+      }
+
+      const tutor = await UserModel.findById(assignment.assignedTutor).select('name').lean();
+      await postAssignmentChatNotice({
+        assignment,
+        kind: EXTENSION_NOTICE_KINDS.granted,
+        texts: buildExtensionNotice({
+          kind: EXTENSION_NOTICE_KINDS.granted,
+          studentName,
+          tutorName: tutor?.name,
+          assignmentTitle: assignment.title,
+          hours,
+        }),
+        actorId: userId,
+        app: req.app,
+      }).catch((error) => console.error('Extension chat notice error:', error?.message || error));
+
+      return res.status(200).json({
+        status: 'success',
+        message: answeredTutorRequest ? 'Extra time given (request answered)' : 'Extra time given',
+        data: assignment,
+      });
+    } catch (error) {
+      console.error('Grant extension error:', error);
+      return res.status(500).json({ status: 'failed', message: 'Unable to give extra time' });
     }
   };
 

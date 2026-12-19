@@ -141,6 +141,19 @@ const assignmentSchema = new mongoose.Schema({
     newDeadline: {
       type: Date,
       default: null
+    },
+    // Who gave the extra time (the student, approving the tutor's request or
+    // giving time without one) and how much they gave, which can differ from
+    // what the tutor asked for.
+    grantedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'user',
+      default: null
+    },
+    grantedHours: {
+      type: Number,
+      min: 1,
+      default: null
     }
   },
   
