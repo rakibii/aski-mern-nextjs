@@ -3,6 +3,8 @@ import { useFormik } from 'formik';
 import { changePasswordSchema } from '@/validation/schemas';
 import { useChangePasswordMutation } from '@/lib/services/auth';
 import { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, KeyRound } from 'lucide-react';
 
 const initialValues = {
   current_password: '',
@@ -44,13 +46,28 @@ const ChangePassword = () => {
     },
   });
 
+  const inputClass =
+    'w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15';
+
   return (
-    <div className="flex items-start justify-center pt-10 h-full">
-      <div className="w-full max-w-md p-8 bg-white rounded-lg shadow-lg">
-        <h2 className="text-2xl font-bold mb-6 text-center">Change Password</h2>
+    <div className="mx-auto w-full max-w-md px-4 py-6 sm:py-10">
+      <Link
+        href="/user/profile"
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 transition-colors hover:text-primary-700"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to profile
+      </Link>
+      <div className="w-full rounded-2xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="rounded-xl bg-primary-50 p-2.5 text-primary-600">
+            <KeyRound className="h-5 w-5" />
+          </div>
+          <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">Change Password</h1>
+        </div>
         <form onSubmit={handleSubmit}>
           <div className="mb-4">
-            <label htmlFor="current_password" className="block font-medium mb-2">
+            <label htmlFor="current_password" className="mb-2 block text-sm font-medium text-gray-900">
               Current Password
             </label>
             <input
@@ -60,19 +77,19 @@ const ChangePassword = () => {
               autoComplete="current-password"
               value={values.current_password}
               onChange={handleChange}
-              className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2"
+              className={inputClass}
               placeholder="Enter your current password"
             />
-            <p className="text-xs text-gray-500 px-2 mt-1">
+            <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
               Signed up with Google? Leave this empty, sign out and sign in again with Google, then
               change your password within 10 minutes.
             </p>
             {errors.current_password && (
-              <div className="text-sm text-red-500 px-2">{errors.current_password}</div>
+              <div className="mt-1 text-sm text-red-500">{errors.current_password}</div>
             )}
           </div>
           <div className="mb-4">
-            <label htmlFor="password" className="block font-medium mb-2">
+            <label htmlFor="password" className="mb-2 block text-sm font-medium text-gray-900">
               New Password
             </label>
             <input
@@ -82,13 +99,16 @@ const ChangePassword = () => {
               autoComplete="new-password"
               value={values.password}
               onChange={handleChange}
-              className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2"
+              className={inputClass}
               placeholder="Enter your new password"
             />
-            {errors.password && <div className="text-sm text-red-500 px-2">{errors.password}</div>}
+            {errors.password && <div className="mt-1 text-sm text-red-500">{errors.password}</div>}
           </div>
           <div className="mb-6">
-            <label htmlFor="password_confirmation" className="block font-medium mb-2">
+            <label
+              htmlFor="password_confirmation"
+              className="mb-2 block text-sm font-medium text-gray-900"
+            >
               Confirm New Password
             </label>
             <input
@@ -98,28 +118,28 @@ const ChangePassword = () => {
               autoComplete="new-password"
               value={values.password_confirmation}
               onChange={handleChange}
-              className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 p-2"
+              className={inputClass}
               placeholder="Confirm your new password"
             />
             {errors.password_confirmation && (
-              <div className="text-sm text-red-500 px-2">{errors.password_confirmation}</div>
+              <div className="mt-1 text-sm text-red-500">{errors.password_confirmation}</div>
             )}
           </div>
           <button
             type="submit"
-            className="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-medium py-2 px-4 rounded-md focus:outline-none focus:ring focus:ring-indigo-200 focus:ring-opacity-50 disabled:bg-gray-400"
+            className="w-full rounded-xl bg-primary-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-500/20 disabled:opacity-60"
             disabled={loading}
           >
-            Change Password
+            {loading ? 'Changing…' : 'Change Password'}
           </button>
         </form>
         {serverSuccessMessage && (
-          <div className="text-sm text-primary-500 font-semibold px-2 text-center">
+          <div className="mt-4 rounded-xl border border-green-100 bg-green-50 p-3 text-center text-sm font-medium text-green-700">
             {serverSuccessMessage}
           </div>
         )}
         {serverErrorMessage && (
-          <div className="text-sm text-red-500 font-semibold px-2 text-center">
+          <div className="mt-4 rounded-xl border border-red-100 bg-red-50 p-3 text-center text-sm font-medium text-red-600">
             {serverErrorMessage}
           </div>
         )}
