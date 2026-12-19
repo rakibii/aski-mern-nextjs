@@ -128,6 +128,8 @@ export interface Assignment {
     status?: 'pending' | 'approved' | 'rejected' | null;
     respondedAt?: string;
     newDeadline?: string;
+    grantedBy?: string;
+    grantedHours?: number;
   };
 }
 

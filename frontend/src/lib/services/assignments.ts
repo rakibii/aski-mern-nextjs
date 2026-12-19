@@ -159,7 +159,7 @@ export const assignmentsApi = createApi({
       invalidatesTags: (result, error, { id }) => [{ type: 'Assignment', id }, 'Assignments'],
     }),
 
-    // Request deadline extension (tutor or student)
+    // Tutor asks the student for more time
     requestExtension: builder.mutation<
       AssignmentResponse,
       { id: string; extensionHours: number; reason: string }
@@ -172,7 +172,17 @@ export const assignmentsApi = createApi({
       invalidatesTags: (result, error, { id }) => [{ type: 'Assignment', id }, 'Assignments'],
     }),
 
-    // Respond to deadline extension (approve or reject)
+    // Student gives the tutor extra time (with or without a request)
+    grantExtension: builder.mutation<AssignmentResponse, { id: string; extensionHours: number }>({
+      query: ({ id, extensionHours }) => ({
+        url: `/${id}/grant-extension`,
+        method: 'POST',
+        body: { extensionHours },
+      }),
+      invalidatesTags: (result, error, { id }) => [{ type: 'Assignment', id }, 'Assignments'],
+    }),
+
+    // Student approves or declines the tutor's request for more time
     respondToExtension: builder.mutation<
       AssignmentResponse,
       { id: string; action: 'approve' | 'reject' }
@@ -232,6 +242,7 @@ export const {
   useProcessPaymentMutation,
   useRequestRevisionMutation,
   useRequestExtensionMutation,
+  useGrantExtensionMutation,
   useRespondToExtensionMutation,
   useCancelOverdueAssignmentMutation,
   useGetAssignmentStatsQuery,

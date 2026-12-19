@@ -21,7 +21,7 @@ export const chatApi = createApi({
     baseUrl: chatApiServiceBaseUrl,
     credentials: 'include',
   }),
-  tagTypes: ['Chat', 'Message', 'User', 'ChatUnread'],
+  tagTypes: ['Chat', 'Message', 'User', 'ChatUnread', 'ChatAssignments'],
   endpoints: (builder) => ({
     // Get user's chats
     getUserChats: builder.query<ChatResponse, { page?: number; limit?: number }>({
@@ -179,7 +179,9 @@ export const chatApi = createApi({
         url: `${chatId}/assignments`,
         method: 'GET',
       }),
-      providesTags: ['Chat'],
+      // Also refreshed when an assignment changes elsewhere (TopNavbar), so
+      // the chat's side panel shows a new request for more time right away.
+      providesTags: ['Chat', 'ChatAssignments'],
     }),
   }),
 });

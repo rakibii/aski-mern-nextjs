@@ -91,7 +91,7 @@ const markOverdueAssignments = async (socketManager) => {
           side: "student",
           type: 'assignment_overdue',
           title: 'Assignment overdue',
-          message: `Your assignment "${assignment.title}" is past its deadline. You can extend the deadline or cancel for a refund.`,
+          message: `Your assignment "${assignment.title}" is past its deadline. You can give your tutor more time or cancel for a refund.`,
           link: `/user/assignments/view-details/${assignment._id}`,
           data: { assignmentId: assignment._id },
         });

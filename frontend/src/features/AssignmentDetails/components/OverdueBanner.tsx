@@ -4,14 +4,16 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Clock,
-  RefreshCcw,
   XCircle,
   CheckCircle,
   Send,
   Hourglass,
+  CalendarPlus,
+  TimerReset,
 } from 'lucide-react';
 import {
   useRequestExtensionMutation,
+  useGrantExtensionMutation,
   useRespondToExtensionMutation,
   useCancelOverdueAssignmentMutation,
 } from '@/lib/services/assignments';
@@ -27,6 +29,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import {
+  EXTRA_TIME_OPTIONS,
+  durationLabel,
+  moreTimeLabel,
+  extendedDeadline,
+  idOf,
+  firstNameOf,
+} from '../extraTime';
 
 interface OverdueBannerProps {
   assignment: any;
@@ -36,8 +46,28 @@ interface OverdueBannerProps {
   onRefetch: () => void;
   /** Smaller layout for the chat's side panel; the actions are the same. */
   compact?: boolean;
+  /** The other person's name when the assignment doesn't carry it (chat). */
+  otherPartyName?: string;
 }
 
+const formatDeadline = (date: Date) =>
+  date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+const fieldClass =
+  'w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none';
+
+/**
+ * Overdue work, on the assignment page and in the chat's side panel. The tutor
+ * can ask for more time; the student can approve it, give a different amount,
+ * decline, give extra time without being asked, or cancel for a refund once
+ * the grace period is over.
+ */
 const OverdueBanner = ({
   assignment,
   isStudent,
@@ -45,23 +75,39 @@ const OverdueBanner = ({
   currentUserId,
   onRefetch,
   compact = false,
+  otherPartyName,
 }: OverdueBannerProps) => {
-  const [showExtensionForm, setShowExtensionForm] = useState(false);
   const { features } = useFeatureFlags();
-  const [extensionHours, setExtensionHours] = useState(24);
-  const [extensionReason, setExtensionReason] = useState('');
+  const extensionsOn = Boolean(features.deadlineExtensions);
+
+  // Tutor: "Ask for more time" form. Student: "Give extra time" form.
+  const [showRequestForm, setShowRequestForm] = useState(false);
+  const [showGiveForm, setShowGiveForm] = useState(false);
+  const [requestHours, setRequestHours] = useState(24);
+  const [requestReason, setRequestReason] = useState('');
+  const [giveHours, setGiveHours] = useState(24);
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
 
-  const [requestExtension, { isLoading: isExtending }] = useRequestExtensionMutation();
+  const [requestExtension, { isLoading: isRequesting }] = useRequestExtensionMutation();
+  const [grantExtension, { isLoading: isGiving }] = useGrantExtensionMutation();
   const [respondToExtension, { isLoading: isResponding }] = useRespondToExtensionMutation();
   const [cancelOverdue, { isLoading: isCancelling }] = useCancelOverdueAssignmentMutation();
 
   const extensionRequest = assignment.overdueExtension;
   const hasPendingExtension = extensionRequest?.status === 'pending';
-  const extensionRequestedByMe = extensionRequest?.requestedBy === currentUserId;
-  const canRespondToExtension = hasPendingExtension && !extensionRequestedByMe;
+  const requestedById = idOf(extensionRequest?.requestedBy);
+  const extensionRequestedByMe = Boolean(currentUserId) && requestedById === String(currentUserId);
+  const canRespondToExtension = hasPendingExtension && !extensionRequestedByMe && (isStudent || isTutor);
+  const requestedHours = Number(extensionRequest?.extensionHours) || 0;
+  const lastRequestDeclined = extensionRequest?.status === 'rejected';
 
-  // Calculate grace period info
+  const otherFirstName = firstNameOf({ name: otherPartyName });
+  const tutorName = firstNameOf(assignment.assignedTutor) || (isStudent ? otherFirstName : '');
+  const studentName = firstNameOf(assignment.student) || (isTutor ? otherFirstName : '');
+  const tutorLabel = tutorName || 'Your tutor';
+  const studentLabel = studentName || 'the student';
+
+  // Grace period: the student may cancel for a refund once it is over.
   const now = new Date();
   const gracePeriodEnd = assignment.gracePeriodEndsAt
     ? new Date(assignment.gracePeriodEndsAt)
@@ -73,32 +119,43 @@ const OverdueBanner = ({
   const graceRemainingHours = Math.ceil(graceRemainingMs / (60 * 60 * 1000));
 
   const handleRequestExtension = async () => {
-    if (!extensionReason.trim()) {
-      toast.error('Please provide a reason for the extension');
+    if (!requestReason.trim()) {
+      toast.error('Please tell the student why you need more time');
       return;
     }
     try {
       await requestExtension({
         id: assignment._id,
-        extensionHours,
-        reason: extensionReason,
+        extensionHours: requestHours,
+        reason: requestReason.trim(),
       }).unwrap();
-      toast.success('Extension request sent');
-      setShowExtensionForm(false);
-      setExtensionReason('');
+      toast.success('Request sent to the student');
+      setShowRequestForm(false);
+      setRequestReason('');
       onRefetch();
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to request extension');
+      toast.error(err?.data?.message || 'Could not send your request');
+    }
+  };
+
+  const handleGiveTime = async () => {
+    try {
+      await grantExtension({ id: assignment._id, extensionHours: giveHours }).unwrap();
+      toast.success(`You gave ${tutorName || 'your tutor'} ${moreTimeLabel(giveHours)}`);
+      setShowGiveForm(false);
+      onRefetch();
+    } catch (err: any) {
+      toast.error(err?.data?.message || 'Could not give extra time');
     }
   };
 
   const handleRespondExtension = async (action: 'approve' | 'reject') => {
     try {
       await respondToExtension({ id: assignment._id, action }).unwrap();
-      toast.success(action === 'approve' ? 'Extension approved' : 'Extension rejected');
+      toast.success(action === 'approve' ? 'Extra time approved' : 'Request declined');
       onRefetch();
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to respond to extension');
+      toast.error(err?.data?.message || 'Could not answer the request');
     }
   };
 
@@ -116,9 +173,22 @@ const OverdueBanner = ({
 
   if (assignment.status !== 'overdue') return null;
 
+  const buttonSize = compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm';
+  const smallButtonSize = compact ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-xs';
+  const cardSpacing = compact ? 'mt-3 p-3' : 'mt-4 p-4';
+
+  // A student answering the tutor's request sees what approving it now gives.
+  const deadlineIfApproved =
+    canRespondToExtension && requestedHours > 0
+      ? extendedDeadline(assignment.deadline, requestedHours, now)
+      : null;
+  const deadlineIfGiven = extendedDeadline(assignment.deadline, giveHours, now);
+
+  const showTutorAsk = isTutor && extensionsOn && !hasPendingExtension && !showRequestForm;
+  const showStudentGive = isStudent && extensionsOn && !hasPendingExtension && !showGiveForm;
+
   return (
     <>
-      {/* Main Overdue Alert */}
       <div
         className={
           compact
@@ -144,11 +214,14 @@ const OverdueBanner = ({
             <p className={`text-red-700 leading-relaxed ${compact ? 'text-xs' : 'text-sm'}`}>
               This assignment has passed its deadline.{' '}
               {isStudent
-                ? 'You can extend the deadline or cancel for a refund.'
-                : 'Please submit your work as soon as possible to avoid cancellation.'}
+                ? extensionsOn
+                  ? 'You can give your tutor more time or cancel for a refund.'
+                  : 'You can cancel for a refund.'
+                : extensionsOn
+                  ? 'Ask the student for more time, or submit your work as soon as you can.'
+                  : 'Please submit your work as soon as possible to avoid cancellation.'}
             </p>
 
-            {/* Grace period info for student */}
             {isStudent && !canCancelNow && (
               <div className="mt-3 flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                 <Hourglass className="w-3.5 h-3.5 shrink-0" />
@@ -161,102 +234,194 @@ const OverdueBanner = ({
           </div>
         </div>
 
-        {/* Pending Extension Request */}
-        {hasPendingExtension && (
-          <div className={`border border-blue-200 bg-blue-50 rounded-xl ${compact ? 'mt-3 p-3' : 'mt-4 p-4'}`}>
-            <div className="flex items-center gap-2 mb-2">
-              <Clock className="w-4 h-4 text-blue-600" />
-              <h4 className="text-sm font-bold text-blue-900">Extension Request Pending</h4>
+        {/* The tutor's request, for the student to answer */}
+        {canRespondToExtension && (
+          <div data-extension-request className={`border border-primary-100 bg-white rounded-xl shadow-sm ${cardSpacing}`}>
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50">
+                <Clock className="w-4 h-4 text-primary-600" />
+              </span>
+              <h4 className="text-sm font-bold text-gray-900">
+                {isStudent ? `${tutorLabel} is asking for more time` : 'The student is asking for more time'}
+              </h4>
             </div>
-            <p className="text-xs text-blue-700 mb-1">
-              <span className="font-medium">Requested:</span>{' '}
-              {extensionRequest.extensionHours}h extension
+            <p className={`mt-2 text-gray-900 ${compact ? 'text-sm' : 'text-base'} font-semibold`}>
+              {moreTimeLabel(requestedHours)}
             </p>
-            {extensionRequest.reason && (
-              <p className="text-xs text-blue-600 mb-3">
-                <span className="font-medium">Reason:</span> {extensionRequest.reason}
+            {extensionRequest?.reason && (
+              <p className="mt-1 text-xs text-gray-600 leading-relaxed break-words">
+                <span className="font-medium text-gray-700">Reason:</span> {extensionRequest.reason}
               </p>
             )}
-            <p className="text-xs text-blue-600 mb-3">
-              <span className="font-medium">New deadline:</span>{' '}
-              {new Date(extensionRequest.newDeadline).toLocaleString()}
-            </p>
-
-            {canRespondToExtension && (
-              <div className="flex gap-2">
-                <button
-                  onClick={() => handleRespondExtension('approve')}
-                  disabled={isResponding}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
-                >
-                  <CheckCircle className="w-3.5 h-3.5" />
-                  {isResponding ? 'Processing...' : 'Approve'}
-                </button>
-                <button
-                  onClick={() => handleRespondExtension('reject')}
-                  disabled={isResponding}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-white text-red-600 text-xs font-semibold rounded-lg border border-red-200 hover:bg-red-50 transition-colors disabled:opacity-50"
-                >
-                  <XCircle className="w-3.5 h-3.5" />
-                  Reject
-                </button>
-              </div>
-            )}
-
-            {extensionRequestedByMe && (
-              <p className="text-xs text-blue-500 italic">
-                Waiting for the other party to respond...
+            {deadlineIfApproved && (
+              <p className="mt-1 text-xs text-gray-500">
+                New deadline if you approve now:{' '}
+                <span className="font-medium text-gray-700">{formatDeadline(deadlineIfApproved)}</span>
               </p>
             )}
-          </div>
-        )}
 
-        {/* Resolved extension request info */}
-        {extensionRequest?.status === 'approved' && (
-          <div className="mt-4 border border-emerald-200 bg-emerald-50 rounded-xl p-3 flex items-center gap-2 text-xs text-emerald-700">
-            <CheckCircle className="w-4 h-4 shrink-0" />
-            Extension was approved. The deadline has been extended.
-          </div>
-        )}
-        {extensionRequest?.status === 'rejected' && (
-          <div className="mt-4 border border-red-200 bg-red-50 rounded-xl p-3 flex items-center gap-2 text-xs text-red-700">
-            <XCircle className="w-4 h-4 shrink-0" />
-            Extension request was rejected.
-          </div>
-        )}
-
-        {/* Action buttons */}
-        {!hasPendingExtension && (
-          <div className={`flex flex-wrap ${compact ? 'mt-3 gap-2' : 'mt-5 gap-3'}`}>
-            {/* Extension button — both tutor & student can request */}
-            {features.deadlineExtensions && (isStudent || isTutor) && !showExtensionForm && (
+            <div className={`flex flex-wrap gap-2 ${compact ? 'mt-3' : 'mt-4'}`}>
               <button
-                onClick={() => setShowExtensionForm(true)}
-                className={`flex items-center gap-2 bg-white text-gray-800 font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm ${
-                  compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm'
-                }`}
+                type="button"
+                onClick={() => handleRespondExtension('approve')}
+                disabled={isResponding || isGiving}
+                className={`flex items-center gap-1.5 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 ${smallButtonSize}`}
               >
-                <RefreshCcw className="w-4 h-4 text-blue-600" />
-                Request Extension
+                <CheckCircle className="w-3.5 h-3.5" />
+                {isResponding ? 'Saving...' : `Approve ${durationLabel(requestedHours)}`}
+              </button>
+              {isStudent && extensionsOn && !showGiveForm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGiveHours(requestedHours > 0 ? requestedHours : 24);
+                    setShowGiveForm(true);
+                  }}
+                  disabled={isResponding || isGiving}
+                  className={`flex items-center gap-1.5 bg-white text-gray-800 font-semibold rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50 ${smallButtonSize}`}
+                >
+                  <TimerReset className="w-3.5 h-3.5 text-primary-600" />
+                  Give a different time
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleRespondExtension('reject')}
+                disabled={isResponding || isGiving}
+                className={`flex items-center gap-1.5 bg-white text-red-600 font-semibold rounded-lg border border-red-200 hover:bg-red-50 transition-colors disabled:opacity-50 ${smallButtonSize}`}
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                Decline
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* My own request, waiting for an answer */}
+        {hasPendingExtension && extensionRequestedByMe && (
+          <div className={`border border-primary-100 bg-white rounded-xl ${cardSpacing}`}>
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50">
+                <Clock className="w-4 h-4 text-primary-600" />
+              </span>
+              <h4 className="text-sm font-bold text-gray-900">Request sent</h4>
+            </div>
+            <p className="mt-2 text-xs text-gray-600 leading-relaxed">
+              You asked for <span className="font-semibold text-gray-900">{moreTimeLabel(requestedHours)}</span>.{' '}
+              {isTutor
+                ? `Waiting for ${studentLabel} to approve it, give a different time, or decline.`
+                : 'Waiting for the tutor to answer.'}
+            </p>
+            {extensionRequest?.reason && (
+              <p className="mt-1 text-xs text-gray-500 break-words">
+                <span className="font-medium text-gray-600">Reason:</span> {extensionRequest.reason}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* The student said no to the tutor's last request */}
+        {isTutor && lastRequestDeclined && !hasPendingExtension && (
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-white/70 px-3 py-2 text-xs text-red-700">
+            <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span>
+              {studentName ? `${studentName} declined` : 'The student declined'} your last request for more time.
+              You can ask again with a reason, or submit your work now.
+            </span>
+          </div>
+        )}
+
+        {/* Student: give extra time (with or without the tutor asking) */}
+        {isStudent && extensionsOn && showGiveForm && (
+          <div className={`border border-gray-200 bg-white rounded-xl space-y-3 ${cardSpacing}`}>
+            <div>
+              <h4 className="text-sm font-bold text-gray-900">Give {tutorName || 'your tutor'} extra time</h4>
+              <p className="mt-0.5 text-xs text-gray-500">
+                The new deadline starts right away and the assignment goes back to In Progress.
+              </p>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-600 mb-1 block" htmlFor={`give-hours-${assignment._id}`}>
+                Extra time
+              </label>
+              <select
+                id={`give-hours-${assignment._id}`}
+                value={giveHours}
+                onChange={(e) => setGiveHours(Number(e.target.value))}
+                className={fieldClass}
+              >
+                {EXTRA_TIME_OPTIONS.map((hours) => (
+                  <option key={hours} value={hours}>
+                    {durationLabel(hours)}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-xs text-gray-500">
+                New deadline:{' '}
+                <span className="font-medium text-gray-700">{formatDeadline(deadlineIfGiven)}</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleGiveTime}
+                disabled={isGiving || isResponding}
+                className="flex items-center gap-1.5 px-4 py-2 bg-primary-600 text-white text-xs font-semibold rounded-lg hover:bg-primary-700 transition-colors disabled:opacity-50"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                {isGiving ? 'Saving...' : `Give ${durationLabel(giveHours)}`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGiveForm(false)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {/* Main actions */}
+        {(isStudent || (isTutor && !showRequestForm)) && (
+          <div className={`flex flex-wrap ${compact ? 'mt-3 gap-2' : 'mt-5 gap-3'}`}>
+            {showTutorAsk && (
+              <button
+                type="button"
+                onClick={() => setShowRequestForm(true)}
+                className={`flex items-center gap-2 bg-white text-gray-800 font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm ${buttonSize}`}
+              >
+                <Clock className="w-4 h-4 text-primary-600" />
+                Ask for more time
               </button>
             )}
 
-            {/* Student cancel */}
+            {showStudentGive && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGiveHours(24);
+                  setShowGiveForm(true);
+                }}
+                className={`flex items-center gap-2 bg-white text-gray-800 font-semibold rounded-xl border border-gray-200 hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm ${buttonSize}`}
+              >
+                <CalendarPlus className="w-4 h-4 text-primary-600" />
+                Give extra time
+              </button>
+            )}
+
             {isStudent && (
               <button
+                type="button"
                 onClick={() => setIsCancelDialogOpen(true)}
                 disabled={!canCancelNow}
-                className={`flex items-center gap-2 bg-red-600 text-white font-semibold rounded-xl hover:bg-red-700 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${
-                  compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm'
-                }`}
+                className={`flex items-center gap-2 bg-red-600 text-white font-semibold rounded-xl hover:bg-red-700 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed ${buttonSize}`}
               >
                 <XCircle className="w-4 h-4" />
                 {canCancelNow ? 'Cancel & Refund' : `Cancel in ${graceRemainingHours}h`}
               </button>
             )}
 
-            {/* Tutor submit late hint */}
-            {isTutor && (
+            {isTutor && !showRequestForm && (
               <div className="flex items-center gap-2 text-xs text-gray-500 bg-white/50 px-3 py-2 rounded-lg border border-gray-100">
                 <Send className="w-3.5 h-3.5 shrink-0" />
                 {compact
@@ -267,52 +432,61 @@ const OverdueBanner = ({
           </div>
         )}
 
-        {/* Extension Form */}
-        {features.deadlineExtensions && showExtensionForm && (
-          <div className={`border border-gray-200 bg-white rounded-xl space-y-3 ${compact ? 'mt-3 p-3' : 'mt-4 p-4'}`}>
-            <h4 className="text-sm font-bold text-gray-900">Request Deadline Extension</h4>
+        {/* Tutor: ask for more time */}
+        {isTutor && extensionsOn && showRequestForm && !hasPendingExtension && (
+          <div className={`border border-gray-200 bg-white rounded-xl space-y-3 ${cardSpacing}`}>
             <div>
-              <label className="text-xs font-medium text-gray-600 mb-1 block">
-                Extension Duration
+              <h4 className="text-sm font-bold text-gray-900">Ask for more time</h4>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {studentName || 'The student'} can approve it, give you a different time, or decline.
+              </p>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-600 mb-1 block" htmlFor={`ask-hours-${assignment._id}`}>
+                How much more time?
               </label>
               <select
-                value={extensionHours}
-                onChange={(e) => setExtensionHours(Number(e.target.value))}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none"
+                id={`ask-hours-${assignment._id}`}
+                value={requestHours}
+                onChange={(e) => setRequestHours(Number(e.target.value))}
+                className={fieldClass}
               >
-                <option value={12}>12 hours</option>
-                <option value={24}>24 hours (1 day)</option>
-                <option value={48}>48 hours (2 days)</option>
-                <option value={72}>72 hours (3 days)</option>
-                <option value={168}>168 hours (7 days)</option>
+                {EXTRA_TIME_OPTIONS.map((hours) => (
+                  <option key={hours} value={hours}>
+                    {durationLabel(hours)}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-gray-600 mb-1 block">
+              <label className="text-xs font-medium text-gray-600 mb-1 block" htmlFor={`ask-reason-${assignment._id}`}>
                 Reason <span className="text-red-500">*</span>
               </label>
               <textarea
-                value={extensionReason}
-                onChange={(e) => setExtensionReason(e.target.value)}
-                placeholder="Explain why you need more time..."
+                id={`ask-reason-${assignment._id}`}
+                value={requestReason}
+                onChange={(e) => setRequestReason(e.target.value)}
+                placeholder="Tell the student why you need more time..."
                 rows={3}
                 maxLength={500}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none resize-none"
+                className={`${fieldClass} resize-none`}
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
+                type="button"
                 onClick={handleRequestExtension}
-                disabled={isExtending || !extensionReason.trim()}
+                disabled={isRequesting || !requestReason.trim()}
                 className="flex items-center gap-1.5 px-4 py-2 bg-primary-600 text-white text-xs font-semibold rounded-lg hover:bg-primary-700 transition-colors disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
-                {isExtending ? 'Sending...' : 'Send Request'}
+                {isRequesting ? 'Sending...' : 'Send request'}
               </button>
               <button
+                type="button"
                 onClick={() => {
-                  setShowExtensionForm(false);
-                  setExtensionReason('');
+                  setShowRequestForm(false);
+                  setRequestReason('');
                 }}
                 className="px-4 py-2 text-xs font-semibold text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
               >
@@ -321,6 +495,7 @@ const OverdueBanner = ({
             </div>
           </div>
         )}
+
       </div>
 
       {/* Cancel confirmation dialog */}
