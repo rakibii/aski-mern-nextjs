@@ -1,9 +1,10 @@
 import React, { Suspense } from 'react';
+import { TAGLINE } from '@/constants/brand';
 import { RegisterClient } from '@/features/Authentication/components/RegisterClient';
 
 export const metadata = {
   title: 'Register',
-  description: 'Create a new account',
+  description: `${TAGLINE}. Create an Aski account as a student or as a teacher.`,
 };
 
 export default function RegisterPage() {

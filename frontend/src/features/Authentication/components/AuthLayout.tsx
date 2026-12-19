@@ -4,6 +4,8 @@ import React, { InputHTMLAttributes, ReactNode, forwardRef, useState } from 'rea
 import Image from 'next/image';
 import Link from 'next/link';
 import { Eye, EyeOff } from 'lucide-react';
+import { AskiMark } from '@/components/common/AskiMark';
+import { TAGLINE } from '@/constants/brand';
 
 // Shared look for the sign-in, sign-up and password pages: one card that is
 // a single column on phones and tablets, and gains an illustration panel on
@@ -63,9 +65,7 @@ const AuthArt = ({ src, alt, title, text, badgePosition = 'bottom' }: AuthArtPro
       />
       <div className={`absolute inset-x-5 ${badgePosition === 'top' ? 'top-5' : 'bottom-5'}`}>
         <div className="flex items-center gap-3 rounded-2xl bg-white/85 p-4 shadow-lg shadow-black/5 backdrop-blur-md">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-600 text-sm font-bold text-white">
-            A
-          </span>
+          <AskiMark className="h-10 w-10 shrink-0 rounded-xl" />
           <div className="min-w-0">
             <p className="font-semibold text-gray-900">{title}</p>
             <p className="text-sm text-gray-600">{text}</p>
@@ -111,6 +111,16 @@ export const AuthShell = ({
             {headerAction}
           </div>
           {children}
+          {/* The tagline, on every sign-in page. Laptops with the picture
+              panel show it there instead. */}
+          <p
+            className={`mt-auto flex items-center justify-center gap-2 pt-8 text-xs font-medium text-gray-400 ${
+              hasArt ? 'lg:hidden' : ''
+            }`}
+          >
+            <AskiMark className="h-4 w-4 rounded" />
+            {TAGLINE}.
+          </p>
         </div>
         {hasArt && artSide === 'right' && art && <AuthArt {...art} />}
       </div>

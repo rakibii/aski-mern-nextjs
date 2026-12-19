@@ -31,8 +31,8 @@ export const AttractTutorsSection = () => {
           </h2>
 
           <p className="text-lg sm:text-xl text-white/75 mb-10 sm:mb-12 max-w-2xl mx-auto leading-relaxed px-4">
-            Join our community of elite educators and help students globally. Flexible hours,
-            competitive pay, and the tools you need to succeed.
+            Students ask Aski when their AI fails. Join as a tutor and help university students
+            worldwide, remotely and on flexible hours.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-12 sm:mb-16 text-left">

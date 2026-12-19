@@ -4,6 +4,7 @@ import './globals.css';
 import { Poppins, Orbitron, Dancing_Script, Space_Grotesk } from 'next/font/google';
 import { Toaster } from '@/components/ui/sonner';
 import GlobalModal from '@/components/common/GlobalModal';
+import { HOME_TITLE, TAGLINE } from '@/constants/brand';
 
 const poppins = Poppins({
   subsets: ['latin'],
@@ -29,13 +30,13 @@ const orbitron = Orbitron({
 });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://aski.study';
-const SITE_DESCRIPTION =
-  'Aski connects students with verified tutors for assignment help, project support and 1-on-1 learning. Post a task, compare offers and pay only when you are happy.';
+const SITE_TITLE = HOME_TITLE;
+const SITE_DESCRIPTION = `${TAGLINE}. Verified human tutors for assignment help, project support and 1-on-1 learning. Compare offers and pay only when you approve the work.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Aski | Expert tutors for assignments and 1-on-1 learning',
+    default: SITE_TITLE,
     template: '%s | Aski',
   },
   description: SITE_DESCRIPTION,
@@ -47,6 +48,7 @@ export const metadata: Metadata = {
     'homework help',
     'project support',
     '1-on-1 tutoring',
+    'human tutors',
     'Aski',
   ],
   openGraph: {
@@ -54,12 +56,12 @@ export const metadata: Metadata = {
     siteName: 'Aski',
     locale: 'en_US',
     url: '/',
-    title: 'Aski | Expert tutors for assignments and 1-on-1 learning',
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Aski | Expert tutors for assignments and 1-on-1 learning',
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
   robots: { index: true, follow: true },

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { CONTACT_EMAIL, LegalPage, LegalSection } from '@/features/Legal/components/LegalPage';
+import { TAGLINE } from '@/constants/brand';
 import {
   FAQ_DATE_MODIFIED,
   FAQ_ITEMS,
@@ -33,6 +34,7 @@ const jsonLd = {
       logo: `${SITE_URL}/aski-logo.png`,
       email: CONTACT_EMAIL,
       description: ORGANIZATION_DESCRIPTION,
+      slogan: TAGLINE,
       knowsAbout: FAQ_SUBJECTS,
       contactPoint: {
         '@type': 'ContactPoint',

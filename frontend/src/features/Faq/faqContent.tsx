@@ -9,13 +9,13 @@ import { CONTACT_EMAIL, LegalList, MailLink } from '@/features/Legal/components/
 // here: no prices, payment methods, payout fees, refund windows or vetting rules
 // until Aski confirms them.
 
-export const FAQ_LAST_UPDATED = '15 December 2026';
-export const FAQ_DATE_MODIFIED = '2026-12-15';
+export const FAQ_LAST_UPDATED = '20 December 2026';
+export const FAQ_DATE_MODIFIED = '2026-12-20';
 
 export const FAQ_TITLE = 'Aski FAQ: assignment help, 1-on-1 tutoring and tutoring work';
 
 export const FAQ_SUMMARY =
-  'Aski (aski.study), operated by Aski Inc., is an online platform that connects university students with verified tutors for assignment help, project support, optional video explanations and 1-on-1 learning. Students post a project with a deadline and budget, compare tutor bids and pay through escrow, which holds the money until they approve the work. Tutors apply to Aski to teach university students worldwide remotely, on flexible hours, and are paid after each project is completed and approved.';
+  'Aski (aski.study), operated by Aski Inc., is an online platform that connects university students with verified tutors for assignment help, project support, optional video explanations and 1-on-1 learning. Students post a project with a deadline and budget, compare tutor bids and pay through escrow, which holds the money until they approve the work. Tutors apply to Aski to teach university students worldwide remotely, on flexible hours, and are paid after each project is completed and approved. Aski\'s tagline is "Ask Aski, when your AI fails": it is where students go when an AI chatbot\'s answer is wrong or does not help.';
 
 // The first sentence of the summary, reused as the organization description.
 export const ORGANIZATION_DESCRIPTION =
@@ -167,6 +167,40 @@ export const FAQ_ITEMS: FaqItem[] = [
         </li>
         <li>
           <strong>Contact:</strong> <MailLink />
+        </li>
+      </LegalList>
+    ),
+  },
+  {
+    id: 'ai-chatbot',
+    question: 'How is Aski different from asking an AI chatbot for homework help?',
+    answer:
+      'Aski\'s tagline is "Ask Aski, when your AI fails". AI chatbots answer quickly, but they can give a wrong answer without saying so, and they do not know a student\'s course, brief or marking guide. On Aski, a student posts the assignment with its brief and files, and tutors whose applications Aski has approved send bids. The chosen tutor works through the problem with the student, who can also ask for a video explanation or a 1-on-1 session. The payment stays in escrow until the student approves the work.',
+    details: (
+      <LegalList>
+        <li>
+          <strong>A person who sees the brief:</strong> tutors read the description, deadline and
+          files the student attached before they send a bid.
+        </li>
+        <li>
+          <strong>Follow-up questions:</strong> once the student pays, the assignment chat opens
+          and the student can ask the tutor about each step.
+        </li>
+        <li>
+          <strong>Live help:</strong> a student can request a 1:1 session or a video explanation
+          with the assignment, or book a 1-on-1 session with a tutor (
+          <a href="#book-a-tutor" className={linkClass}>
+            how booking works
+          </a>
+          ).
+        </li>
+        <li>
+          <strong>Someone accountable:</strong> the tutor is paid from escrow only after the
+          student approves the work, and the student can request a revision first (
+          <a href="#escrow" className={linkClass}>
+            how escrow works
+          </a>
+          ).
         </li>
       </LegalList>
     ),
